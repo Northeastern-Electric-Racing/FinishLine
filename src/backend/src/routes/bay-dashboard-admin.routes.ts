@@ -25,8 +25,9 @@ bayDashboardAdminRouter.post(
   body('slots').isArray(),
   intMinZero(body('slots.*.position')),
   isBayDashboardWidgetSize(body('slots.*.size')),
-  body('slots.*.widget').optional().isObject(),
-  body('slots.*.widget.text').optional({ nullable: true }).isString(),
+  body('slots.*.widgets').optional().isArray(),
+  body('slots.*.widgets.*').isObject(),
+  body('slots.*.widgets.*.text').optional({ nullable: true }).isString(),
   validateInputs,
   BayDashboardAdminController.saveBayDashboardConfig
 );

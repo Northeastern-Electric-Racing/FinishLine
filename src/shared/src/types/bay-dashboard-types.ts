@@ -61,7 +61,7 @@ export interface BayDashboardWidgetCreateArgs {
 export interface BayDashboardSlotCreateArgs {
   size: BayDashboardWidgetSize;
   position: number;
-  widget?: BayDashboardWidgetCreateArgs;
+  widgets?: BayDashboardWidgetCreateArgs[];
 }
 
 export interface BayDashboardConfig {
