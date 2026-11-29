@@ -190,7 +190,7 @@ const Sidebar = ({ drawerOpen, setDrawerOpen, moveContent, setMoveContent }: Sid
       route: routes.STATISTICS
     });
     memberLinkItems.splice(7, 0, {
-      name: 'Executive Summaries',
+      name: 'Exec Summaries',
       icon: <SummarizeIcon />,
       route: routes.EXECUTIVE_SUMMARIES
     });
