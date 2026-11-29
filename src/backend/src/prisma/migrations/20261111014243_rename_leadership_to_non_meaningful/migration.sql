@@ -20,3 +20,6 @@ ALTER TABLE "Leadership_CR" DROP CONSTRAINT "Leadership_CR_managerId_fkey";
 
 -- DropTable
 DROP TABLE "Leadership_CR";
+
+-- AlterTable
+ALTER TABLE "Change_Request" ADD COLUMN     "snapshotBudget" INTEGER;
