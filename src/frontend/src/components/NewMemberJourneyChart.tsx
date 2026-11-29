@@ -72,7 +72,7 @@ const NewMemberJourneyChart: React.FC<NewMemberJourneyChartProps> = ({ executive
       }}
     >
       <CardContent sx={{ p: 2, '&:last-child': { pb: 2 }, flex: 1, display: 'flex', flexDirection: 'column', minHeight: 0 }}>
-        <Typography variant="h5" fontWeight="bold" textAlign="center" sx={{ textDecoration: 'underline', mb: 1 }}>
+        <Typography variant="h5" fontWeight="bold" sx={{ textDecoration: 'underline', mb: 1 }}>
           New Member Journey Over Time
         </Typography>
 
