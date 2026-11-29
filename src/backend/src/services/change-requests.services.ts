@@ -694,8 +694,6 @@ export default class ChangeRequestsService {
       }
     }
 
-    await ChangeRequestsService.reviewActivationChangeRequest(createdCR, submitter, prisma);
-
     return createdCR.crId;
   }
 
@@ -801,8 +799,6 @@ export default class ChangeRequestsService {
       );
       await addSlackThreadsToChangeRequest(createdChangeRequest.crId, notifications);
     }
-
-    await ChangeRequestsService.reviewStageGateChangeRequest(createdChangeRequest, submitter, dateCompleted, prisma);
 
     return createdChangeRequest.crId;
   }
