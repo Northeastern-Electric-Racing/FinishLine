@@ -598,8 +598,7 @@ export default class ChangeRequestsService {
         wbsNumber: { carNumber, projectNumber, workPackageNumber, organizationId: organization.organizationId }
       },
       include: {
-        changeRequests: { where: { dateDeleted: null }, include: { changes: true } },
-        project: { select: { budget: true } }
+        changeRequests: { where: { dateDeleted: null }, include: { changes: true } }
       }
     });
 
@@ -652,8 +651,7 @@ export default class ChangeRequestsService {
           identifier: numChanges + 1,
           snapshotBlockingCount: blockingCount,
           snapshotStartDate: workPackage ? workPackage.startDate : null,
-          snapshotDuration: workPackage ? workPackage.duration : null,
-          snapshotBudget: wbsElement.project?.budget
+          snapshotDuration: workPackage ? workPackage.duration : null
         },
         ...getChangeRequestWithProjectAndWorkPackageQueryArgs(organization.organizationId)
       });
@@ -726,8 +724,7 @@ export default class ChangeRequestsService {
       include: {
         workPackage: true,
         descriptionBullets: true,
-        changeRequests: { where: { dateDeleted: null }, include: { changes: true } },
-        project: true
+        changeRequests: { where: { dateDeleted: null }, include: { changes: true } }
       }
     });
 
@@ -777,8 +774,7 @@ export default class ChangeRequestsService {
           identifier: numChangeRequests + 1,
           snapshotBlockingCount: blockingCount,
           snapshotStartDate: workPackage ? workPackage.startDate : null,
-          snapshotDuration: workPackage ? workPackage.duration : null,
-          snapshotBudget: wbsElement.project?.budget
+          snapshotDuration: workPackage ? workPackage.duration : null
         },
         ...getChangeRequestWithProjectAndWorkPackageQueryArgs(organization.organizationId)
       });

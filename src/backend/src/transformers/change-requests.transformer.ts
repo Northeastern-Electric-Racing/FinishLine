@@ -79,7 +79,10 @@ const triageScoreInputOf = (changeRequest: {
   snapshotBudget: number | null;
   budgetChangeRequest: { proposedBudget: number } | null;
   activationChangeRequest: { startDate: Date } | null;
-  wbsProposedChanges: { projectProposedChanges: { budget: number } | null } | null;
+  wbsProposedChanges: {
+    projectProposedChanges: { budget: number } | null;
+    workPackageProposedChanges: { startDate: Date } | null;
+  } | null;
 }): TriageScoreInput => {
   // budget CRs store cents; project budgets are whole dollars
   const budgetChange =
@@ -94,12 +97,15 @@ const triageScoreInputOf = (changeRequest: {
             }
           : undefined;
 
+  // activation CRs propose a new start date directly; standard CRs propose one through their work package changes
+  const proposedStartDate =
+    changeRequest.activationChangeRequest?.startDate ??
+    changeRequest.wbsProposedChanges?.workPackageProposedChanges?.startDate;
+
   const msPerDay = 1000 * 60 * 60 * 24;
   const timelineChangeInDays =
-    changeRequest.activationChangeRequest && changeRequest.snapshotStartDate
-      ? Math.round(
-          (changeRequest.activationChangeRequest.startDate.getTime() - changeRequest.snapshotStartDate.getTime()) / msPerDay
-        )
+    proposedStartDate && changeRequest.snapshotStartDate
+      ? Math.round((proposedStartDate.getTime() - changeRequest.snapshotStartDate.getTime()) / msPerDay)
       : 0;
 
   return {
