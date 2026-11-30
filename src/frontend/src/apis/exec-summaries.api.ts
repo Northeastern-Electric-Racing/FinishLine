@@ -4,6 +4,8 @@ import {
   EditCompetitionPerformanceArgs,
   CompetitionDocumentsSummary,
   EditCompetitionDocumentsSummaryArgs,
+  EditRecruitmentCycleArgs,
+  RecruitmentCycle,
   ExecutiveSummary,
   NewMemberSignUpEvent,
   VehicleDevelopmentSummary
@@ -128,4 +130,19 @@ export const editCompetitionDocumentsSummary = (
     payload,
     { transformResponse: (data) => competitionDocumentsSummaryTransformer(JSON.parse(data)) }
   );
+};
+
+/**
+ * Edits the recruitment cycle for a term of an executive summary and replaces its division counts.
+ * The recruitment cycle is created if the executive summary has none for that term yet.
+ *
+ * NOTE: a stat that is undefined (omitted from the payload) is left unchanged on the server,
+ * and a stat that is null is cleared. Division counts replace the existing ones entirely.
+ *
+ * @param executiveSummaryId id of the executive summary the recruitment cycle belongs to
+ * @param payload the term and the edited recruitment cycle data
+ * @returns the updated recruitment cycle
+ */
+export const editRecruitmentCycle = (executiveSummaryId: string, payload: EditRecruitmentCycleArgs) => {
+  return axios.post<RecruitmentCycle>(apiUrls.executiveSummaryEditRecruitmentCycle(executiveSummaryId), payload);
 };

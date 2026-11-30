@@ -36,7 +36,7 @@ import {
   createTestRecruitmentCycle,
   resetUsers
 } from '../test-utils.js';
-import { DataSource } from 'shared';
+import { DataSource, Term } from 'shared';
 import { batmanAppAdmin, member, supermanAdmin, wonderwomanGuest } from '../test-data/users.test-data.js';
 
 // the same fields the service selects when returning a full executive summary
@@ -1150,20 +1150,32 @@ describe('Executive Summary Tests', () => {
             40,
             35,
             [],
-            recruitmentCycle.recruitmentCycleId
+            executiveSummary.executiveSummaryId,
+            Term.FALL
           )
       ).rejects.toThrow(new AccessDeniedException('edit a recruitment cycle'));
     });
 
-    it('Fails if the recruitment cycle does not exist', async () => {
+    it('Fails if the executive summary does not exist', async () => {
       const admin = await createTestUser(batmanAppAdmin, orgId);
 
       await expect(
-        async () => await ExecSummaryServices.editRecruitmentCycle(admin, organization, 5, 100, 40, 35, [], 'nonexistent-id')
-      ).rejects.toThrow(new NotFoundException('Recruitment Cycle', 'nonexistent-id'));
+        async () =>
+          await ExecSummaryServices.editRecruitmentCycle(
+            admin,
+            organization,
+            5,
+            100,
+            40,
+            35,
+            [],
+            'nonexistent-id',
+            Term.FALL
+          )
+      ).rejects.toThrow(new NotFoundException('Executive Summary', 'nonexistent-id'));
     });
 
-    it('Fails if the recruitment cycle belongs to a different organization', async () => {
+    it('Fails if the executive summary belongs to a different organization', async () => {
       const admin = await createTestUser(batmanAppAdmin, orgId);
       // createTestOrganization() can't be called twice in one test since it reuses the same googleAuthId,
       // so the other organization is created directly, reusing superman as its creator
@@ -1178,7 +1190,6 @@ describe('Executive Summary Tests', () => {
       });
       const otherCar = await createTestCar(otherOrganization.organizationId, superman.userId);
       const otherExecutiveSummary = await createTestExecutiveSummary(otherOrganization, otherCar.carId, superman.userId);
-      const otherRecruitmentCycle = await createTestRecruitmentCycle(otherExecutiveSummary.executiveSummaryId);
 
       await expect(
         async () =>
@@ -1190,9 +1201,10 @@ describe('Executive Summary Tests', () => {
             40,
             35,
             [],
-            otherRecruitmentCycle.recruitmentCycleId
+            otherExecutiveSummary.executiveSummaryId,
+            Term.FALL
           )
-      ).rejects.toThrow(new InvalidOrganizationException('Recruitment Cycle'));
+      ).rejects.toThrow(new InvalidOrganizationException('Executive Summary'));
     });
 
     it('Fails if the executive summary has been deleted', async () => {
@@ -1215,7 +1227,8 @@ describe('Executive Summary Tests', () => {
             40,
             35,
             [],
-            recruitmentCycle.recruitmentCycleId
+            executiveSummary.executiveSummaryId,
+            Term.FALL
           )
       ).rejects.toThrow(new DeletedException('Executive Summary', executiveSummary.executiveSummaryId));
     });
@@ -1239,7 +1252,8 @@ describe('Executive Summary Tests', () => {
               { teamTypeId: division.teamTypeId, newMembers: 1, returningMembers: 1 },
               { teamTypeId: division.teamTypeId, newMembers: 2, returningMembers: 2 }
             ],
-            recruitmentCycle.recruitmentCycleId
+            executiveSummary.executiveSummaryId,
+            Term.FALL
           )
       ).rejects.toThrow(new HttpException(400, 'Each division can only be listed once per recruitment cycle'));
     });
@@ -1259,7 +1273,8 @@ describe('Executive Summary Tests', () => {
             40,
             35,
             [{ teamTypeId: 'nonexistent-division', newMembers: 1, returningMembers: 1 }],
-            recruitmentCycle.recruitmentCycleId
+            executiveSummary.executiveSummaryId,
+            Term.FALL
           )
       ).rejects.toThrow(new NotFoundException('Team Type', 'nonexistent-division'));
     });
@@ -1289,7 +1304,8 @@ describe('Executive Summary Tests', () => {
             40,
             35,
             [{ teamTypeId: otherOrgDivision.teamTypeId, newMembers: 1, returningMembers: 1 }],
-            recruitmentCycle.recruitmentCycleId
+            executiveSummary.executiveSummaryId,
+            Term.FALL
           )
       ).rejects.toThrow(new InvalidOrganizationException('Team Type'));
     });
@@ -1312,7 +1328,8 @@ describe('Executive Summary Tests', () => {
           { teamTypeId: mechanical.teamTypeId, newMembers: 10, returningMembers: 4 },
           { teamTypeId: electrical.teamTypeId, newMembers: 8, returningMembers: 3 }
         ],
-        recruitmentCycle.recruitmentCycleId
+        executiveSummary.executiveSummaryId,
+        Term.FALL
       );
 
       expect(edited.eventsHeld).toBe(5);
@@ -1338,7 +1355,8 @@ describe('Executive Summary Tests', () => {
         40,
         35,
         [],
-        recruitmentCycle.recruitmentCycleId
+        executiveSummary.executiveSummaryId,
+        Term.FALL
       );
 
       expect(edited.eventsHeld).toBe(5);
@@ -1362,7 +1380,8 @@ describe('Executive Summary Tests', () => {
           { teamTypeId: mechanical.teamTypeId, newMembers: 10, returningMembers: 4 },
           { teamTypeId: electrical.teamTypeId, newMembers: 8, returningMembers: 3 }
         ],
-        recruitmentCycle.recruitmentCycleId
+        executiveSummary.executiveSummaryId,
+        Term.FALL
       );
 
       const edited = await ExecSummaryServices.editRecruitmentCycle(
@@ -1373,7 +1392,8 @@ describe('Executive Summary Tests', () => {
         45,
         40,
         [{ teamTypeId: mechanical.teamTypeId, newMembers: 12, returningMembers: 5 }],
-        recruitmentCycle.recruitmentCycleId
+        executiveSummary.executiveSummaryId,
+        Term.FALL
       );
 
       expect(edited.eventsHeld).toBe(6);
@@ -1400,7 +1420,8 @@ describe('Executive Summary Tests', () => {
         40,
         35,
         [],
-        recruitmentCycle.recruitmentCycleId
+        executiveSummary.executiveSummaryId,
+        Term.FALL
       );
 
       await ExecSummaryServices.editRecruitmentCycle(
@@ -1411,7 +1432,8 @@ describe('Executive Summary Tests', () => {
         null,
         undefined,
         [],
-        recruitmentCycle.recruitmentCycleId
+        executiveSummary.executiveSummaryId,
+        Term.FALL
       );
 
       const stored = await prisma.recruitment_Cycle.findUniqueOrThrow({
@@ -1421,6 +1443,56 @@ describe('Executive Summary Tests', () => {
       expect(stored.signUps).toBe(100);
       expect(stored.onboarded).toBeNull();
       expect(stored.activeMembers).toBe(35);
+    });
+
+    it('Creates the recruitment cycle if the executive summary has none for the term', async () => {
+      const admin = await createTestUser(batmanAppAdmin, orgId);
+      const executiveSummary = await createTestExecutiveSummary(organization, car.carId, superman.userId);
+      const mechanical = await createTestTeamType('Mechanical', orgId);
+
+      const edited = await ExecSummaryServices.editRecruitmentCycle(
+        admin,
+        organization,
+        5,
+        100,
+        40,
+        35,
+        [{ teamTypeId: mechanical.teamTypeId, newMembers: 10, returningMembers: 4 }],
+        executiveSummary.executiveSummaryId,
+        Term.SPRING
+      );
+
+      expect(edited.term).toBe(Term.SPRING);
+      expect(edited.eventsHeld).toBe(5);
+      expect(edited.divisionCounts).toHaveLength(1);
+      const storedCycles = await prisma.recruitment_Cycle.findMany({
+        where: { executiveSummaryId: executiveSummary.executiveSummaryId }
+      });
+      expect(storedCycles).toHaveLength(1);
+      expect(storedCycles[0].recruitmentCycleId).toBe(edited.recruitmentCycleId);
+    });
+
+    it('Only edits the cycle of the given term', async () => {
+      const admin = await createTestUser(batmanAppAdmin, orgId);
+      const executiveSummary = await createTestExecutiveSummary(organization, car.carId, superman.userId);
+      const fallCycle = await createTestRecruitmentCycle(executiveSummary.executiveSummaryId, Term.FALL);
+
+      await ExecSummaryServices.editRecruitmentCycle(
+        admin,
+        organization,
+        7,
+        70,
+        30,
+        20,
+        [],
+        executiveSummary.executiveSummaryId,
+        Term.SPRING
+      );
+
+      const storedFall = await prisma.recruitment_Cycle.findUniqueOrThrow({
+        where: { recruitmentCycleId: fallCycle.recruitmentCycleId }
+      });
+      expect(storedFall.eventsHeld).toBeNull();
     });
   });
 });

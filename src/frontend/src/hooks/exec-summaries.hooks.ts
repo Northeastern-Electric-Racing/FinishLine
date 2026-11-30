@@ -5,6 +5,8 @@ import {
   EditCompetitionPerformanceArgs,
   CompetitionDocumentsSummary,
   EditCompetitionDocumentsSummaryArgs,
+  EditRecruitmentCycleArgs,
+  RecruitmentCycle,
   ExecutiveSummary,
   NewMemberSignUpEvent,
   VehicleDevelopmentSummary
@@ -13,12 +15,14 @@ import {
   editCompetitionPerformance,
   editCompetitionDocumentsSummary,
   editExecutiveSummary,
+  editRecruitmentCycle,
   getAllExecutiveSummaries,
   getBudgetSummary,
   getNewMemberSignUpEvents,
   getSingleExecutiveSummary,
   getVehicleDevelopmentSummary
 } from '../apis/exec-summaries.api';
+import { useToast } from './toasts.hooks';
 
 export interface EditExecSummaryPayload {
   seasonStartDate?: Date | null;
@@ -148,6 +152,37 @@ export const useEditCompetitionDocumentsSummary = (executiveSummaryId: string) =
       const { data } = await editCompetitionDocumentsSummary(executiveSummaryId, payload);
       queryClient.invalidateQueries(['executive-summaries']);
       return data;
+    }
+  );
+};
+
+/**
+ * Custom React Hook to edit the recruitment cycle for a term of an executive summary.
+ * The recruitment cycle is created if the executive summary has none for that term yet.
+ *
+ * NOTE: a stat that is undefined (omitted from the payload) is left unchanged on the server,
+ * and a stat that is null is cleared. Division counts replace the existing ones entirely.
+ *
+ * @param executiveSummaryId The id of the executive summary the recruitment cycle belongs to
+ * @returns the updated recruitment cycle
+ */
+export const useEditRecruitmentCycle = (executiveSummaryId: string) => {
+  const queryClient = useQueryClient();
+  const toast = useToast();
+  return useMutation<RecruitmentCycle, Error, EditRecruitmentCycleArgs>(
+    ['executive-summaries', 'recruitment-cycle', 'edit'],
+    async (payload: EditRecruitmentCycleArgs) => {
+      const { data } = await editRecruitmentCycle(executiveSummaryId, payload);
+      return data;
+    },
+    {
+      onSuccess: () => {
+        queryClient.invalidateQueries(['executive-summaries']);
+        toast.success('Recruitment cycle updated successfully!');
+      },
+      onError: (error) => {
+        toast.error(error.message, 5000);
+      }
     }
   );
 };

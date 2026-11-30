@@ -95,7 +95,10 @@ const ExecutiveSummariesPage: React.FC = () => {
             )}
           </Box>
           <ExecutiveSummaryBudget executiveSummary={executiveSummary} />
-          <RecruitmentMembership recruitmentCycles={executiveSummary.recruitmentCycles} />
+          <RecruitmentMembership
+            executiveSummaryId={executiveSummary.executiveSummaryId}
+            recruitmentCycles={executiveSummary.recruitmentCycles}
+          />
         </Box>
       )}
     </PageLayout>
