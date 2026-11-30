@@ -71,8 +71,8 @@ describe('Bay Dashboard Admin Tests', () => {
 
       const config = await BayDashboardAdminService.saveBayDashboardConfig(head, organization, [
         {
-          position: 0,
-          size: BayDashboardWidgetSize.LARGE,
+          position: 1,
+          size: BayDashboardWidgetSize.MEDIUM,
           widgets: [
             { type: BayDashboardWidgetType.TEXT_FIELD, text: 'first' },
             { type: BayDashboardWidgetType.CALENDAR },
@@ -81,7 +81,7 @@ describe('Bay Dashboard Admin Tests', () => {
         }
       ]);
 
-      expect(config.slots[0].widgets.map((widget) => [widget.type, widget.order, widget.text])).toEqual([
+      expect(config.slots[1].widgets.map((widget) => [widget.type, widget.order, widget.text])).toEqual([
         [BayDashboardWidgetType.TEXT_FIELD, 0, 'first'],
         [BayDashboardWidgetType.CALENDAR, 1, undefined],
         [BayDashboardWidgetType.OVERDUE_WORK_PACKAGES, 2, undefined]
