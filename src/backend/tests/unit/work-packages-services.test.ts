@@ -89,12 +89,6 @@ describe('Work Package Deadline Notifications', () => {
       const sendMessageSpy = vi.spyOn(slackModule, 'sendMessage').mockResolvedValue({ ok: true });
       await WorkPackagesService.sendWorkPackageDeadlineNotifications();
 
-      expect(sendMessageSpy).not.toHaveBeenCalledWith(
-        expect.any(String),
-        expect.stringContaining('The work package, 2.1.1, is still inactive. '),
-        expect.any(String),
-        expect.any(String)
-      );
       expect(sendMessageSpy).toHaveBeenCalledTimes(0);
     });
 
@@ -186,12 +180,6 @@ describe('Work Package Deadline Notifications', () => {
       const sendMessageSpy = vi.spyOn(slackModule, 'sendMessage').mockResolvedValue({ ok: true });
       await WorkPackagesService.sendWorkPackageDeadlineNotifications();
 
-      expect(sendMessageSpy).not.toHaveBeenCalledWith(
-        expect.any(String),
-        expect.stringContaining('The work package, 2.1.1, is still inactive.'),
-        expect.any(String),
-        expect.any(String)
-      );
       expect(sendMessageSpy).toHaveBeenCalledTimes(0);
     });
 
@@ -209,12 +197,6 @@ describe('Work Package Deadline Notifications', () => {
       const sendMessageSpy = vi.spyOn(slackModule, 'sendMessage').mockResolvedValue({ ok: true });
       await WorkPackagesService.sendWorkPackageDeadlineNotifications();
 
-      expect(sendMessageSpy).not.toHaveBeenCalledWith(
-        expect.any(String),
-        expect.stringContaining('The work package, 2.1.1, is still not complete.'),
-        expect.any(String),
-        expect.any(String)
-      );
       expect(sendMessageSpy).toHaveBeenCalledTimes(0);
     });
 
@@ -306,12 +288,6 @@ describe('Work Package Deadline Notifications', () => {
       const sendMessageSpy = vi.spyOn(slackModule, 'sendMessage').mockResolvedValue({ ok: true });
       await WorkPackagesService.sendWorkPackageDeadlineNotifications();
 
-      expect(sendMessageSpy).not.toHaveBeenCalledWith(
-        expect.any(String),
-        expect.stringContaining('The work package, 2.1.1, is still not complete'),
-        expect.any(String),
-        expect.any(String)
-      );
       expect(sendMessageSpy).toHaveBeenCalledTimes(0);
     });
 

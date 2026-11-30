@@ -1,4 +1,5 @@
 import { Organization, Prisma, WBS_Element, WBS_Element_Status } from '@prisma/client';
+import { datePipe } from '../../../frontend/src/utils/pipes.ts';
 import {
   calculateEndDate,
   DescriptionBulletPreview,
@@ -50,7 +51,7 @@ import {
 } from '../utils/description-bullets.utils.js';
 import { getBlockingWorkPackages, validateBlockedBys } from '../utils/work-packages.utils.js';
 import { getDescriptionBulletQueryArgs } from '../prisma-query-args/description-bullets.query-args.js';
-import { getUserSlackId, userHasPermission } from '../utils/users.utils.js';
+import { userHasPermission } from '../utils/users.utils.js';
 import { sendMessage } from '../integrations/slack.js';
 
 /**
@@ -221,7 +222,20 @@ export default class WorkPackagesService {
       },
       include: {
         project: { include: { teams: true } },
-        wbsElement: { include: { lead: true, manager: true } }
+        wbsElement: {
+          include: {
+            lead: {
+              include: {
+                userSettings: true
+              }
+            },
+            manager: {
+              include: {
+                userSettings: true
+              }
+            }
+          }
+        }
       }
     });
 
@@ -232,12 +246,19 @@ export default class WorkPackagesService {
       const endDateIsADayApart = isWithinBuffer(currDay, calculateEndDate(workPackage.startDate, workPackage.duration), 1);
       const endDateNotComplete = endDateIsADayApart && workPackage.wbsElement.status !== WBS_Element_Status.COMPLETE;
 
-      const leadIdString = workPackage.wbsElement.leadId ? await getUserSlackId(workPackage.wbsElement.leadId) : '';
-      const managerIdString = workPackage.wbsElement.managerId ? await getUserSlackId(workPackage.wbsElement.managerId) : '';
-      const wbsNumber: string = wbsPipe(workPackage.wbsElement);
+      const leadIdString = workPackage.wbsElement.lead?.userSettings?.slackId;
+      const managerIdString = workPackage.wbsElement.manager?.userSettings?.slackId;
+      let mentions = [leadIdString, managerIdString]
+        .filter((id): id is string => !!id)
+        .map((id) => `<@${id}>`)
+        .join(' ');
+      if (mentions) {
+        mentions = mentions + ' ';
+      }
 
+      const wbsNumber: string = wbsPipe(workPackage.wbsElement);
       const link = `<https://finishlinebyner.com/projects/${wbsNumber}|${wbsNumber}>`;
-      const linkButtonText = `View WP#${wbsNumber}}`;
+      const linkButtonText = `View WP#${wbsNumber}`;
 
       const { teams } = workPackage.project;
 
@@ -250,10 +271,10 @@ export default class WorkPackagesService {
           wbsPipe(workPackage.wbsElement) +
           '), is still inactive.' +
           ' The start date, ' +
-          workPackage.startDate.toLocaleDateString('en-US') +
+          datePipe(workPackage.startDate) +
           ', ' +
           dateRelation;
-        const message = leadIdString + ' ' + managerIdString + ' ' + startDateMessage + '.';
+        const message = mentions + startDateMessage + '.';
         teams.map((team) => sendMessage(team.slackId, message, link, linkButtonText));
       }
       if (endDateNotComplete) {
@@ -268,11 +289,12 @@ export default class WorkPackagesService {
           wbsPipe(workPackage.wbsElement) +
           '), is still not complete.' +
           ' The end date, ' +
-          calculateEndDate(workPackage.startDate, workPackage.duration).toLocaleDateString('en-US') +
+          datePipe(calculateEndDate(workPackage.startDate, workPackage.duration)) +
           ', ' +
           dateRelation;
-        const message = leadIdString + ' ' + managerIdString + ' ' + endDateMessage + '.';
-        teams.map((team) => sendMessage(team.slackId, message, link, linkButtonText));
+
+        const message = mentions + endDateMessage + '.';
+        Promise.all(teams.map((team) => sendMessage(team.slackId, message, link, linkButtonText)));
       }
     }
   }
