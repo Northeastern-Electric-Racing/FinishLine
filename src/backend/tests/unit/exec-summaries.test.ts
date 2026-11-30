@@ -1137,7 +1137,7 @@ describe('Executive Summary Tests', () => {
   describe('Edit Recruitment Cycle', () => {
     it('Fails if the user is not an admin and not on the ops team', async () => {
       const executiveSummary = await createTestExecutiveSummary(organization, car.carId, superman.userId);
-      const recruitmentCycle = await createTestRecruitmentCycle(executiveSummary.executiveSummaryId);
+      await createTestRecruitmentCycle(executiveSummary.executiveSummaryId);
       const nonAdminMember = await createTestUser(member, orgId);
 
       await expect(
@@ -1210,7 +1210,7 @@ describe('Executive Summary Tests', () => {
     it('Fails if the executive summary has been deleted', async () => {
       const admin = await createTestUser(batmanAppAdmin, orgId);
       const executiveSummary = await createTestExecutiveSummary(organization, car.carId, superman.userId);
-      const recruitmentCycle = await createTestRecruitmentCycle(executiveSummary.executiveSummaryId);
+      await createTestRecruitmentCycle(executiveSummary.executiveSummaryId);
 
       await prisma.executive_Summary.update({
         where: { executiveSummaryId: executiveSummary.executiveSummaryId },
@@ -1236,7 +1236,7 @@ describe('Executive Summary Tests', () => {
     it('Fails if a division is listed more than once', async () => {
       const admin = await createTestUser(batmanAppAdmin, orgId);
       const executiveSummary = await createTestExecutiveSummary(organization, car.carId, superman.userId);
-      const recruitmentCycle = await createTestRecruitmentCycle(executiveSummary.executiveSummaryId);
+      await createTestRecruitmentCycle(executiveSummary.executiveSummaryId);
       const division = await createTestTeamType('Mechanical', orgId);
 
       await expect(
@@ -1261,7 +1261,7 @@ describe('Executive Summary Tests', () => {
     it('Fails if a division does not exist', async () => {
       const admin = await createTestUser(batmanAppAdmin, orgId);
       const executiveSummary = await createTestExecutiveSummary(organization, car.carId, superman.userId);
-      const recruitmentCycle = await createTestRecruitmentCycle(executiveSummary.executiveSummaryId);
+      await createTestRecruitmentCycle(executiveSummary.executiveSummaryId);
 
       await expect(
         async () =>
@@ -1282,7 +1282,7 @@ describe('Executive Summary Tests', () => {
     it('Fails if a division belongs to a different organization', async () => {
       const admin = await createTestUser(batmanAppAdmin, orgId);
       const executiveSummary = await createTestExecutiveSummary(organization, car.carId, superman.userId);
-      const recruitmentCycle = await createTestRecruitmentCycle(executiveSummary.executiveSummaryId);
+      await createTestRecruitmentCycle(executiveSummary.executiveSummaryId);
       const otherOrganization = await prisma.organization.create({
         data: {
           name: 'Other Org',
@@ -1313,7 +1313,7 @@ describe('Executive Summary Tests', () => {
     it('Succeeds and edits the recruitment cycle as an admin', async () => {
       const admin = await createTestUser(batmanAppAdmin, orgId);
       const executiveSummary = await createTestExecutiveSummary(organization, car.carId, superman.userId);
-      const recruitmentCycle = await createTestRecruitmentCycle(executiveSummary.executiveSummaryId);
+      await createTestRecruitmentCycle(executiveSummary.executiveSummaryId);
       const mechanical = await createTestTeamType('Mechanical', orgId);
       const electrical = await createTestTeamType('Electrical', orgId);
 
@@ -1345,7 +1345,7 @@ describe('Executive Summary Tests', () => {
     it('Succeeds and edits the recruitment cycle as an ops team member', async () => {
       const opsMember = await createOpsTeamAndMember(organization);
       const executiveSummary = await createTestExecutiveSummary(organization, car.carId, superman.userId);
-      const recruitmentCycle = await createTestRecruitmentCycle(executiveSummary.executiveSummaryId);
+      await createTestRecruitmentCycle(executiveSummary.executiveSummaryId);
 
       const edited = await ExecSummaryServices.editRecruitmentCycle(
         opsMember,

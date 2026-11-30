@@ -8,13 +8,7 @@ import CardContent from '@mui/material/CardContent';
 import FormHelperText from '@mui/material/FormHelperText';
 import TextField from '@mui/material/TextField';
 import Typography from '@mui/material/Typography';
-import {
-  EditRecruitmentCycleArgs,
-  RecruitmentCycle,
-  RecruitmentDivisionCountArgs,
-  TeamType,
-  Term
-} from 'shared';
+import { EditRecruitmentCycleArgs, RecruitmentCycle, RecruitmentDivisionCountArgs, TeamType, Term } from 'shared';
 import PageLayout from '../../components/PageLayout';
 import { useToast } from '../../hooks/toasts.hooks';
 import { routes } from '../../utils/routes';
