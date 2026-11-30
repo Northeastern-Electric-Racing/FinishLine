@@ -1,6 +1,7 @@
 import { Request, Response, NextFunction } from 'express';
 import ChangeRequestsService from '../services/change-requests.services.js';
 import { validateWBS, WbsNumber } from 'shared';
+import { broadcastBayDashboardUpdate } from '../utils/bay-dashboard-events.utils.js';
 
 export default class ChangeRequestsController {
   static async getChangeRequestByID(req: Request, res: Response, next: NextFunction) {
@@ -91,6 +92,8 @@ export default class ChangeRequestsController {
         req.organization,
         reviewNotes
       );
+      broadcastBayDashboardUpdate(req.organization.slug);
+
       res.status(200).json({ message: `Change request #${id} successfully reviewed.` });
     } catch (error: unknown) {
       next(error);
@@ -145,25 +148,6 @@ export default class ChangeRequestsController {
         req.organization,
         otherReasonId,
         accountCodeId
-      );
-      res.status(200).json(cr);
-    } catch (error: unknown) {
-      next(error);
-    }
-  }
-
-  static async createLeadershipChangeRequest(req: Request, res: Response, next: NextFunction) {
-    try {
-      const { wbsNum, leadId, managerId } = req.body;
-
-      const cr = await ChangeRequestsService.createLeadershipChangeRequest(
-        req.currentUser,
-        wbsNum.carNumber,
-        wbsNum.projectNumber,
-        wbsNum.workPackageNumber,
-        leadId,
-        managerId,
-        req.organization
       );
       res.status(200).json(cr);
     } catch (error: unknown) {
