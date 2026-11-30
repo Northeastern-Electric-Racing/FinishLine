@@ -133,7 +133,7 @@ describe('Work Package Deadline Notifications', () => {
       expect(sendMessageSpy).toHaveBeenCalledWith(
         expect.any(String),
         expect.stringContaining(
-          'The work package, TEST NAME (WBS Element: 2.1.1), is still inactive. The start date, 1/1/1970, is today.'
+          'The work package, TEST NAME (WBS Element: 2.1.1), is still inactive. The start date, 01/01/1970, is today.'
         ),
         expect.any(String),
         expect.any(String)
@@ -241,7 +241,7 @@ describe('Work Package Deadline Notifications', () => {
       expect(sendMessageSpy).toHaveBeenCalledWith(
         expect.any(String),
         expect.stringContaining(
-          'The work package, TEST NAME (WBS Element: 2.1.1), is still not complete. The end date, 1/1/1970, is today.'
+          'The work package, TEST NAME (WBS Element: 2.1.1), is still not complete. The end date, 01/01/1970, is today.'
         ),
         expect.any(String),
         expect.any(String)
@@ -307,7 +307,7 @@ describe('Work Package Deadline Notifications', () => {
       expect(sendMessageSpy).toHaveBeenCalledWith(
         expect.any(String),
         expect.stringContaining(
-          'The work package, TEST NAME (WBS Element: 2.1.1), is still inactive. The start date, 1/1/1970, is today.'
+          'The work package, TEST NAME (WBS Element: 2.1.1), is still inactive. The start date, 01/01/1970, is today.'
         ),
         expect.any(String),
         expect.any(String)
@@ -315,7 +315,7 @@ describe('Work Package Deadline Notifications', () => {
       expect(sendMessageSpy).toHaveBeenCalledWith(
         expect.any(String),
         expect.stringContaining(
-          'The work package, TEST NAME (WBS Element: 2.1.1), is still not complete. The end date, 1/1/1970, is today.'
+          'The work package, TEST NAME (WBS Element: 2.1.1), is still not complete. The end date, 01/01/1970, is today.'
         ),
         expect.any(String),
         expect.any(String)
