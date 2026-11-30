@@ -1,5 +1,5 @@
 import { Organization, Prisma, WBS_Element, WBS_Element_Status } from '@prisma/client';
-import { datePipe } from '../../../frontend/src/utils/pipes.ts';
+import { datePipe } from '../../../frontend/src/utils/pipes.js';
 import {
   calculateEndDate,
   DescriptionBulletPreview,
@@ -17,6 +17,7 @@ import {
   User,
   WorkPackageSelection,
   WorkPackageDropdownItem,
+  workPackageEditNeedsReview,
   WorkPackageTimelineFilters,
   isWithinBuffer,
   isSameDayUTC
