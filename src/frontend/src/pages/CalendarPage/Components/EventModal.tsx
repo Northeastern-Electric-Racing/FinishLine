@@ -569,7 +569,7 @@ const EventModal: React.FC<BaseEventModalProps> = ({
       documentFiles: data.documentFiles,
       questionDocumentLink: data.questionDocumentLink,
       description: data.description,
-      notificationChannelIds: selectedNotificationChannels.map((c) => c.id),
+      notificationChannelIds: data.sendSlackNotifications ? selectedNotificationChannels.map((c) => c.id) : [],
       sendSlackNotifications: data.sendSlackNotifications,
       mention: data.mention
     };
@@ -1303,10 +1303,7 @@ const EventModal: React.FC<BaseEventModalProps> = ({
                     control={control}
                     render={({ field: { onChange, value } }) => (
                       <Button
-                        onClick={() => {
-                          if (value) setSelectedNotificationChannels([]);
-                          onChange(!value);
-                        }}
+                        onClick={() => onChange(!value)}
                         disableRipple
                         sx={{
                           minWidth: 0,
