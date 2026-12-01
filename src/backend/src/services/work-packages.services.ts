@@ -280,7 +280,7 @@ export default class WorkPackagesService {
           ', ' +
           dateRelation;
         const message = mentions + startDateMessage + '.';
-        teams.map((team) => sendMessage(team.slackId, message, link, linkButtonText));
+        await Promise.all(teams.map((team) => sendMessage(team.slackId, message, link, linkButtonText)));
       }
       if (endDateNotComplete) {
         const dateRelation = WorkPackagesService.getBeforeNowOrAfter(
@@ -299,7 +299,7 @@ export default class WorkPackagesService {
           dateRelation;
 
         const message = mentions + endDateMessage + '.';
-        Promise.all(teams.map((team) => sendMessage(team.slackId, message, link, linkButtonText)));
+        await Promise.all(teams.map((team) => sendMessage(team.slackId, message, link, linkButtonText)));
       }
     }
   }
