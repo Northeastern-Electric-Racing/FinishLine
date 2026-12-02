@@ -40,12 +40,24 @@ const schema = yup.object().shape({
   divisionCounts: yup
     .array()
     .of(
-      yup.object().shape({
-        teamTypeId: yup.string().required(),
-        name: yup.string().required(),
-        newMembers: countField,
-        returningMembers: countField
-      })
+      yup
+        .object()
+        .shape({
+          teamTypeId: yup.string().required(),
+          name: yup.string().required(),
+          newMembers: countField,
+          returningMembers: countField
+        })
+        // a division needs both counts or neither, so a half-filled row can't silently save a 0
+        .test('both-or-neither', 'Fill in both counts, or leave both blank', function (row) {
+          const newBlank = (row.newMembers ?? '').trim() === '';
+          const returningBlank = (row.returningMembers ?? '').trim() === '';
+          if (newBlank === returningBlank) return true;
+          return this.createError({
+            path: `${this.path}.${newBlank ? 'newMembers' : 'returningMembers'}`,
+            message: 'Required if the other count is filled in'
+          });
+        })
     )
     .required()
 });
@@ -114,8 +126,8 @@ const EditRecruitmentCycleView: React.FC<EditRecruitmentCycleViewProps> = ({
       .filter((d) => d.newMembers.trim() !== '' || d.returningMembers.trim() !== '')
       .map((d) => ({
         teamTypeId: d.teamTypeId,
-        newMembers: Number(d.newMembers || 0),
-        returningMembers: Number(d.returningMembers || 0)
+        newMembers: Number(d.newMembers),
+        returningMembers: Number(d.returningMembers)
       }));
 
     try {

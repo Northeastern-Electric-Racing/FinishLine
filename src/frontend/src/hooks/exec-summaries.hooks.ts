@@ -22,7 +22,6 @@ import {
   getSingleExecutiveSummary,
   getVehicleDevelopmentSummary
 } from '../apis/exec-summaries.api';
-import { useToast } from './toasts.hooks';
 
 export interface EditExecSummaryPayload {
   seasonStartDate?: Date | null;
@@ -168,7 +167,6 @@ export const useEditCompetitionDocumentsSummary = (executiveSummaryId: string) =
  */
 export const useEditRecruitmentCycle = (executiveSummaryId: string) => {
   const queryClient = useQueryClient();
-  const toast = useToast();
   return useMutation<RecruitmentCycle, Error, EditRecruitmentCycleArgs>(
     ['executive-summaries', 'recruitment-cycle', 'edit'],
     async (payload: EditRecruitmentCycleArgs) => {
@@ -176,12 +174,9 @@ export const useEditRecruitmentCycle = (executiveSummaryId: string) => {
       return data;
     },
     {
+      // success/error toasts are shown by the calling view
       onSuccess: () => {
         queryClient.invalidateQueries(['executive-summaries']);
-        toast.success('Recruitment cycle updated successfully!');
-      },
-      onError: (error) => {
-        toast.error(error.message, 5000);
       }
     }
   );
