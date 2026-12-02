@@ -166,7 +166,13 @@ export const getNewMemberCalendarEvents = () => {
  *
  * @param eventId id of the event
  * @param payload the sign up count, or null to clear it
+ * @returns the edited event, with its date as a Date object
  */
 export const editNewMemberSignUps = (eventId: string, payload: EditNewMemberSignUpsArgs) => {
-  return axios.post(apiUrls.executiveSummaryEditNewMemberSignUps(eventId), payload);
+  return axios.post<NewMemberCalendarEvent>(apiUrls.executiveSummaryEditNewMemberSignUps(eventId), payload, {
+    transformResponse: (data) => {
+      const event = JSON.parse(data) as NewMemberCalendarEvent;
+      return { ...event, date: new Date(event.date) };
+    }
+  });
 };

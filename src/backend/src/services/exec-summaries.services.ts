@@ -361,7 +361,8 @@ export default class ExecSummaryServices {
    * @param submitter the user editing the sign ups
    * @param organization the organization the event belongs to
    * @param eventId the id of the event
-   * @param signUps the number of sign ups, null to clear it, or undefined to leave it unchanged (returns immediately)
+   * @param signUps the number of sign ups, null to clear it, or undefined to leave it unchanged
+   * @returns the edited event
    * @throws AccessDeniedException if the submitter is not an admin and not on the ops team
    * @throws NotFoundException if the event does not exist
    * @throws InvalidOrganizationException if the event belongs to a different organization
@@ -373,10 +374,7 @@ export default class ExecSummaryServices {
     organization: Organization,
     eventId: string,
     signUps: number | null | undefined
-  ): Promise<void> {
-    // undefined means the value is not changing, so there is nothing to check or update
-    if (signUps === undefined) return;
-
+  ): Promise<NewMemberCalendarEvent> {
     const isAdminUser = await userHasPermission(submitter.userId, organization.organizationId, isAdmin);
 
     if (!isAdminUser) {
@@ -408,7 +406,26 @@ export default class ExecSummaryServices {
       throw new HttpException(400, 'Sign ups can only be recorded for events on the new member calendar');
     }
 
-    await prisma.event.update({ where: { eventId }, data: { newMemberSignUps: signUps } });
+    // Prisma skips undefined fields, so an undefined signUps leaves the stored value unchanged
+    const updated = await prisma.event.update({
+      where: { eventId },
+      data: { newMemberSignUps: signUps },
+      select: {
+        eventId: true,
+        title: true,
+        newMemberSignUps: true,
+        initialDateScheduled: true,
+        dateCreated: true,
+        scheduledTimes: { select: { startTime: true }, orderBy: { startTime: 'asc' }, take: 1 }
+      }
+    });
+
+    return {
+      eventId: updated.eventId,
+      title: updated.title,
+      date: updated.scheduledTimes[0]?.startTime ?? updated.initialDateScheduled ?? updated.dateCreated,
+      signUps: updated.newMemberSignUps ?? undefined
+    };
   }
 
   static async getAllExecutiveSummaries(organization: Organization, viewer: User) {

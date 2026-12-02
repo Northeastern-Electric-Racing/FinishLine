@@ -208,9 +208,10 @@ export const useGetNewMemberCalendarEvents = () => {
 export const useEditNewMemberSignUps = () => {
   const queryClient = useQueryClient();
   const toast = useToast();
-  return useMutation<void, Error, { eventId: string } & EditNewMemberSignUpsArgs>(
+  return useMutation<NewMemberCalendarEvent, Error, { eventId: string } & EditNewMemberSignUpsArgs>(
     async ({ eventId, signUps }) => {
-      await editNewMemberSignUps(eventId, { signUps });
+      const { data } = await editNewMemberSignUps(eventId, { signUps });
+      return data;
     },
     {
       onSuccess: () => {

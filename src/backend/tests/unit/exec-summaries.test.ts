@@ -1638,10 +1638,13 @@ describe('Executive Summary Tests', () => {
       it('Succeeds setting and clearing sign ups as an admin', async () => {
         const event = await createEventOnCalendar(superman.userId, orgId, { isNewMemberCalendar: true });
 
-        await ExecSummaryServices.editNewMemberSignUps(superman, organization, event.eventId, 7);
+        const edited = await ExecSummaryServices.editNewMemberSignUps(superman, organization, event.eventId, 7);
+        expect(edited.eventId).toBe(event.eventId);
+        expect(edited.signUps).toBe(7);
         expect((await prisma.event.findUniqueOrThrow({ where: { eventId: event.eventId } })).newMemberSignUps).toBe(7);
 
-        await ExecSummaryServices.editNewMemberSignUps(superman, organization, event.eventId, null);
+        const cleared = await ExecSummaryServices.editNewMemberSignUps(superman, organization, event.eventId, null);
+        expect(cleared.signUps).toBeUndefined();
         expect((await prisma.event.findUniqueOrThrow({ where: { eventId: event.eventId } })).newMemberSignUps).toBeNull();
       });
 
@@ -1651,8 +1654,9 @@ describe('Executive Summary Tests', () => {
           newMemberSignUps: 9
         });
 
-        await ExecSummaryServices.editNewMemberSignUps(superman, organization, event.eventId, undefined);
+        const unchanged = await ExecSummaryServices.editNewMemberSignUps(superman, organization, event.eventId, undefined);
 
+        expect(unchanged.signUps).toBe(9);
         expect((await prisma.event.findUniqueOrThrow({ where: { eventId: event.eventId } })).newMemberSignUps).toBe(9);
       });
 

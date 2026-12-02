@@ -95,8 +95,8 @@ export default class ExecSummaryController {
       const { eventId } = req.params as Record<string, string>;
       const { signUps }: EditNewMemberSignUpsArgs = req.body;
 
-      await ExecSummaryServices.editNewMemberSignUps(req.currentUser, req.organization, eventId, signUps);
-      res.sendStatus(204);
+      const event = await ExecSummaryServices.editNewMemberSignUps(req.currentUser, req.organization, eventId, signUps);
+      res.status(200).json(event);
     } catch (error: unknown) {
       next(error);
     }
