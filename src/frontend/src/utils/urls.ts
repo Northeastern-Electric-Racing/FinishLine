@@ -601,6 +601,9 @@ const executiveSummaryBudget = (id: string) => `${executiveSummaryById(id)}/budg
 const executiveSummaryEdit = (id: string) => `${executiveSummaries()}/${id}/edit`;
 const executiveSummaryEditCompetitionPerformance = (id: string) =>
   `${executiveSummaries()}/competition-performance/${id}/edit`;
+const executiveSummaryNewMemberEvents = () => `${executiveSummaries()}/new-member-events`;
+const executiveSummaryEditNewMemberSignUps = (eventId: string) =>
+  `${executiveSummaryNewMemberEvents()}/${eventId}/sign-ups/edit`;
 const executiveSummaryEditRecruitmentCycle = (id: string) => `${executiveSummaryById(id)}/recruitment-cycle/edit`;
 const executiveSummaryCompetitionDocumentsSummaryEdit = (id: string) =>
   `${executiveSummaryById(id)}/competition-documents-summary/edit`;
@@ -1069,6 +1072,8 @@ export const apiUrls = {
   executiveSummaryEdit,
   executiveSummaryEditCompetitionPerformance,
   executiveSummaryEditRecruitmentCycle,
+  executiveSummaryNewMemberEvents,
+  executiveSummaryEditNewMemberSignUps,
 
   bayDashboardEvents,
   bayDashboardConfig,

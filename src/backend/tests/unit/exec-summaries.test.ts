@@ -1495,4 +1495,175 @@ describe('Executive Summary Tests', () => {
       expect(storedFall.eventsHeld).toBeNull();
     });
   });
+  describe('New member calendar events', () => {
+    const createEventOnCalendar = async (
+      creatorId: string,
+      organizationId: string,
+      options: { isNewMemberCalendar: boolean; title?: string; newMemberSignUps?: number; dateDeleted?: Date }
+    ) => {
+      const calendar = await prisma.calendar.create({
+        data: {
+          name: 'Calendar',
+          description: 'Calendar',
+          colorHexCode: '#ffffff',
+          userCreatedId: creatorId,
+          organizationId,
+          isNewMemberCalendar: options.isNewMemberCalendar
+        }
+      });
+      const eventType = await prisma.event_Type.create({
+        data: {
+          name: 'Info Session',
+          userCreatedId: creatorId,
+          organizationId,
+          calendars: { connect: { calendarId: calendar.calendarId } },
+          requiredMembers: false,
+          optionalMembers: false,
+          teams: false,
+          teamType: false,
+          location: false,
+          zoomLink: false,
+          shop: false,
+          machinery: false,
+          workPackage: false,
+          questionDocument: false,
+          documents: false,
+          description: false,
+          onlyHeadsOrAboveForEventCreation: false,
+          requiresConfirmation: false,
+          sendSlackNotifications: false,
+          takeAttendance: false
+        }
+      });
+      return prisma.event.create({
+        data: {
+          title: options.title ?? 'Info Session',
+          userCreatedId: creatorId,
+          eventTypeId: eventType.eventTypeId,
+          approved: 'NO_CONFLICT',
+          status: 'SCHEDULED',
+          newMemberSignUps: options.newMemberSignUps,
+          dateDeleted: options.dateDeleted
+        }
+      });
+    };
+
+    describe('Get new member calendar events', () => {
+      it('Fails if the viewer is a guest', async () => {
+        await expect(
+          async () => await ExecSummaryServices.getNewMemberCalendarEvents(organization, guestUser)
+        ).rejects.toThrow(new AccessDeniedException('Only members can view new member events'));
+      });
+
+      it('Returns only events on the new member calendar, with undefined sign ups when not recorded', async () => {
+        const recorded = await createEventOnCalendar(superman.userId, orgId, {
+          isNewMemberCalendar: true,
+          title: 'Recorded',
+          newMemberSignUps: 12
+        });
+        const unrecorded = await createEventOnCalendar(superman.userId, orgId, {
+          isNewMemberCalendar: true,
+          title: 'Unrecorded'
+        });
+        await createEventOnCalendar(superman.userId, orgId, { isNewMemberCalendar: false, title: 'Other calendar' });
+        await createEventOnCalendar(superman.userId, orgId, {
+          isNewMemberCalendar: true,
+          title: 'Deleted',
+          dateDeleted: new Date()
+        });
+
+        const events = await ExecSummaryServices.getNewMemberCalendarEvents(organization, superman);
+
+        expect(events.map((e) => e.eventId).sort()).toEqual([recorded.eventId, unrecorded.eventId].sort());
+        expect(events.find((e) => e.eventId === recorded.eventId)?.signUps).toBe(12);
+        expect(events.find((e) => e.eventId === unrecorded.eventId)?.signUps).toBeUndefined();
+      });
+    });
+
+    describe('Edit new member sign ups', () => {
+      it('Fails if the user is not an admin and not on the ops team', async () => {
+        const event = await createEventOnCalendar(superman.userId, orgId, { isNewMemberCalendar: true });
+        const nonAdminMember = await createTestUser(member, orgId);
+
+        await expect(
+          async () => await ExecSummaryServices.editNewMemberSignUps(nonAdminMember, organization, event.eventId, 5)
+        ).rejects.toThrow(new AccessDeniedException('edit new member sign ups'));
+      });
+
+      it('Fails if the event does not exist', async () => {
+        await expect(
+          async () => await ExecSummaryServices.editNewMemberSignUps(superman, organization, 'nonexistent', 5)
+        ).rejects.toThrow(new NotFoundException('Event', 'nonexistent'));
+      });
+
+      it('Fails if the event belongs to a different organization', async () => {
+        // createTestOrganization() can't be called twice, so create the other org directly
+        const otherOrg = await prisma.organization.create({
+          data: {
+            name: 'Dummy Org',
+            slug: 'dummy-org',
+            description: 'Dummy org for cross-organization test',
+            applicationLink: '',
+            userCreated: { connect: { userId: superman.userId } }
+          }
+        });
+        const event = await createEventOnCalendar(superman.userId, otherOrg.organizationId, {
+          isNewMemberCalendar: true
+        });
+
+        await expect(
+          async () => await ExecSummaryServices.editNewMemberSignUps(superman, organization, event.eventId, 5)
+        ).rejects.toThrow(new InvalidOrganizationException('Event'));
+      });
+
+      it('Fails if the event has been deleted', async () => {
+        const event = await createEventOnCalendar(superman.userId, orgId, {
+          isNewMemberCalendar: true,
+          dateDeleted: new Date()
+        });
+
+        await expect(
+          async () => await ExecSummaryServices.editNewMemberSignUps(superman, organization, event.eventId, 5)
+        ).rejects.toThrow(new DeletedException('Event', event.eventId));
+      });
+
+      it('Fails if the event is not on the new member calendar', async () => {
+        const event = await createEventOnCalendar(superman.userId, orgId, { isNewMemberCalendar: false });
+
+        await expect(
+          async () => await ExecSummaryServices.editNewMemberSignUps(superman, organization, event.eventId, 5)
+        ).rejects.toThrow(new HttpException(400, 'Sign ups can only be recorded for events on the new member calendar'));
+      });
+
+      it('Succeeds setting and clearing sign ups as an admin', async () => {
+        const event = await createEventOnCalendar(superman.userId, orgId, { isNewMemberCalendar: true });
+
+        await ExecSummaryServices.editNewMemberSignUps(superman, organization, event.eventId, 7);
+        expect((await prisma.event.findUniqueOrThrow({ where: { eventId: event.eventId } })).newMemberSignUps).toBe(7);
+
+        await ExecSummaryServices.editNewMemberSignUps(superman, organization, event.eventId, null);
+        expect((await prisma.event.findUniqueOrThrow({ where: { eventId: event.eventId } })).newMemberSignUps).toBeNull();
+      });
+
+      it('Leaves sign ups unchanged when undefined is passed', async () => {
+        const event = await createEventOnCalendar(superman.userId, orgId, {
+          isNewMemberCalendar: true,
+          newMemberSignUps: 9
+        });
+
+        await ExecSummaryServices.editNewMemberSignUps(superman, organization, event.eventId, undefined);
+
+        expect((await prisma.event.findUniqueOrThrow({ where: { eventId: event.eventId } })).newMemberSignUps).toBe(9);
+      });
+
+      it('Succeeds as an ops team member', async () => {
+        const opsMember = await createOpsTeamAndMember(organization);
+        const event = await createEventOnCalendar(superman.userId, orgId, { isNewMemberCalendar: true });
+
+        await ExecSummaryServices.editNewMemberSignUps(opsMember, organization, event.eventId, 3);
+
+        expect((await prisma.event.findUniqueOrThrow({ where: { eventId: event.eventId } })).newMemberSignUps).toBe(3);
+      });
+    });
+  });
 });

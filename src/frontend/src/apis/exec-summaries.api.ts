@@ -4,7 +4,9 @@ import {
   EditCompetitionPerformanceArgs,
   CompetitionDocumentsSummary,
   EditCompetitionDocumentsSummaryArgs,
+  EditNewMemberSignUpsArgs,
   EditRecruitmentCycleArgs,
+  NewMemberCalendarEvent,
   RecruitmentCycle,
   ExecutiveSummary,
   NewMemberSignUpEvent,
@@ -145,4 +147,26 @@ export const editCompetitionDocumentsSummary = (
  */
 export const editRecruitmentCycle = (executiveSummaryId: string, payload: EditRecruitmentCycleArgs) => {
   return axios.post<RecruitmentCycle>(apiUrls.executiveSummaryEditRecruitmentCycle(executiveSummaryId), payload);
+};
+
+/**
+ * Gets every event on the new member calendar, including past events and events without recorded sign ups
+ *
+ * @returns the new member calendar events, with dates as Date objects
+ */
+export const getNewMemberCalendarEvents = () => {
+  return axios.get<NewMemberCalendarEvent[]>(apiUrls.executiveSummaryNewMemberEvents(), {
+    transformResponse: (data) =>
+      (JSON.parse(data) as NewMemberCalendarEvent[]).map((event) => ({ ...event, date: new Date(event.date) }))
+  });
+};
+
+/**
+ * Sets the number of new member sign ups recorded for an event
+ *
+ * @param eventId id of the event
+ * @param payload the sign up count, or null to clear it
+ */
+export const editNewMemberSignUps = (eventId: string, payload: EditNewMemberSignUpsArgs) => {
+  return axios.post(apiUrls.executiveSummaryEditNewMemberSignUps(eventId), payload);
 };

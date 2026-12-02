@@ -4,7 +4,7 @@
  */
 
 import { NextFunction, Request, Response } from 'express';
-import { EditRecruitmentCycleArgs } from 'shared';
+import { EditNewMemberSignUpsArgs, EditRecruitmentCycleArgs } from 'shared';
 import ExecSummaryServices from '../services/exec-summaries.services.js';
 
 export default class ExecSummaryController {
@@ -76,6 +76,27 @@ export default class ExecSummaryController {
     try {
       const events = await ExecSummaryServices.getNewMemberSignUpEvents(req.organization, req.currentUser);
       res.status(200).json(events);
+    } catch (error: unknown) {
+      next(error);
+    }
+  }
+
+  static async getNewMemberCalendarEvents(req: Request, res: Response, next: NextFunction) {
+    try {
+      const events = await ExecSummaryServices.getNewMemberCalendarEvents(req.organization, req.currentUser);
+      res.status(200).json(events);
+    } catch (error: unknown) {
+      next(error);
+    }
+  }
+
+  static async editNewMemberSignUps(req: Request, res: Response, next: NextFunction) {
+    try {
+      const { eventId } = req.params as Record<string, string>;
+      const { signUps }: EditNewMemberSignUpsArgs = req.body;
+
+      await ExecSummaryServices.editNewMemberSignUps(req.currentUser, req.organization, eventId, signUps);
+      res.sendStatus(204);
     } catch (error: unknown) {
       next(error);
     }

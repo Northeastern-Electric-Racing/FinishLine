@@ -5,7 +5,9 @@ import {
   EditCompetitionPerformanceArgs,
   CompetitionDocumentsSummary,
   EditCompetitionDocumentsSummaryArgs,
+  EditNewMemberSignUpsArgs,
   EditRecruitmentCycleArgs,
+  NewMemberCalendarEvent,
   RecruitmentCycle,
   ExecutiveSummary,
   NewMemberSignUpEvent,
@@ -15,13 +17,16 @@ import {
   editCompetitionPerformance,
   editCompetitionDocumentsSummary,
   editExecutiveSummary,
+  editNewMemberSignUps,
   editRecruitmentCycle,
+  getNewMemberCalendarEvents,
   getAllExecutiveSummaries,
   getBudgetSummary,
   getNewMemberSignUpEvents,
   getSingleExecutiveSummary,
   getVehicleDevelopmentSummary
 } from '../apis/exec-summaries.api';
+import { useToast } from './toasts.hooks';
 
 export interface EditExecSummaryPayload {
   seasonStartDate?: Date | null;
@@ -177,6 +182,43 @@ export const useEditRecruitmentCycle = (executiveSummaryId: string) => {
       // success/error toasts are shown by the calling view
       onSuccess: () => {
         queryClient.invalidateQueries(['executive-summaries']);
+      }
+    }
+  );
+};
+
+/**
+ * Custom react hook to get every event on the new member calendar, including past events
+ * and events whose sign ups have not been recorded yet
+ *
+ * @returns the new member calendar events
+ */
+export const useGetNewMemberCalendarEvents = () => {
+  return useQuery<NewMemberCalendarEvent[], Error>(['executive-summaries', 'new-member-events'], async () => {
+    const { data } = await getNewMemberCalendarEvents();
+    return data;
+  });
+};
+
+/**
+ * Custom React Hook to set the number of new member sign ups recorded for an event.
+ *
+ * @returns a mutation taking the event id and its sign ups (null clears it)
+ */
+export const useEditNewMemberSignUps = () => {
+  const queryClient = useQueryClient();
+  const toast = useToast();
+  return useMutation<void, Error, { eventId: string } & EditNewMemberSignUpsArgs>(
+    async ({ eventId, signUps }) => {
+      await editNewMemberSignUps(eventId, { signUps });
+    },
+    {
+      onSuccess: () => {
+        queryClient.invalidateQueries(['executive-summaries']);
+        toast.success('Sign-ups updated successfully!');
+      },
+      onError: (error) => {
+        toast.error(error.message, 5000);
       }
     }
   );

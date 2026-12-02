@@ -7,6 +7,7 @@ import {
   daysBetween,
   dbDateToLocalDate,
   ExecutiveSummary,
+  NewMemberCalendarEvent,
   RecruitmentCycle,
   Term,
   VehicleDevelopmentProjectSummary
@@ -99,4 +100,51 @@ export const buildNewMemberJourneyData = (executiveSummaries: ExecutiveSummary[]
   });
 
   return Array.from(pointsByLabel.values()).sort((a, b) => a.sortKey - b.sortKey);
+};
+
+// Events from August onward belong to the fall term, earlier ones to the spring term.
+const FALL_START_MONTH = 7;
+
+/** The term an event date falls in, matching the grouping used by the new member sign-ups chart. */
+export const getTermOfDate = (date: Date): Term => (date.getMonth() >= FALL_START_MONTH ? Term.FALL : Term.SPRING);
+
+/**
+ * Picks the new member calendar events that count toward a recruitment cycle: those in the cycle's term
+ * and, when the season dates are set, within the season.
+ *
+ * @param events every new member calendar event
+ * @param term the term of the recruitment cycle
+ * @param seasonStartDate start of the executive summary's season, if set
+ * @param seasonEndDate end of the executive summary's season (inclusive), if set
+ * @returns the events in the cycle, oldest first
+ */
+export const getEventsInCycle = (
+  events: NewMemberCalendarEvent[],
+  term: Term,
+  seasonStartDate?: Date,
+  seasonEndDate?: Date
+): NewMemberCalendarEvent[] =>
+  events
+    .filter((event) => {
+      if (getTermOfDate(event.date) !== term) return false;
+      if (seasonStartDate && event.date.getTime() < seasonStartDate.getTime()) return false;
+      if (seasonEndDate && event.date.getTime() >= seasonEndDate.getTime() + MS_PER_DAY) return false;
+      return true;
+    })
+    .sort((a, b) => a.date.getTime() - b.date.getTime());
+
+/**
+ * Derives the recruitment cycle's events held and total sign ups from its events.
+ * Only events that have already happened count as held.
+ *
+ * @param eventsInCycle the events in the cycle
+ * @param now the current time
+ * @returns the number of events held and the sum of their recorded sign ups
+ */
+export const deriveCycleTotals = (eventsInCycle: NewMemberCalendarEvent[], now: Date) => {
+  const heldEvents = eventsInCycle.filter((event) => event.date.getTime() <= now.getTime());
+  return {
+    eventsHeld: heldEvents.length,
+    signUps: heldEvents.reduce((sum, event) => sum + (event.signUps ?? 0), 0)
+  };
 };

@@ -13,6 +13,7 @@ const execSummaryRouter = express.Router();
 
 execSummaryRouter.get('/', ExecSummaryController.getAllExecutiveSummaries);
 execSummaryRouter.get('/new-member-sign-ups', ExecSummaryController.getNewMemberSignUpEvents);
+execSummaryRouter.get('/new-member-events', ExecSummaryController.getNewMemberCalendarEvents);
 execSummaryRouter.get('/:execSummaryId', ExecSummaryController.getSingleExecutiveSummary);
 execSummaryRouter.get(
   '/:execSummaryId/vehicle-development',
@@ -80,6 +81,13 @@ execSummaryRouter.post(
   intMinZero(body('divisionCounts.*.returningMembers')),
   validateInputs,
   ExecSummaryController.editRecruitmentCycle
+);
+
+execSummaryRouter.post(
+  '/new-member-events/:eventId/sign-ups/edit',
+  intMinZero(body('signUps')).optional({ nullable: true }),
+  validateInputs,
+  ExecSummaryController.editNewMemberSignUps
 );
 
 export default execSummaryRouter;

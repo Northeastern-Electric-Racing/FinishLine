@@ -211,3 +211,15 @@ export interface NewMemberSignUpEvent {
   date: Date;
   signUps: number;
 }
+
+/** An event on the new member calendar, whether or not its sign ups have been recorded yet. */
+export interface NewMemberCalendarEvent {
+  eventId: string;
+  title: string;
+  date: Date;
+  signUps?: number;
+}
+
+export interface EditNewMemberSignUpsArgs {
+  signUps?: number | null;
+}
