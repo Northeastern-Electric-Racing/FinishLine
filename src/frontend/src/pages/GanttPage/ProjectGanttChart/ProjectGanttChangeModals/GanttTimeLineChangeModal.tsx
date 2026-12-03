@@ -3,6 +3,9 @@ import { dateToMidnightUTC, ProjectGanttItem, GanttProjectTask, BaseWbsElement, 
 import { useState } from 'react';
 import dayjs from 'dayjs';
 import LoadingIndicator from '../../../../components/LoadingIndicator';
+import ErrorPage from '../../../ErrorPage';
+import { useCreateStandardChangeRequest } from '../../../../hooks/change-requests.hooks';
+import { useSingleProject } from '../../../../hooks/projects.hooks';
 import { useCreateSingleWorkPackage } from '../../../../hooks/work-packages.hooks';
 import { useCreateTask, useEditTask, CreateTaskPayload, TaskPayload } from '../../../../hooks/tasks.hooks';
 import { useToast } from '../../../../hooks/toasts.hooks';
@@ -20,16 +23,7 @@ export const GanttTimeLineChangeModal = ({ change, handleClose, open, originalPr
   const { isLoading: isLoadingWorkPackageCreate, mutateAsync: createSingleWorkPackage } = useCreateSingleWorkPackage();
   const { isLoading: isLoadingTaskCreate, mutateAsync: createTask } = useCreateTask();
   const { isLoading: isLoadingTaskEdit, mutateAsync: editTask } = useEditTask();
-
-  if (isLoadingWorkPackageCreate || isLoadingTaskCreate || isLoadingTaskEdit) return <LoadingIndicator />;
-
-  const handleExplanationChange = (event: React.ChangeEvent<HTMLInputElement>) => {
-    setExplanationForChange(event.target.value);
-  };
-
-  const changeInTimeline = (startDate: Date, endDate: Date) => {
-    return `${dayjs(startDate).format('MMMM D, YYYY')} - ${dayjs(endDate).format('MMMM D, YYYY')}`;
-  };
+  const { isLoading: isLoadingChangeRequest, mutateAsync: createStandardChangeRequest } = useCreateStandardChangeRequest();
 
   const project = change.element as ProjectGanttItem;
 
@@ -49,6 +43,33 @@ export const GanttTimeLineChangeModal = ({ change, handleClose, open, originalPr
       }
     }
   });
+
+  // a moved work package becomes a change request, and approving it overwrites every field from the request, so the
+  // fields the chart doesn't change come from the full project as it is now
+  const {
+    data: projectDetail,
+    isLoading: isLoadingProjectDetail,
+    isError: projectDetailIsError,
+    error: projectDetailError
+  } = useSingleProject(editedWorkPackages.length > 0 ? project.wbsNum : undefined);
+
+  if (projectDetailIsError) return <ErrorPage error={projectDetailError} />;
+  if (
+    isLoadingWorkPackageCreate ||
+    isLoadingTaskCreate ||
+    isLoadingTaskEdit ||
+    isLoadingChangeRequest ||
+    isLoadingProjectDetail
+  )
+    return <LoadingIndicator />;
+
+  const handleExplanationChange = (event: React.ChangeEvent<HTMLInputElement>) => {
+    setExplanationForChange(event.target.value);
+  };
+
+  const changeInTimeline = (startDate: Date, endDate: Date) => {
+    return `${dayjs(startDate).format('MMMM D, YYYY')} - ${dayjs(endDate).format('MMMM D, YYYY')}`;
+  };
 
   const editedTasks: GanttProjectTask[] = [];
   const createdTasks: GanttProjectTask[] = [];
@@ -74,12 +95,42 @@ export const GanttTimeLineChangeModal = ({ change, handleClose, open, originalPr
   });
 
   const handleSubmit = async () => {
-    if (editedWorkPackages.length > 0) {
-      return;
-    }
+    if (editedWorkPackages.length > 0 && !explanationForChange) return;
 
-    // moving existing work packages isn't supported from here yet, so nothing is saved when one was moved
     try {
+      // one change request per moved work package, scoped to it like the work package edit form's, so approving it
+      // edits that work package. Only the dates come from the chart
+      let createdChangeRequestCount = 0;
+      for (const workPackage of editedWorkPackages) {
+        const current = projectDetail?.workPackages.find((wp) => wp.id === workPackage.id);
+        if (!current) {
+          toast.error(`Failed to request a change for ${workPackage.name}: it's no longer on the project`);
+          continue;
+        }
+        try {
+          await createStandardChangeRequest({
+            wbsNum: current.wbsNum,
+            why: explanationForChange,
+            workPackageProposedChanges: {
+              name: current.name,
+              stage: current.stage,
+              startDate: dateToMidnightUTC(workPackage.startDate).toISOString(),
+              duration: dayjs(workPackage.endDate).diff(dayjs(workPackage.startDate), 'week'),
+              blockedBy: current.blockedBy.map((blocker) => blocker.wbsNum),
+              descriptionBullets: current.descriptionBullets.map(({ id, detail, type }) => ({ id, detail, type })),
+              leadId: current.lead?.userId,
+              managerId: current.manager?.userId,
+              links: []
+            }
+          });
+          createdChangeRequestCount++;
+        } catch (error) {
+          toast.error(`Failed to request a change for ${current.name}: ${error instanceof Error ? error.message : error}`);
+        }
+      }
+      if (createdChangeRequestCount > 0)
+        toast.success(`Successfully created ${createdChangeRequestCount} change request(s)`);
+
       // one at a time, so each new work package gets the next number and the toasts reflect what actually happened
       let createdWorkPackageCount = 0;
       for (const workPackage of createdWorkPackages) {
