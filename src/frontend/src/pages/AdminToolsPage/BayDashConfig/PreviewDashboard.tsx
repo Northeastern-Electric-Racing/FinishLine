@@ -23,6 +23,8 @@ interface PreviewDashboardProps {
   selection: BayDashboardWidgetSelection;
   slug: string;
   onEditText: (size: BayDashboardWidgetSize) => void;
+  // size whose stack dots flash briefly after widget stacked/unstacked
+  flashSize?: BayDashboardWidgetSize;
 }
 
 const frameSx = { border: '2px solid white', borderRadius: '4px', width: '100%', aspectRatio: '16 / 9' };
@@ -33,7 +35,7 @@ const frameSx = { border: '2px solid white', borderRadius: '4px', width: '100%',
  * Text field widgets have an edit button for changing their text. A size with stacked widgets shows a dot per widget,
  * and clicking a dot switches display to that widget.
  */
-const PreviewDashboard: React.FC<PreviewDashboardProps> = ({ selection, slug, onEditText }) => {
+const PreviewDashboard: React.FC<PreviewDashboardProps> = ({ selection, slug, onEditText, flashSize }) => {
   const { data: config, isLoading, isError, error } = useGetCurrentBayDashboardConfig();
   const [activeWidgetIndex, setActiveWidgetIndex] = useState<Partial<Record<BayDashboardWidgetSize, number>>>({});
 
@@ -84,6 +86,7 @@ const PreviewDashboard: React.FC<PreviewDashboardProps> = ({ selection, slug, on
               widgetCount={count}
               activeIndex={activeIndex}
               onSelect={(index) => setActiveWidgetIndex((previous) => ({ ...previous, [size]: index }))}
+              forceVisible={size === flashSize}
             />
           </>
         )}

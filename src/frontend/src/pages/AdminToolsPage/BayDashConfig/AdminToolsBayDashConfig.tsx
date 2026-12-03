@@ -5,7 +5,7 @@
 
 import { Box, Theme, Typography } from '@mui/material';
 import { SystemStyleObject } from '@mui/system';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import LoadingIndicator from '../../../components/LoadingIndicator';
 import { BayDashboardWidgetSize, BayDashboardWidgetType } from 'shared';
 import { NERButton } from '../../../components/NERButton';
@@ -38,6 +38,8 @@ const AdminToolsBayDashConfig: React.FC = () => {
   const [selection, setSelection] = useState<BayDashboardWidgetSelection>({});
   // the size whose text field text is being edited, if any
   const [editingSize, setEditingSize] = useState<BayDashboardWidgetSize>();
+  const [flashSize, setFlashSize] = useState<BayDashboardWidgetSize>();
+  const flashTimeoutRef = useRef<ReturnType<typeof setTimeout>>();
   const hasSelection = Object.values(selection).some((choices) => choices?.length);
   const { data: config, isLoading, isError } = useGetCurrentBayDashboardConfig();
   const { mutate: save, isLoading: isSaving } = useSaveBayDashboardConfig();
@@ -52,6 +54,14 @@ const AdminToolsBayDashConfig: React.FC = () => {
 
   const getText = (size: BayDashboardWidgetSize) => getTextFieldText(config?.slots ?? [], selection, size);
   const getChoices = (size: BayDashboardWidgetSize) => getWidgetChoices(config?.slots ?? [], selection, size);
+
+  useEffect(() => () => clearTimeout(flashTimeoutRef.current), []);
+
+  const handleToggle = (size: BayDashboardWidgetSize) => {
+    clearTimeout(flashTimeoutRef.current);
+    setFlashSize(size);
+    flashTimeoutRef.current = setTimeout(() => setFlashSize(undefined), 1200);
+  };
 
   const handleTextSubmit = (text: string, size: BayDashboardWidgetSize) => {
     const choices = getChoices(size);
@@ -103,7 +113,12 @@ const AdminToolsBayDashConfig: React.FC = () => {
           <Typography variant="h5" gutterBottom pl={1}>
             Preview
           </Typography>
-          <PreviewDashboard selection={selection} slug={organization.slug} onEditText={setEditingSize} />
+          <PreviewDashboard
+            selection={selection}
+            slug={organization.slug}
+            onEditText={setEditingSize}
+            flashSize={flashSize}
+          />
         </Box>
         <Box sx={{ gridColumn: { md: 'span 2' }, gridRow: { md: 2 }, display: 'flex', justifyContent: 'flex-end', gap: 2 }}>
           <NERButton variant="contained" disabled={!hasSelection} onClick={handleClear}>
@@ -136,6 +151,7 @@ const AdminToolsBayDashConfig: React.FC = () => {
             getText={getText}
             getChoices={getChoices}
             onEditText={setEditingSize}
+            onToggle={handleToggle}
           />
         </Box>
       </Box>

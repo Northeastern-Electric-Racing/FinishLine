@@ -9,13 +9,14 @@ interface WidgetPreviewDotsProps {
   widgetCount: number;
   activeIndex: number;
   onSelect: (index: number) => void;
+  forceVisible?: boolean; // flash dots after widget stacked/unstacked
 }
 
 /**
  * Dots along the bottom of a slot in the preview, one per stacked widget, with the shown widget's dot filled.
- * Nothing is shown for a slot with fewer than two widgets. Dots only shown on hover.
+ * Nothing is shown for a slot with fewer than two widgets. Dots only shown on hover, or briefly when forceVisible.
  */
-const WidgetPreviewDots: React.FC<WidgetPreviewDotsProps> = ({ widgetCount, activeIndex, onSelect }) => {
+const WidgetPreviewDots: React.FC<WidgetPreviewDotsProps> = ({ widgetCount, activeIndex, onSelect, forceVisible }) => {
   if (widgetCount < 2) return null;
 
   return (
@@ -28,7 +29,7 @@ const WidgetPreviewDots: React.FC<WidgetPreviewDotsProps> = ({ widgetCount, acti
         display: 'flex',
         gap: '1cqw',
         zIndex: 1,
-        opacity: 0,
+        opacity: forceVisible ? 1 : 0,
         transition: 'opacity 0.2s',
         '*:hover > &': { opacity: 1 }
       }}

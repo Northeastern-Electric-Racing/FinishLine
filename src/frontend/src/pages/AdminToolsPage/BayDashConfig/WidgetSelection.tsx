@@ -26,6 +26,8 @@ interface WidgetSelectionProps {
   // the widgets currently picked for a size, selection or config fallback
   getChoices: (size: BayDashboardWidgetSize) => BayDashboardWidgetChoice[];
   onEditText: (size: BayDashboardWidgetSize) => void;
+  // used to flash stack dots on size's stack changes
+  onToggle: (size: BayDashboardWidgetSize) => void;
 }
 
 /**
@@ -39,7 +41,8 @@ const WidgetSelection: React.FC<WidgetSelectionProps> = ({
   slug,
   getText,
   getChoices,
-  onEditText
+  onEditText,
+  onToggle
 }) => {
   const { data: availableWidgets, isLoading, isError, error } = useAvailableBayDashboardWidgets();
   const toast = useToast();
@@ -50,6 +53,7 @@ const WidgetSelection: React.FC<WidgetSelectionProps> = ({
     const choices = getChoices(size);
     if (choices.some((choice) => choice.type === type)) {
       onSelectionChange({ ...selection, [size]: choices.filter((choice) => choice.type !== type) });
+      onToggle(size);
       toast.success(`Removed ${sizeName} ${widgetName} widget`);
       return;
     }
@@ -61,6 +65,7 @@ const WidgetSelection: React.FC<WidgetSelectionProps> = ({
     }
 
     onSelectionChange({ ...selection, [size]: [...choices, { type, text }] });
+    onToggle(size);
     toast.success(`Added ${sizeName} ${widgetName} widget`);
   };
 
