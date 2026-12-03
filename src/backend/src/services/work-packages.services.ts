@@ -218,30 +218,35 @@ export default class WorkPackagesService {
    * associated with the package that states whether its an inactive work package with a close
    * start date OR a not complete work package with a close end date. This message also states
    * whether this date is a day before, after, or the same day as today
+   *  @param organization the organization whose work packages to check
    */
-  static async sendWorkPackageDeadlineNotifications() {
+  static async sendWorkPackageDeadlineNotifications(organization: Organization) {
     const currentDay = new Date();
     const currDay = new Date(Date.UTC(currentDay.getUTCFullYear(), currentDay.getUTCMonth(), currentDay.getUTCDate()));
     const workPackages = await prisma.work_Package.findMany({
       where: {
-        wbsElement: { dateDeleted: null }
-      },
-      include: {
-        project: { include: { teams: { where: { dateArchived: null } } } },
         wbsElement: {
-          include: {
-            lead: {
-              include: {
-                userSettings: true
-              }
-            },
-            manager: {
-              include: {
-                userSettings: true
-              }
-            }
-          }
+          dateDeleted: null,
+          organizationId: organization.organizationId,
+          // both pings skip complete work packages
+          status: { not: WBS_Element_Status.COMPLETE }
         }
+      },
+      select: {
+        startDate: true,
+        duration: true,
+        wbsElement: {
+          select: {
+            carNumber: true,
+            projectNumber: true,
+            workPackageNumber: true,
+            name: true,
+            status: true,
+            lead: { select: { userSettings: { select: { slackId: true } } } },
+            manager: { select: { userSettings: { select: { slackId: true } } } }
+          }
+        },
+        project: { select: { teams: { where: { dateArchived: null }, select: { slackId: true } } } }
       }
     });
 
@@ -250,7 +255,7 @@ export default class WorkPackagesService {
       const startDateInactive = startDateIsADayApart && workPackage.wbsElement.status === WBS_Element_Status.INACTIVE;
 
       const endDateIsADayApart = isWithinBuffer(currDay, calculateEndDate(workPackage.startDate, workPackage.duration), 1);
-      const endDateNotComplete = endDateIsADayApart && workPackage.wbsElement.status !== WBS_Element_Status.COMPLETE;
+      const endDateNotComplete = endDateIsADayApart;
 
       const leadIdString = workPackage.wbsElement.lead?.userSettings?.slackId;
       const managerIdString = workPackage.wbsElement.manager?.userSettings?.slackId;
