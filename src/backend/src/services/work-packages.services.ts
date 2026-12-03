@@ -258,8 +258,6 @@ export default class WorkPackagesService {
       await validateChangeRequestAccepted(crId, tx);
     }
 
-    const blockedByElements: WBS_Element[] = await validateBlockedBys(blockedBy, organization.organizationId);
-
     // get the corresponding project so we can find the next wbs number
     // and what number work package this should be
     const { carNumber, projectNumber } = projectWbsNum;
@@ -276,7 +274,7 @@ export default class WorkPackagesService {
       select: {
         projectId: true,
         workPackages: { select: { wbsElement: { select: { workPackageNumber: true, dateDeleted: true } } } },
-        wbsElement: { select: { leadId: true, managerId: true } }
+        wbsElement: { select: { leadId: true, managerId: true, carNumber: true } }
       }
     });
 
@@ -287,6 +285,12 @@ export default class WorkPackagesService {
     const { projectId } = project;
 
     const { leadId, managerId } = project.wbsElement;
+
+    const blockedByElements: WBS_Element[] = await validateBlockedBys(
+      blockedBy,
+      organization.organizationId,
+      project.wbsElement.carNumber
+    );
 
     const newWorkPackageNumber: number =
       project.workPackages
@@ -438,6 +442,7 @@ export default class WorkPackagesService {
             // the old lead and manager go into the change log
             leadId: true,
             managerId: true,
+            carNumber: true,
             descriptionBullets: {
               where: { dateDeleted: null },
               ...getDescriptionBulletQueryArgs(organization.organizationId)
@@ -471,7 +476,11 @@ export default class WorkPackagesService {
       await validateChangeRequestAccepted(crId, tx);
     }
 
-    const blockedByElems = await validateBlockedBys(blockedBy, organization.organizationId);
+    const blockedByElems = await validateBlockedBys(
+      blockedBy,
+      organization.organizationId,
+      originalWorkPackage.wbsElement.carNumber
+    );
 
     // work out the changes before creating a minor-edit CR, so an edit that changes nothing doesn't create one
     const changes = await getWorkPackageChanges(
