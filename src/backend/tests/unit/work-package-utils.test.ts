@@ -12,13 +12,13 @@ describe('ValidateBlockedBys Throw Errors When Car Numbers Differ', () => {
   });
 
   describe('blockedBy has values', () => {
-    it('Has 1 valid blockedBy value and it is the only value so it should not error', () => {
+    it('Has 1 valid blockedBy value and it is the only value so it should not error', async () => {
       let organization: Organization;
       let user: User;
       let projectId: string;
-      const workPackage1 = createTestWorkPackage(user, organization.organizationId, projectId, 0, 1, 1);
-      // WorkPackage.wbsElement.carNumber
-      const result = validateBlockedBys([workPackage1.wbsNumber], 'OrganizationId', 1);
+      const workPackage1 = await createTestWorkPackage(user, organization.organizationId, projectId, 0, 1, 1);
+      // WorkPackage.wbsElement.wbsNumber
+      const result = validateBlockedBys([workPackage1.wbsElement.wbsNumber], 'OrganizationId', 1);
       expect(result).toStrictEqual([]);
     });
   });
