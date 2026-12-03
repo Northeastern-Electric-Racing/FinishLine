@@ -4,6 +4,7 @@ import BayDashboardAdminController from '../controllers/bay-dashboard-admin.cont
 import {
   intMinZero,
   isBayDashboardWidgetSize,
+  isBayDashboardWidgetType,
   isDateOnly,
   isOptionalDateOnly,
   nonEmptyString,
@@ -27,6 +28,7 @@ bayDashboardAdminRouter.post(
   isBayDashboardWidgetSize(body('slots.*.size')),
   body('slots.*.widgets').optional().isArray(),
   body('slots.*.widgets.*').isObject(),
+  isBayDashboardWidgetType(body('slots.*.widgets.*.type')),
   body('slots.*.widgets.*.text').optional({ nullable: true }).isString(),
   validateInputs,
   BayDashboardAdminController.saveBayDashboardConfig
