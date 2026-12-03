@@ -90,13 +90,23 @@ export default class BayDashboardAdminService {
       throw new AccessDeniedException('Only heads and above can view the bay dashboard rotation settings.');
     if (organization.slug !== slug)
       throw new AccessDeniedException('You can only view the rotation settings of your own organization');
-    // an organization has no rotation rows until it first asks for them
-    await prisma.bay_Dashboard_Rotation.createMany({
-      data: Object.values(Bay_Dashboard_Widget_Size).map((size) => ({ organizationId: organization.organizationId, size })),
-      skipDuplicates: true
+
+    // an organization has no rotation rows until it first asks for them, so create any missing sizes at the default
+    const existingRotations = await prisma.bay_Dashboard_Rotation.findMany({
+      where: { organizationId: organization.organizationId, dateDeleted: null },
+      select: { size: true }
     });
+    const existingSizes = existingRotations.map((rotation) => rotation.size);
+    const missingSizes = Object.values(Bay_Dashboard_Widget_Size).filter((size) => !existingSizes.includes(size));
+
+    if (missingSizes.length > 0) {
+      await prisma.bay_Dashboard_Rotation.createMany({
+        data: missingSizes.map((size) => ({ organizationId: organization.organizationId, size, userCreatedId: user.userId }))
+      });
+    }
+
     const rotations = await prisma.bay_Dashboard_Rotation.findMany({
-      where: { organizationId: organization.organizationId },
+      where: { organizationId: organization.organizationId, dateDeleted: null },
       orderBy: { size: 'asc' },
       ...getBayDashboardRotationQueryArgs()
     });
