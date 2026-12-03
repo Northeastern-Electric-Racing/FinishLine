@@ -6,7 +6,7 @@
 import { EventStatus } from './calendar-types.js';
 import { ImplementedChange } from './change-request-types.js';
 import { BaseTask, TaskBlockerPreview } from './task-types.js';
-import { TeamPreview } from './team-types.js';
+import { BaseTeam } from './team-types.js';
 import { BaseUser, User, UserPreview } from './user-types.js';
 import { BaseWorkPackage, WorkPackageBlocker, WorkPackageChange, WorkPackageStage } from './work-package-types.js';
 
@@ -199,7 +199,7 @@ export interface WbsProposedChanges {
 export interface ProjectProposedChanges extends WbsProposedChanges {
   summary: string;
   budget: number;
-  teams: TeamPreview[];
+  teams: BaseTeam[];
   carNumber?: number;
   workPackageProposedChanges: WorkPackageProposedChanges[];
 }
