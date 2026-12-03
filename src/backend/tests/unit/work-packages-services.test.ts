@@ -334,7 +334,8 @@ describe('Work Package Deadline Notifications', () => {
         }
       });
 
-      const otherOrganization = await createTestOrganization();
+      // only the id is used to scope the query, so a copy with a different id stands in for another organization
+      const otherOrganization: Organization = { ...organization, organizationId: 'other-organization-id' };
       const sendMessageSpy = vi.spyOn(slackModule, 'sendMessage').mockResolvedValue({ ok: true });
       await WorkPackagesService.sendWorkPackageDeadlineNotifications(otherOrganization);
 
