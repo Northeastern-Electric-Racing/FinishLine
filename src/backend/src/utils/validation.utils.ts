@@ -3,6 +3,7 @@ import { Request, Response } from 'express';
 import { body, query, ValidationChain, validationResult } from 'express-validator';
 import {
   BayDashboardWidgetSize,
+  BayDashboardWidgetType,
   MaterialStatus,
   TaskPriority,
   TaskStatus,
@@ -36,6 +37,10 @@ export const isRole = (validationObject: ValidationChain): ValidationChain => {
 
 export const isBayDashboardWidgetSize = (validationObject: ValidationChain): ValidationChain => {
   return validationObject.isString().isIn(Object.values(BayDashboardWidgetSize));
+};
+
+export const isBayDashboardWidgetType = (validationObject: ValidationChain): ValidationChain => {
+  return validationObject.isString().isIn(Object.values(BayDashboardWidgetType));
 };
 
 export const isStatus = (validationObject: ValidationChain): ValidationChain => {

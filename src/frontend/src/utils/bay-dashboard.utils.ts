@@ -146,11 +146,11 @@ export const defaultBayDashboardSlots: BayDashboardSlot[] = [
 ];
 
 /**
- * Converts slots into what the save endpoint takes, each slot with at most one widget.
+ * Converts slots into what the save endpoint takes, each slot with its widgets in stack order.
  */
 export const toSlotCreateArgs = (slots: BayDashboardSlot[]): BayDashboardSlotCreateArgs[] =>
   slots.map(({ size, position, widgets }) => ({
     size,
     position,
-    widget: widgets[0] && { type: widgets[0].type, text: widgets[0].text }
+    widgets: widgets.map((widget) => ({ type: widget.type, text: widget.text }))
   }));
