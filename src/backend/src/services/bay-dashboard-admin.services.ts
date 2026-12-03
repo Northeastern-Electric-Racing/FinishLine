@@ -144,6 +144,12 @@ export default class BayDashboardAdminService {
           throw new HttpException(400, `Slot position ${slot.position}: only text field widgets can have text`);
         }
       }
+
+      // prevent duplicate widget types
+      const widgetTypes = (slot.widgets ?? []).map((widget) => widget.type);
+      if (new Set(widgetTypes).size !== widgetTypes.length) {
+        throw new HttpException(400, `Slot position ${slot.position}: each widget type can only appear once`);
+      }
     }
 
     // a config can only hold one slot per position
