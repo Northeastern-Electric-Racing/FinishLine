@@ -88,6 +88,7 @@ export default class RetrospectiveService {
         },
         workPackages: {
           where: { wbsElement: { dateDeleted: null } },
+          orderBy: { wbsElement: { workPackageNumber: 'asc' } },
           select: {
             ...getBaseWorkPackageQueryArgs().select,
             wbsElement: {
