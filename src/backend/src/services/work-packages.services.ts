@@ -220,13 +220,14 @@ export default class WorkPackagesService {
    * whether this date is a day before, after, or the same day as today
    */
   static async sendWorkPackageDeadlineNotifications() {
-    const currDay = new Date();
+    const currentDay = new Date();
+    const currDay = new Date(Date.UTC(currentDay.getUTCFullYear(), currentDay.getUTCMonth(), currentDay.getUTCDate()));
     const workPackages = await prisma.work_Package.findMany({
       where: {
         wbsElement: { dateDeleted: null }
       },
       include: {
-        project: { include: { teams: true } },
+        project: { include: { teams: { where: { dateArchived: null } } } },
         wbsElement: {
           include: {
             lead: {
