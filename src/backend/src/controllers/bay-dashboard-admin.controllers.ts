@@ -98,4 +98,23 @@ export default class BayDashboardAdminController {
       next(error);
     }
   }
+
+  static async editBayDashboardRotation(req: Request, res: Response, next: NextFunction) {
+    try {
+      const { size } = req.params as Record<string, string>;
+      const { rotationSeconds } = req.body;
+      const { currentUser, organization } = req;
+
+      const rotation = await BayDashboardAdminService.editBayDashboardRotation(
+        currentUser,
+        organization,
+        size,
+        rotationSeconds
+      );
+      broadcastBayDashboardUpdate(organization.slug);
+      res.status(200).json(rotation);
+    } catch (error: unknown) {
+      next(error);
+    }
+  }
 }

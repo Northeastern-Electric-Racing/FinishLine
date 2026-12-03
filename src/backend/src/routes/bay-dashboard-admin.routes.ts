@@ -56,4 +56,12 @@ bayDashboardAdminRouter.post(
   BayDashboardAdminController.editBayDashboardCountdown
 );
 
+// the size is checked in the service so an unknown size is a 404 rather than a 400
+bayDashboardAdminRouter.post(
+  '/admin/rotation/:size/edit',
+  body('rotationSeconds').isInt({ min: 1 }).not().isString(),
+  validateInputs,
+  BayDashboardAdminController.editBayDashboardRotation
+);
+
 export default bayDashboardAdminRouter;
