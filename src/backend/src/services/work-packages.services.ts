@@ -1,5 +1,4 @@
 import { Organization, Prisma, WBS_Element, WBS_Element_Status } from '@prisma/client';
-import { datePipe } from '../../../frontend/src/utils/pipes.js';
 import {
   calculateEndDate,
   DescriptionBulletPreview,
@@ -20,7 +19,8 @@ import {
   workPackageEditNeedsReview,
   WorkPackageTimelineFilters,
   isWithinBuffer,
-  isSameDayUTC
+  isSameDayUTC,
+  formatDateOnly
 } from 'shared';
 import prisma, { PrismaTransactionClient } from '../prisma/prisma.js';
 import {
@@ -263,7 +263,7 @@ export default class WorkPackagesService {
       }
 
       const wbsNumber: string = wbsPipe(workPackage.wbsElement);
-      const link = `<https://finishlinebyner.com/projects/${wbsNumber}|${wbsNumber}>`;
+      const link = `https://finishlinebyner.com/projects/${wbsNumber}`;
       const linkButtonText = `View WP#${wbsNumber}`;
 
       const { teams } = workPackage.project;
@@ -277,7 +277,7 @@ export default class WorkPackagesService {
           wbsPipe(workPackage.wbsElement) +
           '), is still inactive.' +
           ' The start date, ' +
-          datePipe(workPackage.startDate) +
+          formatDateOnly(workPackage.startDate) +
           ', ' +
           dateRelation;
         const message = mentions + startDateMessage + '.';
@@ -295,7 +295,7 @@ export default class WorkPackagesService {
           wbsPipe(workPackage.wbsElement) +
           '), is still not complete.' +
           ' The end date, ' +
-          datePipe(calculateEndDate(workPackage.startDate, workPackage.duration)) +
+          formatDateOnly(calculateEndDate(workPackage.startDate, workPackage.duration)) +
           ', ' +
           dateRelation;
 
