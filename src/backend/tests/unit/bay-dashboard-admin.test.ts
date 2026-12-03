@@ -22,7 +22,7 @@ const SIZE_BY_POSITION: Record<number, BayDashboardWidgetSize> = {
 const textSlot = (position: number, text: string): BayDashboardSlotCreateArgs => ({
   position,
   size: SIZE_BY_POSITION[position],
-  widget: { type: BayDashboardWidgetType.TEXT_FIELD, text }
+  widgets: [{ type: BayDashboardWidgetType.TEXT_FIELD, text }]
 });
 
 describe('Bay Dashboard Admin Tests', () => {
@@ -54,7 +54,7 @@ describe('Bay Dashboard Admin Tests', () => {
         {
           position: 0,
           size: BayDashboardWidgetSize.LARGE,
-          widget: { type: BayDashboardWidgetType.CALENDAR }
+          widgets: [{ type: BayDashboardWidgetType.CALENDAR }]
         }
       ]);
 
@@ -66,12 +66,44 @@ describe('Bay Dashboard Admin Tests', () => {
       expect(config.slots[0].widgets[0].order).toBe(0);
     });
 
+    it('saves a stack with one row per widget, ordered by its position in the array', async () => {
+      const head = await createTestUser(greenlanternHead, orgId);
+
+      const config = await BayDashboardAdminService.saveBayDashboardConfig(head, organization, [
+        {
+          position: 1,
+          size: BayDashboardWidgetSize.MEDIUM,
+          widgets: [
+            { type: BayDashboardWidgetType.TEXT_FIELD, text: 'first' },
+            { type: BayDashboardWidgetType.CALENDAR },
+            { type: BayDashboardWidgetType.OVERDUE_WORK_PACKAGES }
+          ]
+        }
+      ]);
+
+      expect(config.slots[1].widgets.map((widget) => [widget.type, widget.order, widget.text])).toEqual([
+        [BayDashboardWidgetType.TEXT_FIELD, 0, 'first'],
+        [BayDashboardWidgetType.CALENDAR, 1, undefined],
+        [BayDashboardWidgetType.OVERDUE_WORK_PACKAGES, 2, undefined]
+      ]);
+    });
+
+    it('saves the default widget for a position whose widgets array is empty', async () => {
+      const head = await createTestUser(greenlanternHead, orgId);
+
+      const config = await BayDashboardAdminService.saveBayDashboardConfig(head, organization, [
+        { position: 0, size: BayDashboardWidgetSize.LARGE, widgets: [] }
+      ]);
+
+      expect(config.slots[0].widgets.map((widget) => widget.type)).toEqual([BayDashboardWidgetType.CALENDAR]);
+    });
+
     it('returns slots ordered by position', async () => {
       const head = await createTestUser(greenlanternHead, orgId);
 
       const config = await BayDashboardAdminService.saveBayDashboardConfig(head, organization, [
         textSlot(2, 'third'),
-        { position: 0, size: BayDashboardWidgetSize.LARGE, widget: { type: BayDashboardWidgetType.CALENDAR } },
+        { position: 0, size: BayDashboardWidgetSize.LARGE, widgets: [{ type: BayDashboardWidgetType.CALENDAR }] },
         textSlot(1, 'second')
       ]);
 
@@ -83,7 +115,7 @@ describe('Bay Dashboard Admin Tests', () => {
       const head = await createTestUser(greenlanternHead, orgId);
 
       const config = await BayDashboardAdminService.saveBayDashboardConfig(head, organization, [
-        { position: 0, size: BayDashboardWidgetSize.LARGE, widget: { type: BayDashboardWidgetType.CALENDAR } },
+        { position: 0, size: BayDashboardWidgetSize.LARGE, widgets: [{ type: BayDashboardWidgetType.CALENDAR }] },
         { position: 1, size: BayDashboardWidgetSize.MEDIUM }
       ]);
 
@@ -129,7 +161,7 @@ describe('Bay Dashboard Admin Tests', () => {
 
       await expect(
         BayDashboardAdminService.saveBayDashboardConfig(head, organization, [
-          { position: 2, size: BayDashboardWidgetSize.SMALL, widget: { type: BayDashboardWidgetType.CALENDAR } }
+          { position: 2, size: BayDashboardWidgetSize.SMALL, widgets: [{ type: BayDashboardWidgetType.CALENDAR }] }
         ])
       ).rejects.toThrow(
         new HttpException(
@@ -146,7 +178,7 @@ describe('Bay Dashboard Admin Tests', () => {
 
       await expect(
         BayDashboardAdminService.saveBayDashboardConfig(head, organization, [
-          { position: 0, size: BayDashboardWidgetSize.LARGE, widget: { type: 'NOT_A_WIDGET_TYPE' as any } }
+          { position: 0, size: BayDashboardWidgetSize.LARGE, widgets: [{ type: 'NOT_A_WIDGET_TYPE' as any }] }
         ])
       ).rejects.toThrow(new HttpException(400, 'Slot position 0: NOT_A_WIDGET_TYPE is not a valid widget type'));
 

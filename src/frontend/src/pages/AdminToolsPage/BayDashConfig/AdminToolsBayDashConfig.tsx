@@ -5,7 +5,7 @@
 
 import { Box, Theme, Typography } from '@mui/material';
 import { SystemStyleObject } from '@mui/system';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import LoadingIndicator from '../../../components/LoadingIndicator';
 import { BayDashboardWidgetSize, BayDashboardWidgetType } from 'shared';
 import { NERButton } from '../../../components/NERButton';
@@ -16,6 +16,7 @@ import {
   applyWidgetSelection,
   BayDashboardWidgetSelection,
   getTextFieldText,
+  getWidgetChoices,
   toSlotCreateArgs
 } from '../../../utils/bay-dashboard.utils';
 import ErrorPage from '../../ErrorPage';
@@ -38,7 +39,9 @@ const AdminToolsBayDashConfig: React.FC = () => {
   const [selection, setSelection] = useState<BayDashboardWidgetSelection>({});
   // the size whose text field text is being edited, if any
   const [editingSize, setEditingSize] = useState<BayDashboardWidgetSize>();
-  const hasSelection = Object.values(selection).some((choice) => choice);
+  const [flashSize, setFlashSize] = useState<BayDashboardWidgetSize>();
+  const flashTimeoutRef = useRef<ReturnType<typeof setTimeout>>();
+  const hasSelection = Object.values(selection).some((choices) => choices?.length);
   const { data: config, isLoading, isError } = useGetCurrentBayDashboardConfig();
   const { mutate: save, isLoading: isSaving } = useSaveBayDashboardConfig();
   const {
@@ -51,9 +54,24 @@ const AdminToolsBayDashConfig: React.FC = () => {
   const toast = useToast();
 
   const getText = (size: BayDashboardWidgetSize) => getTextFieldText(config?.slots ?? [], selection, size);
+  const getChoices = (size: BayDashboardWidgetSize) => getWidgetChoices(config?.slots ?? [], selection, size);
+
+  useEffect(() => () => clearTimeout(flashTimeoutRef.current), []);
+
+  const handleToggle = (size: BayDashboardWidgetSize) => {
+    clearTimeout(flashTimeoutRef.current);
+    setFlashSize(size);
+    flashTimeoutRef.current = setTimeout(() => setFlashSize(undefined), 1200);
+  };
 
   const handleTextSubmit = (text: string, size: BayDashboardWidgetSize) => {
-    setSelection({ ...selection, [size]: { type: BayDashboardWidgetType.TEXT_FIELD, text: text.trim() } });
+    const choices = getChoices(size);
+    const trimmed = text.trim();
+    // updates the size's text field in its stack, or adds one if it isn't stacked yet
+    const updated = choices.some((choice) => choice.type === BayDashboardWidgetType.TEXT_FIELD)
+      ? choices.map((choice) => (choice.type === BayDashboardWidgetType.TEXT_FIELD ? { ...choice, text: trimmed } : choice))
+      : [...choices, { type: BayDashboardWidgetType.TEXT_FIELD, text: trimmed }];
+    setSelection({ ...selection, [size]: updated });
     toast.success(`Added ${size.toLowerCase()} text field widget with new text`);
   };
 
@@ -96,7 +114,12 @@ const AdminToolsBayDashConfig: React.FC = () => {
           <Typography variant="h5" gutterBottom pl={1}>
             Preview
           </Typography>
-          <PreviewDashboard selection={selection} slug={organization.slug} onEditText={setEditingSize} />
+          <PreviewDashboard
+            selection={selection}
+            slug={organization.slug}
+            onEditText={setEditingSize}
+            flashSize={flashSize}
+          />
         </Box>
         <Box sx={{ gridColumn: { md: 'span 2' }, gridRow: { md: 2 }, display: 'flex', justifyContent: 'flex-end', gap: 2 }}>
           <NERButton variant="contained" disabled={!hasSelection} onClick={handleClear}>
@@ -130,7 +153,9 @@ const AdminToolsBayDashConfig: React.FC = () => {
             onSelectionChange={setSelection}
             slug={organization?.slug}
             getText={getText}
+            getChoices={getChoices}
             onEditText={setEditingSize}
+            onToggle={handleToggle}
           />
         </Box>
       </Box>
