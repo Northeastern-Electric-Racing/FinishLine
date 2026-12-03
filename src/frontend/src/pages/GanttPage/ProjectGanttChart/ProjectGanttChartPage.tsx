@@ -88,6 +88,8 @@ const ProjectGanttChartPage: FC = () => {
   const { isLoading: teamsIsLoading, isError: teamsIsError, data: teams, error: teamsError } = useAllTeams();
   const [searchText, setSearchText] = useState<string>('');
   const [timeWindow, setTimeWindow] = useState<GanttTimeWindow>(DEFAULT_GANTT_TIME_WINDOW);
+  // some view windows (Year) never show tasks, regardless of the filter
+  const windowShowsTasks = GANTT_TIME_WINDOWS[timeWindow].showTasks;
   const [addedProjects, setAddedProjects] = useState<ProjectGantt[]>([]);
   const [showAddProjectModal, setShowAddProjectModal] = useState(false);
   const [showAddWorkPackageModal, setShowAddWorkPackageModal] = useState(false);
@@ -142,8 +144,7 @@ const ProjectGanttChartPage: FC = () => {
     };
 
     if (projects && teams) {
-      // some windows (Year) never show tasks, regardless of the filter
-      const hideTasks = (filters.hideTasks ?? false) || !GANTT_TIME_WINDOWS[timeWindow].showTasks;
+      const hideTasks = (filters.hideTasks ?? false) || !windowShowsTasks;
       requestRefresh(projects, teams, editedProjects, addedProjects, { ...filters, showCars, hideTasks }, searchText);
     }
   }, [
@@ -157,7 +158,7 @@ const ProjectGanttChartPage: FC = () => {
     showCars,
     searchText,
     history,
-    timeWindow
+    windowShowsTasks
   ]);
 
   const handleSetGanttFilters = (newFilters: GanttFilters) => {
@@ -629,7 +630,8 @@ const ProjectGanttChartPage: FC = () => {
         carHandlers={carHandlers}
         teamTypeHandlers={teamTypeHandlers}
         teamHandlers={teamHandlers}
-        showTasks={!(filters.hideTasks ?? false)}
+        showTasks={windowShowsTasks && !(filters.hideTasks ?? false)}
+        showTasksDisabled={!windowShowsTasks}
         showTasksHandler={showTasksHandler}
         resetHandler={resetHandler}
       />

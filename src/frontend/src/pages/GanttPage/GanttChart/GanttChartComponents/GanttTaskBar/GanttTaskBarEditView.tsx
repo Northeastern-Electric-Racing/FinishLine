@@ -97,8 +97,8 @@ export const GanttTaskBarEditView = <T,>({ scale, task, createChange, onAddTaskP
   const handleMouseMove = (e: MouseEvent<HTMLElement>) => {
     if (!isResizing) return;
 
-    const days = getDistanceFromLeft(e.clientX) / scale.pixelsPerDay;
-    setResizeDays(Math.max(GANTT_EDIT_SNAP_DAYS, roundToSnap(days)));
+    const daysFromStart = getDistanceFromLeft(e.clientX) / scale.pixelsPerDay;
+    setResizeDays(Math.max(GANTT_EDIT_SNAP_DAYS, roundToSnap(daysFromStart)));
   };
 
   const handleMouseUp = () => {
@@ -126,8 +126,8 @@ export const GanttTaskBarEditView = <T,>({ scale, task, createChange, onAddTaskP
     e.preventDefault();
   };
   const onDrop = (weekStart: Date) => {
-    const days = ceilToSnap(differenceInDays(weekStart, task.start));
-    createChange({ id: uuidv4(), element: task.element, type: 'shift-by-days', days });
+    const daysFromStart = ceilToSnap(differenceInDays(weekStart, task.start));
+    createChange({ id: uuidv4(), element: task.element, type: 'shift-by-days', days: daysFromStart });
   };
 
   return (

@@ -11,7 +11,7 @@ import {
   GanttScale,
   getElementPositionPx
 } from '../../../../../utils/gantt.utils';
-import { addWeeksToDate } from 'shared';
+import { addDaysToDate } from 'shared';
 import {
   ganttElementPositionStyles,
   ganttTaskBarBackgroundStyles,
@@ -89,7 +89,8 @@ const GanttTaskBarDisplay = <T,>({
 
   const ganttTaskBarEventOverlayStyles = (event: GanttEvent): CSSProperties => {
     return {
-      ...ganttElementPositionStyles(getElementPositionPx(event.date, addWeeksToDate(event.date, 1), scale)),
+      // events are one day wide; window's minimum width keeps them visible when zoomed out
+      ...ganttElementPositionStyles(getElementPositionPx(event.date, addDaysToDate(event.date, 1), scale)),
       height: '2rem',
       border: `1px solid ${theme.palette.divider}`,
       borderRadius: '0.25rem',
