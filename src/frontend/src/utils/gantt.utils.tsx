@@ -73,6 +73,9 @@ export interface GanttTaskCreate {
 // Placeholder width of the chart's visible area, until the container width is measured live
 export const GANTT_CHART_VIEWPORT_WIDTH_PX = 1300;
 
+// Narrowest an element is drawn in any window, so short elements stay visible and clickable
+export const GANTT_MIN_ELEMENT_PX = 32;
+
 export enum GanttTimeUnit {
   Day = 'DAY',
   Week = 'WEEK',
@@ -92,7 +95,6 @@ export interface GanttTimeWindowConfig {
   visibleSpan: { unit: GanttTimeUnit; amount: number };
   columnUnit: GanttTimeUnit; // bottom header row, highlighted unit, and grid lines
   headerGroupUnit: GanttTimeUnit; // top header row labels
-  minElementDays: number; // shortest an element can be drawn, so short elements stay clickable
   showTasks: boolean;
 }
 
@@ -102,7 +104,6 @@ export const GANTT_TIME_WINDOWS: Record<GanttTimeWindow, GanttTimeWindowConfig> 
     visibleSpan: { unit: GanttTimeUnit.Week, amount: 2 },
     columnUnit: GanttTimeUnit.Day,
     headerGroupUnit: GanttTimeUnit.Month,
-    minElementDays: 1,
     showTasks: true
   },
   [GanttTimeWindow.Month]: {
@@ -110,7 +111,6 @@ export const GANTT_TIME_WINDOWS: Record<GanttTimeWindow, GanttTimeWindowConfig> 
     visibleSpan: { unit: GanttTimeUnit.Month, amount: 2 },
     columnUnit: GanttTimeUnit.Week,
     headerGroupUnit: GanttTimeUnit.Month,
-    minElementDays: 1,
     showTasks: true
   },
   [GanttTimeWindow.HalfYear]: {
@@ -118,7 +118,6 @@ export const GANTT_TIME_WINDOWS: Record<GanttTimeWindow, GanttTimeWindowConfig> 
     visibleSpan: { unit: GanttTimeUnit.Month, amount: 8 },
     columnUnit: GanttTimeUnit.Week,
     headerGroupUnit: GanttTimeUnit.Month,
-    minElementDays: 7,
     showTasks: true
   },
   [GanttTimeWindow.Year]: {
@@ -126,7 +125,6 @@ export const GANTT_TIME_WINDOWS: Record<GanttTimeWindow, GanttTimeWindowConfig> 
     visibleSpan: { unit: GanttTimeUnit.Month, amount: 18 },
     columnUnit: GanttTimeUnit.Month,
     headerGroupUnit: GanttTimeUnit.Year,
-    minElementDays: 14,
     showTasks: false
   }
 };
@@ -228,12 +226,16 @@ export const getDateOffsetPx = (date: Date, chartStart: Date, pixelsPerDay: numb
   differenceInCalendarDays(date, chartStart) * pixelsPerDay;
 
 /**
- * Returns the width of an element in pixels, never less than the window's minimum element width
+ * Returns the date an element's bar stops at, which is the day after its end when the end day itself is covered
  */
-export const getElementWidthPx = (start: Date, end: Date, timeWindow: GanttTimeWindow, pixelsPerDay: number) => {
-  const days = Math.max(differenceInCalendarDays(end, start), GANTT_TIME_WINDOWS[timeWindow].minElementDays);
-  return days * pixelsPerDay;
-};
+export const getDrawnEnd = (element: { end: Date; endIsInclusive?: boolean }) =>
+  element.endIsInclusive ? addDays(element.end, 1) : element.end;
+
+/**
+ * Returns the width of an element in pixels, never less than the minimum element width
+ */
+export const getElementWidthPx = (start: Date, end: Date, pixelsPerDay: number) =>
+  Math.max(differenceInCalendarDays(end, start) * pixelsPerDay, GANTT_MIN_ELEMENT_PX);
 
 /**
  * Everything the chart needs to turn dates into pixels for the active window
@@ -286,7 +288,7 @@ export const getGanttScale = (
  */
 export const getElementPositionPx = (start: Date, end: Date, scale: GanttScale): { left: number; width: number } => {
   const rawLeft = getDateOffsetPx(start, scale.start, scale.pixelsPerDay);
-  const rawRight = rawLeft + getElementWidthPx(start, end, scale.timeWindow, scale.pixelsPerDay);
+  const rawRight = rawLeft + getElementWidthPx(start, end, scale.pixelsPerDay);
   const left = Math.min(Math.max(rawLeft, 0), scale.widthPx);
   const right = Math.min(Math.max(rawRight, 0), scale.widthPx);
   return { left, width: right - left };
@@ -371,6 +373,7 @@ interface GanttTaskData<T> {
   name: string;
   start: Date;
   end: Date;
+  endIsInclusive?: boolean; // end is the last day covered (task deadlines) rather than the day after
   blocking: GanttTaskData<T>[];
   children: GanttTaskData<T>[];
   events: GanttEvent[];
@@ -680,6 +683,7 @@ export const transformTaskToGanttTask = <T extends Task>(task: T, end: Date): Ga
     name: task.title,
     start: new Date(task.startDate?.valueOf() ?? task.deadline?.valueOf() ?? end),
     end: new Date(task.deadline?.valueOf() ?? end.valueOf()),
+    endIsInclusive: true,
 
     events: [],
     blocking: [],

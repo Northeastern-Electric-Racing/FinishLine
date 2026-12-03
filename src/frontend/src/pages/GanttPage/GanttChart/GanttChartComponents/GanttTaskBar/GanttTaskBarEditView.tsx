@@ -10,6 +10,7 @@ import {
   GANTT_EDIT_SNAP_DAYS,
   getColumns,
   getDateOffsetPx,
+  getDrawnEnd,
   getElementPositionPx
 } from '../../../../../utils/gantt.utils';
 import { differenceInDays } from 'date-fns';
@@ -43,7 +44,14 @@ export const GanttTaskBarEditView = <T,>({ scale, task, createChange, onAddTaskP
   const boxRef = useRef<HTMLDivElement | null>(null);
   const isResizing = resizeDays !== undefined;
 
-  const position = getElementPositionPx(task.start, isResizing ? addDaysToDate(task.start, resizeDays) : task.end, scale);
+  // length of the bar as drawn, in days
+  const drawnDays = differenceInDays(getDrawnEnd(task), task.start);
+
+  const position = getElementPositionPx(
+    task.start,
+    isResizing ? addDaysToDate(task.start, resizeDays) : getDrawnEnd(task),
+    scale
+  );
 
   const taskBarDisplayStyles: CSSProperties = {
     ...ganttElementPositionStyles(position),
@@ -91,7 +99,7 @@ export const GanttTaskBarEditView = <T,>({ scale, task, createChange, onAddTaskP
     if (!bar) return;
 
     boxRef.current = bar as HTMLDivElement;
-    setResizeDays(differenceInDays(task.end, task.start));
+    setResizeDays(drawnDays);
   };
 
   const handleMouseMove = (e: MouseEvent<HTMLElement>) => {
@@ -104,13 +112,14 @@ export const GanttTaskBarEditView = <T,>({ scale, task, createChange, onAddTaskP
   const handleMouseUp = () => {
     if (isResizing) {
       setResizeDays(undefined);
-      if (resizeDays === differenceInDays(task.end, task.start)) return;
+      if (resizeDays === drawnDays) return;
       createChange({
         id: uuidv4(),
         element: task.element,
         type: 'change-end-date',
         originalEnd: task.end,
-        newEnd: addDaysToDate(task.start, resizeDays)
+        // an inclusive end is the last day the bar covers, not the day after
+        newEnd: addDaysToDate(task.start, task.endIsInclusive ? resizeDays - 1 : resizeDays)
       });
     }
   };

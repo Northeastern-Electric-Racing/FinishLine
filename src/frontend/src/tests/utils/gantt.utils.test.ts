@@ -19,7 +19,9 @@ import {
   formatColumnLabel,
   formatGroupLabel,
   GanttTimeUnit,
-  GanttTimeWindow
+  GanttTimeWindow,
+  GANTT_MIN_ELEMENT_PX,
+  getDrawnEnd
 } from '../../utils/gantt.utils';
 import { WbsNumber } from 'shared';
 
@@ -151,15 +153,15 @@ describe('Gantt time window sizing', () => {
   });
 
   it('uses the real length when it is above the minimum', () => {
-    expect(getElementWidthPx(new Date(2026, 2, 2), new Date(2026, 2, 30), GanttTimeWindow.Year, 2)).toBe(56);
+    expect(getElementWidthPx(new Date(2026, 2, 2), new Date(2026, 2, 30), 2)).toBe(56);
   });
 
-  it('widens a one week element to two weeks in year view', () => {
-    expect(getElementWidthPx(new Date(2026, 2, 2), new Date(2026, 2, 9), GanttTimeWindow.Year, 2)).toBe(28);
+  it('widens a short element to the minimum width', () => {
+    expect(getElementWidthPx(new Date(2026, 2, 2), new Date(2026, 2, 9), 2)).toBe(GANTT_MIN_ELEMENT_PX);
   });
 
-  it('gives a same-day element a one day minimum in week view', () => {
-    expect(getElementWidthPx(new Date(2026, 2, 2), new Date(2026, 2, 2), GanttTimeWindow.Week, 100)).toBe(100);
+  it('gives a same-day element the minimum width', () => {
+    expect(getElementWidthPx(new Date(2026, 2, 2), new Date(2026, 2, 2), 100)).toBe(GANTT_MIN_ELEMENT_PX);
   });
 });
 
@@ -226,7 +228,7 @@ describe('Gantt element positions', () => {
   it('applies the minimum width', () => {
     const yearScale = getGanttScale(new Date(2026, 2, 2), new Date(2026, 2, 30), GanttTimeWindow.Year);
     const position = getElementPositionPx(new Date(2026, 2, 2), new Date(2026, 2, 9), yearScale);
-    expect(position.width).toBeCloseTo(14 * yearScale.pixelsPerDay);
+    expect(position.width).toBe(GANTT_MIN_ELEMENT_PX);
   });
 
   it('clips elements that run off the start of the chart', () => {
@@ -259,5 +261,15 @@ describe('Gantt date bounds', () => {
       { startDate: new Date(2026, 2, 2), endDate: new Date(2026, 2, 16) }
     ]);
     expect(bounds).toEqual({ start: new Date(2026, 2, 2), end: new Date(2026, 3, 6) });
+  });
+});
+
+describe('Gantt drawn end', () => {
+  it('ends the bar on the end date when the end is exclusive', () => {
+    expect(getDrawnEnd({ end: new Date(2026, 2, 9) })).toEqual(new Date(2026, 2, 9));
+  });
+
+  it('covers the whole end day when the end is inclusive', () => {
+    expect(getDrawnEnd({ end: new Date(2026, 2, 9), endIsInclusive: true })).toEqual(new Date(2026, 2, 10));
   });
 });

@@ -9,6 +9,7 @@ import {
   OnMouseOverOptions,
   RequestEventChange,
   GanttScale,
+  getDrawnEnd,
   getElementPositionPx
 } from '../../../../../utils/gantt.utils';
 import { addDaysToDate } from 'shared';
@@ -49,7 +50,7 @@ const GanttTaskBarDisplay = <T,>({
   const theme = useTheme();
   const hasOverlays = task.overlays.length > 0;
 
-  const taskPosition = getElementPositionPx(task.start, task.end, scale);
+  const taskPosition = getElementPositionPx(task.start, getDrawnEnd(task), scale);
 
   const ganttTaskBarHoverDetectionBoxStyles: CSSProperties = {
     ...ganttElementPositionStyles(taskPosition),
@@ -73,7 +74,7 @@ const GanttTaskBarDisplay = <T,>({
   };
 
   const ganttTaskBarChildOverlayStyles = (child: GanttTask<T>): CSSProperties => {
-    const { left, width } = getElementPositionPx(child.start, child.end, scale);
+    const { left, width } = getElementPositionPx(child.start, getDrawnEnd(child), scale);
     return {
       position: 'absolute',
       left,
