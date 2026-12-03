@@ -87,7 +87,7 @@ describe('Work Package Deadline Notifications', () => {
       });
 
       const sendMessageSpy = vi.spyOn(slackModule, 'sendMessage').mockResolvedValue({ ok: true });
-      await WorkPackagesService.sendWorkPackageDeadlineNotifications();
+      await WorkPackagesService.sendWorkPackageDeadlineNotifications(organization);
 
       expect(sendMessageSpy).toHaveBeenCalledTimes(0);
     });
@@ -104,7 +104,7 @@ describe('Work Package Deadline Notifications', () => {
       });
 
       const sendMessageSpy = vi.spyOn(slackModule, 'sendMessage').mockResolvedValue({ ok: true });
-      await WorkPackagesService.sendWorkPackageDeadlineNotifications();
+      await WorkPackagesService.sendWorkPackageDeadlineNotifications(organization);
       expect(sendMessageSpy).toHaveBeenCalledWith(
         expect.any(String),
         expect.stringContaining(
@@ -128,7 +128,7 @@ describe('Work Package Deadline Notifications', () => {
       });
 
       const sendMessageSpy = vi.spyOn(slackModule, 'sendMessage').mockResolvedValue({ ok: true });
-      await WorkPackagesService.sendWorkPackageDeadlineNotifications();
+      await WorkPackagesService.sendWorkPackageDeadlineNotifications(organization);
 
       expect(sendMessageSpy).toHaveBeenCalledWith(
         expect.any(String),
@@ -153,7 +153,7 @@ describe('Work Package Deadline Notifications', () => {
       });
 
       const sendMessageSpy = vi.spyOn(slackModule, 'sendMessage').mockResolvedValue({ ok: true });
-      await WorkPackagesService.sendWorkPackageDeadlineNotifications();
+      await WorkPackagesService.sendWorkPackageDeadlineNotifications(organization);
 
       expect(sendMessageSpy).toHaveBeenCalledWith(
         expect.any(String),
@@ -178,7 +178,7 @@ describe('Work Package Deadline Notifications', () => {
       });
 
       const sendMessageSpy = vi.spyOn(slackModule, 'sendMessage').mockResolvedValue({ ok: true });
-      await WorkPackagesService.sendWorkPackageDeadlineNotifications();
+      await WorkPackagesService.sendWorkPackageDeadlineNotifications(organization);
 
       expect(sendMessageSpy).toHaveBeenCalledTimes(0);
     });
@@ -195,7 +195,7 @@ describe('Work Package Deadline Notifications', () => {
       });
 
       const sendMessageSpy = vi.spyOn(slackModule, 'sendMessage').mockResolvedValue({ ok: true });
-      await WorkPackagesService.sendWorkPackageDeadlineNotifications();
+      await WorkPackagesService.sendWorkPackageDeadlineNotifications(organization);
 
       expect(sendMessageSpy).toHaveBeenCalledTimes(0);
     });
@@ -212,7 +212,7 @@ describe('Work Package Deadline Notifications', () => {
       });
 
       const sendMessageSpy = vi.spyOn(slackModule, 'sendMessage').mockResolvedValue({ ok: true });
-      await WorkPackagesService.sendWorkPackageDeadlineNotifications();
+      await WorkPackagesService.sendWorkPackageDeadlineNotifications(organization);
 
       expect(sendMessageSpy).toHaveBeenCalledWith(
         expect.any(String),
@@ -237,7 +237,7 @@ describe('Work Package Deadline Notifications', () => {
       });
 
       const sendMessageSpy = vi.spyOn(slackModule, 'sendMessage').mockResolvedValue({ ok: true });
-      await WorkPackagesService.sendWorkPackageDeadlineNotifications();
+      await WorkPackagesService.sendWorkPackageDeadlineNotifications(organization);
       expect(sendMessageSpy).toHaveBeenCalledWith(
         expect.any(String),
         expect.stringContaining(
@@ -261,7 +261,7 @@ describe('Work Package Deadline Notifications', () => {
       });
 
       const sendMessageSpy = vi.spyOn(slackModule, 'sendMessage').mockResolvedValue({ ok: true });
-      await WorkPackagesService.sendWorkPackageDeadlineNotifications();
+      await WorkPackagesService.sendWorkPackageDeadlineNotifications(organization);
 
       expect(sendMessageSpy).toHaveBeenCalledWith(
         expect.any(String),
@@ -286,7 +286,7 @@ describe('Work Package Deadline Notifications', () => {
       });
 
       const sendMessageSpy = vi.spyOn(slackModule, 'sendMessage').mockResolvedValue({ ok: true });
-      await WorkPackagesService.sendWorkPackageDeadlineNotifications();
+      await WorkPackagesService.sendWorkPackageDeadlineNotifications(organization);
 
       expect(sendMessageSpy).toHaveBeenCalledTimes(0);
     });
@@ -303,7 +303,7 @@ describe('Work Package Deadline Notifications', () => {
       });
 
       const sendMessageSpy = vi.spyOn(slackModule, 'sendMessage').mockResolvedValue({ ok: true });
-      await WorkPackagesService.sendWorkPackageDeadlineNotifications();
+      await WorkPackagesService.sendWorkPackageDeadlineNotifications(organization);
       expect(sendMessageSpy).toHaveBeenCalledWith(
         expect.any(String),
         expect.stringContaining(
@@ -321,6 +321,24 @@ describe('Work Package Deadline Notifications', () => {
         expect.any(String)
       );
       expect(sendMessageSpy).toHaveBeenCalledTimes(2);
+    });
+
+    it('does not send messages for work packages in a different organization', async () => {
+      await prisma.work_Package.update({
+        where: {
+          workPackageId: wp.workPackageId
+        },
+        data: {
+          startDate: new Date(Date.now()), // today, so it would be messaged in its own organization
+          duration: 10
+        }
+      });
+
+      const otherOrganization = await createTestOrganization();
+      const sendMessageSpy = vi.spyOn(slackModule, 'sendMessage').mockResolvedValue({ ok: true });
+      await WorkPackagesService.sendWorkPackageDeadlineNotifications(otherOrganization);
+
+      expect(sendMessageSpy).toHaveBeenCalledTimes(0);
     });
   });
 });
