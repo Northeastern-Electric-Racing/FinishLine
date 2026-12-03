@@ -108,7 +108,7 @@ export default class ProjectsService {
                 ...getBaseTaskQueryArgs().select,
                 startDate: true,
                 createdBy: getBaseUserQueryArgs(),
-                blockedBy: { select: { taskId: true } }
+                blockedBy: { where: { dateDeleted: null }, select: { taskId: true } }
               }
             }
           }
