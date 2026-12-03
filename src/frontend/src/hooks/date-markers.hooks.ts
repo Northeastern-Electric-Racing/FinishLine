@@ -29,10 +29,8 @@ export const useCreateDateMarker = () => {
       onSuccess: () => {
         queryClient.invalidateQueries(DATE_MARKERS_KEY);
         toast.success('Date marker created successfully!');
-      },
-      onError: (error) => {
-        toast.error(error.message, 5000);
       }
+      // don't need an error toast because the form modal calls mutateAsync, so NERFormModal already shows the error
     }
   );
 };
@@ -52,10 +50,8 @@ export const useEditDateMarker = (dateMarkerId: string) => {
       onSuccess: () => {
         queryClient.invalidateQueries(DATE_MARKERS_KEY);
         toast.success('Date marker updated successfully!');
-      },
-      onError: (error) => {
-        toast.error(error.message, 5000);
       }
+      // no onError toast: the form modal calls mutateAsync, so NERFormModal already shows the error
     }
   );
 };
