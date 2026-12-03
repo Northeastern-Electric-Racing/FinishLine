@@ -5,16 +5,22 @@
 
 import { useState } from 'react';
 import Box from '@mui/material/Box';
+import IconButton from '@mui/material/IconButton';
+import EditIcon from '@mui/icons-material/Edit';
+import { useHistory } from 'react-router-dom';
 import Card from '@mui/material/Card';
 import CardContent from '@mui/material/CardContent';
 import Tab from '@mui/material/Tab';
 import Tabs from '@mui/material/Tabs';
 import Typography from '@mui/material/Typography';
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer } from 'recharts';
-import { RecruitmentCycle, Term } from 'shared';
+import { isAdmin, RecruitmentCycle, Term } from 'shared';
+import { useCurrentUser } from '../hooks/users.hooks';
+import { routes } from '../utils/routes';
 import { displayEnum } from '../utils/pipes';
 
 interface RecruitmentMembershipProps {
+  executiveSummaryId: string;
   recruitmentCycles: RecruitmentCycle[];
 }
 
@@ -43,11 +49,23 @@ const StatBlock: React.FC<StatBlockProps> = ({ value, label }) => (
   </Box>
 );
 
-const RecruitmentMembership: React.FC<RecruitmentMembershipProps> = ({ recruitmentCycles }) => {
+const RecruitmentMembership: React.FC<RecruitmentMembershipProps> = ({ executiveSummaryId, recruitmentCycles }) => {
   const [tabValue, setTabValue] = useState<number>(0);
+  const user = useCurrentUser();
+  const history = useHistory();
+  const canEdit = isAdmin(user.role) || !!user.isOperations;
 
   const selectedTerm = TERMS[tabValue];
   const cycle = recruitmentCycles.find((c) => c.term === selectedTerm);
+
+  // the edit page creates the term's cycle on save if this executive summary doesn't have one yet
+  const goToEdit = () =>
+    history.push(
+      routes.EXECUTIVE_SUMMARIES_EDIT_RECRUITMENT_CYCLE.replace(':executiveSummaryId', executiveSummaryId).replace(
+        ':term',
+        selectedTerm
+      )
+    );
 
   const chartData =
     cycle?.divisionCounts.map((divisionCount) => ({
@@ -59,9 +77,16 @@ const RecruitmentMembership: React.FC<RecruitmentMembershipProps> = ({ recruitme
   return (
     <Card sx={{ borderRadius: 5, backgroundColor: '#1e1e1e', color: 'white', p: 0, width: '100%' }}>
       <CardContent sx={{ p: 2, '&:last-child': { pb: 2 } }}>
-        <Typography variant="h5" fontWeight="bold" textAlign="center" mb={1}>
-          Recruitment &amp; Membership
-        </Typography>
+        <Box display="flex" alignItems="center" justifyContent="center" gap={1} mb={1}>
+          <Typography variant="h5" fontWeight="bold">
+            Recruitment &amp; Membership
+          </Typography>
+          {canEdit && (
+            <IconButton aria-label="Edit recruitment cycle" size="small" sx={{ color: 'white' }} onClick={goToEdit}>
+              <EditIcon fontSize="small" />
+            </IconButton>
+          )}
+        </Box>
 
         <Box display="flex" justifyContent="center" mb={2}>
           <Tabs

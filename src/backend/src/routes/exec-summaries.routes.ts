@@ -4,7 +4,7 @@
  */
 
 import express from 'express';
-import { DataSource } from 'shared';
+import { DataSource, Term } from 'shared';
 import { body, query } from 'express-validator';
 import { intMinZero, isOptionalDate, nonEmptyString, validateInputs } from '../utils/validation.utils.js';
 import ExecSummaryController from '../controllers/exec-summaries.controllers.js';
@@ -68,7 +68,8 @@ execSummaryRouter.post(
 );
 
 execSummaryRouter.post(
-  '/recruitment-cycle/:recruitmentCycleId/edit',
+  '/:execSummaryId/recruitment-cycle/edit',
+  body('term').isIn(Object.values(Term)),
   intMinZero(body('eventsHeld')).optional({ nullable: true }),
   intMinZero(body('signUps')).optional({ nullable: true }),
   intMinZero(body('onboarded')).optional({ nullable: true }),

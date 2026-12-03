@@ -159,8 +159,8 @@ export default class ExecSummaryController {
 
   static async editRecruitmentCycle(req: Request, res: Response, next: NextFunction) {
     try {
-      const { recruitmentCycleId } = req.params as Record<string, string>;
-      const { eventsHeld, signUps, onboarded, activeMembers, divisionCounts }: EditRecruitmentCycleArgs = req.body;
+      const { execSummaryId } = req.params as Record<string, string>;
+      const { term, eventsHeld, signUps, onboarded, activeMembers, divisionCounts }: EditRecruitmentCycleArgs = req.body;
 
       const recruitmentCycle = await ExecSummaryServices.editRecruitmentCycle(
         req.currentUser,
@@ -170,7 +170,8 @@ export default class ExecSummaryController {
         onboarded,
         activeMembers,
         divisionCounts,
-        recruitmentCycleId
+        execSummaryId,
+        term
       );
       res.status(200).json(recruitmentCycle);
     } catch (error: unknown) {

@@ -3,7 +3,7 @@
  * See the LICENSE file in the repository root folder for details.
  */
 
-import { Organization } from '@prisma/client';
+import { Organization, Prisma } from '@prisma/client';
 import {
   calculateProjectEndDate,
   calculateProjectStartDate,
@@ -12,6 +12,7 @@ import {
   NewMemberSignUpEvent,
   notGuest,
   RecruitmentDivisionCountArgs,
+  Term,
   User
 } from 'shared';
 import prisma from '../prisma/prisma.js';
@@ -571,20 +572,23 @@ export default class ExecSummaryServices {
   }
 
   /**
-   * Edits an existing recruitment cycle and replaces its division counts.
+   * Edits the recruitment cycle for a term of an executive summary and replaces its division counts.
+   * Cars created through the app start with a cycle per term, but older executive summaries can be missing one,
+   * so the cycle is created if it does not exist yet.
    * @param submitter the user editing the recruitment cycle
-   * @param organization the organization the recruitment cycle belongs to
+   * @param organization the organization the executive summary belongs to
    * @param eventsHeld the updated number of recruitment events held, null to clear it, or undefined to leave it unchanged
    * @param signUps the updated number of sign ups, null to clear it, or undefined to leave it unchanged
    * @param onboarded the updated number of members onboarded, null to clear it, or undefined to leave it unchanged
    * @param activeMembers the updated number of active members, null to clear it, or undefined to leave it unchanged
    * @param divisionCounts the new/returning member counts per division; replaces the cycle's existing division counts
-   * @param recruitmentCycleId the id of the recruitment cycle being edited
+   * @param executiveSummaryId the id of the executive summary the recruitment cycle belongs to
+   * @param term the term of the recruitment cycle being edited
    * @returns the updated recruitment cycle
    * @throws AccessDeniedException if the submitter is not an admin and not on the ops team
-   * @throws NotFoundException if the recruitment cycle or any of the divisions do not exist
-   * @throws InvalidOrganizationException if the recruitment cycle or any of the divisions belong to a different organization
-   * @throws DeletedException if the recruitment cycle's executive summary has been deleted
+   * @throws NotFoundException if the executive summary or any of the divisions do not exist
+   * @throws InvalidOrganizationException if the executive summary or any of the divisions belong to a different organization
+   * @throws DeletedException if the executive summary has been deleted
    * @throws HttpException if the same division is listed more than once
    */
   static async editRecruitmentCycle(
@@ -595,7 +599,8 @@ export default class ExecSummaryServices {
     onboarded: number | null | undefined,
     activeMembers: number | null | undefined,
     divisionCounts: RecruitmentDivisionCountArgs[],
-    recruitmentCycleId: string
+    executiveSummaryId: string,
+    term: Term
   ) {
     const isAdminUser = await userHasPermission(submitter.userId, organization.organizationId, isAdmin);
 
@@ -609,18 +614,18 @@ export default class ExecSummaryServices {
       if (!isOpsTeamMember) throw new AccessDeniedException('edit a recruitment cycle');
     }
 
-    const currentRecruitmentCycle = await prisma.recruitment_Cycle.findUnique({
-      where: { recruitmentCycleId },
-      include: { executiveSummary: { include: { car: { include: { wbsElement: true } } } } }
+    const executiveSummary = await prisma.executive_Summary.findUnique({
+      where: { executiveSummaryId },
+      select: { dateDeleted: true, car: { select: { wbsElement: { select: { organizationId: true } } } } }
     });
-    if (!currentRecruitmentCycle) {
-      throw new NotFoundException('Recruitment Cycle', recruitmentCycleId);
+    if (!executiveSummary) {
+      throw new NotFoundException('Executive Summary', executiveSummaryId);
     }
-    if (currentRecruitmentCycle.executiveSummary.car.wbsElement.organizationId !== organization.organizationId) {
-      throw new InvalidOrganizationException('Recruitment Cycle');
+    if (executiveSummary.car.wbsElement.organizationId !== organization.organizationId) {
+      throw new InvalidOrganizationException('Executive Summary');
     }
-    if (currentRecruitmentCycle.executiveSummary.dateDeleted) {
-      throw new DeletedException('Executive Summary', currentRecruitmentCycle.executiveSummary.executiveSummaryId);
+    if (executiveSummary.dateDeleted) {
+      throw new DeletedException('Executive Summary', executiveSummaryId);
     }
 
     const teamTypeIds = divisionCounts.map((divisionCount) => divisionCount.teamTypeId);
@@ -635,29 +640,49 @@ export default class ExecSummaryServices {
       if (teamType.organizationId !== organization.organizationId) throw new InvalidOrganizationException('Team Type');
     }
 
-    const updatedRecruitmentCycle = await prisma.$transaction(async (tx) => {
-      // division counts that are no longer listed are removed so the cycle matches exactly what was submitted
-      await tx.recruitment_Division_Count.deleteMany({
-        where: { recruitmentCycleId, teamTypeId: { notIn: teamTypeIds } }
-      });
-
-      for (const { teamTypeId, newMembers, returningMembers } of divisionCounts) {
-        await tx.recruitment_Division_Count.upsert({
-          where: { uniqueDivisionCountPerCycle: { recruitmentCycleId, teamTypeId } },
-          update: { newMembers, returningMembers },
-          create: { recruitmentCycleId, teamTypeId, newMembers, returningMembers }
+    const saveRecruitmentCycle = () =>
+      prisma.$transaction(async (tx) => {
+        // the cycle is created if this executive summary has none for the term yet
+        const { recruitmentCycleId } = await tx.recruitment_Cycle.upsert({
+          where: { uniqueRecruitmentCycleTerm: { executiveSummaryId, term } },
+          update: { eventsHeld, signUps, onboarded, activeMembers },
+          create: { executiveSummaryId, term, eventsHeld, signUps, onboarded, activeMembers },
+          select: { recruitmentCycleId: true }
         });
-      }
 
-      return tx.recruitment_Cycle.update({
-        where: { recruitmentCycleId },
-        data: { eventsHeld, signUps, onboarded, activeMembers },
-        select: {
-          ...getBaseRecruitmentCycleQueryArgs().select,
-          divisionCounts: getBaseRecruitmentDivisionCountQueryArgs()
+        // division counts that are no longer listed are removed so the cycle matches exactly what was submitted
+        await tx.recruitment_Division_Count.deleteMany({
+          where: { recruitmentCycleId, teamTypeId: { notIn: teamTypeIds } }
+        });
+
+        for (const { teamTypeId, newMembers, returningMembers } of divisionCounts) {
+          await tx.recruitment_Division_Count.upsert({
+            where: { uniqueDivisionCountPerCycle: { recruitmentCycleId, teamTypeId } },
+            update: { newMembers, returningMembers },
+            create: { recruitmentCycleId, teamTypeId, newMembers, returningMembers }
+          });
         }
+
+        return tx.recruitment_Cycle.findUniqueOrThrow({
+          where: { recruitmentCycleId },
+          select: {
+            ...getBaseRecruitmentCycleQueryArgs().select,
+            divisionCounts: getBaseRecruitmentDivisionCountQueryArgs()
+          }
+        });
       });
-    });
+
+    let updatedRecruitmentCycle;
+    try {
+      updatedRecruitmentCycle = await saveRecruitmentCycle();
+    } catch (error: unknown) {
+      // two simultaneous first edits can both miss the cycle and race to create it; the loser retries as an update
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
+        updatedRecruitmentCycle = await saveRecruitmentCycle();
+      } else {
+        throw error;
+      }
+    }
 
     return recruitmentCycleTransformer(updatedRecruitmentCycle);
   }

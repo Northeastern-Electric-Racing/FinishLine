@@ -5,6 +5,8 @@ import {
   EditCompetitionPerformanceArgs,
   CompetitionDocumentsSummary,
   EditCompetitionDocumentsSummaryArgs,
+  EditRecruitmentCycleArgs,
+  RecruitmentCycle,
   ExecutiveSummary,
   NewMemberSignUpEvent,
   VehicleDevelopmentSummary
@@ -13,6 +15,7 @@ import {
   editCompetitionPerformance,
   editCompetitionDocumentsSummary,
   editExecutiveSummary,
+  editRecruitmentCycle,
   getAllExecutiveSummaries,
   getBudgetSummary,
   getNewMemberSignUpEvents,
@@ -148,6 +151,33 @@ export const useEditCompetitionDocumentsSummary = (executiveSummaryId: string) =
       const { data } = await editCompetitionDocumentsSummary(executiveSummaryId, payload);
       queryClient.invalidateQueries(['executive-summaries']);
       return data;
+    }
+  );
+};
+
+/**
+ * Custom React Hook to edit the recruitment cycle for a term of an executive summary.
+ * The recruitment cycle is created if the executive summary has none for that term yet.
+ *
+ * NOTE: a stat that is undefined (omitted from the payload) is left unchanged on the server,
+ * and a stat that is null is cleared. Division counts replace the existing ones entirely.
+ *
+ * @param executiveSummaryId The id of the executive summary the recruitment cycle belongs to
+ * @returns the updated recruitment cycle
+ */
+export const useEditRecruitmentCycle = (executiveSummaryId: string) => {
+  const queryClient = useQueryClient();
+  return useMutation<RecruitmentCycle, Error, EditRecruitmentCycleArgs>(
+    ['executive-summaries', 'recruitment-cycle', 'edit'],
+    async (payload: EditRecruitmentCycleArgs) => {
+      const { data } = await editRecruitmentCycle(executiveSummaryId, payload);
+      return data;
+    },
+    {
+      // success/error toasts are shown by the calling view
+      onSuccess: () => {
+        queryClient.invalidateQueries(['executive-summaries']);
+      }
     }
   );
 };

@@ -165,6 +165,7 @@ export interface CreateRecruitmentCycleArgs {
 }
 
 export interface EditRecruitmentCycleArgs {
+  term: Term;
   eventsHeld?: number | null;
   signUps?: number | null;
   onboarded?: number | null;
