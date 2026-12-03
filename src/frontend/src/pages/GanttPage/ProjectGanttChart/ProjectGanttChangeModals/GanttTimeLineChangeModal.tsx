@@ -80,68 +80,76 @@ export const GanttTimeLineChangeModal = ({ change, handleClose, open, originalPr
 
     // moving existing work packages isn't supported from here yet, so nothing is saved when one was moved
     try {
-      createdWorkPackages.forEach(async (workPackage) => {
-        const duration = dayjs(workPackage.endDate).diff(dayjs(workPackage.startDate), 'week');
-        await createSingleWorkPackage({
-          projectWbsNum: project.wbsNum,
-          name: workPackage.name,
-          startDate: dateToMidnightUTC(workPackage.startDate).toISOString(),
-          duration,
-          stage: workPackage.stage ?? 'NONE',
-          blockedBy: [],
-          descriptionBullets: []
-        });
-      });
-      if (createdWorkPackages.length > 0) toast.success('Successfully Created Work Packages');
-
-      if (createdTasks.length > 0) {
-        for (const task of createdTasks) {
-          const taskPayload: CreateTaskPayload = {
-            wbsNum: task.wbsNum,
-            title: task.title,
-            priority: task.priority,
-            status: task.status,
-            assignees: task.assignees?.map((user) => user.userId) || [],
-            notes: task.notes || '',
-            labelIds: task.labels.map((l) => l.taskLabelId),
-            blockedByIds: task.blockedBy.map((b) => b.taskId),
-            deadline: task.deadline ? dateToMidnightUTC(task.deadline).toISOString() : undefined,
-            startDate: task.startDate ? dateToMidnightUTC(task.startDate).toISOString() : undefined
-          };
-
-          try {
-            await createTask(taskPayload);
-            toast.success(`Successfully created ${createdTasks.length} task(s)`);
-          } catch (error) {
-            console.error('Error creating task:', error);
-            toast.error(`Failed to create task: ${task.title}`);
-          }
+      // one at a time, so each new work package gets the next number and the toasts reflect what actually happened
+      let createdWorkPackageCount = 0;
+      for (const workPackage of createdWorkPackages) {
+        try {
+          await createSingleWorkPackage({
+            projectWbsNum: project.wbsNum,
+            name: workPackage.name,
+            startDate: dateToMidnightUTC(workPackage.startDate).toISOString(),
+            duration: dayjs(workPackage.endDate).diff(dayjs(workPackage.startDate), 'week'),
+            stage: workPackage.stage ?? 'NONE',
+            blockedBy: [],
+            descriptionBullets: []
+          });
+          createdWorkPackageCount++;
+        } catch (error) {
+          toast.error(
+            `Failed to create work package ${workPackage.name}: ${error instanceof Error ? error.message : error}`
+          );
         }
       }
+      if (createdWorkPackageCount > 0) toast.success(`Successfully created ${createdWorkPackageCount} work package(s)`);
 
-      if (editedTasks.length > 0) {
-        for (const task of editedTasks) {
-          const taskPayload: TaskPayload = {
-            wbsNum: task.wbsNum,
-            taskId: task.taskId,
-            title: task.title,
-            priority: task.priority,
-            notes: task.notes || '',
-            labelIds: task.labels.map((l) => l.taskLabelId),
-            blockedByIds: task.blockedBy.map((b) => b.taskId),
-            deadline: task.deadline,
-            startDate: task.startDate
-          };
+      let createdTaskCount = 0;
+      for (const task of createdTasks) {
+        const taskPayload: CreateTaskPayload = {
+          wbsNum: task.wbsNum,
+          title: task.title,
+          priority: task.priority,
+          status: task.status,
+          assignees: task.assignees?.map((user) => user.userId) || [],
+          notes: task.notes || '',
+          labelIds: task.labels.map((l) => l.taskLabelId),
+          blockedByIds: task.blockedBy.map((b) => b.taskId),
+          deadline: task.deadline ? dateToMidnightUTC(task.deadline).toISOString() : undefined,
+          startDate: task.startDate ? dateToMidnightUTC(task.startDate).toISOString() : undefined
+        };
 
-          try {
-            await editTask(taskPayload);
-            toast.success(`Successfully updated ${editedTasks.length} task(s)`);
-          } catch (error) {
-            console.error('Error editing task:', error);
-            toast.error(`Failed to edit task: ${task.title}`);
-          }
+        try {
+          await createTask(taskPayload);
+          createdTaskCount++;
+        } catch (error) {
+          console.error('Error creating task:', error);
+          toast.error(`Failed to create task: ${task.title}`);
         }
       }
+      if (createdTaskCount > 0) toast.success(`Successfully created ${createdTaskCount} task(s)`);
+
+      let editedTaskCount = 0;
+      for (const task of editedTasks) {
+        const taskPayload: TaskPayload = {
+          wbsNum: task.wbsNum,
+          taskId: task.taskId,
+          title: task.title,
+          priority: task.priority,
+          notes: task.notes || '',
+          labelIds: task.labels.map((l) => l.taskLabelId),
+          blockedByIds: task.blockedBy.map((b) => b.taskId),
+          deadline: task.deadline,
+          startDate: task.startDate
+        };
+
+        try {
+          await editTask(taskPayload);
+          editedTaskCount++;
+        } catch (error) {
+          console.error('Error editing task:', error);
+          toast.error(`Failed to edit task: ${task.title}`);
+        }
+      }
+      if (editedTaskCount > 0) toast.success(`Successfully updated ${editedTaskCount} task(s)`);
 
       handleClose(false);
     } catch (e) {
