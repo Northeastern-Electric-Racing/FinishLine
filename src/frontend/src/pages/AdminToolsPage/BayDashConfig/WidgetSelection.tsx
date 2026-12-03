@@ -8,6 +8,7 @@ import LoadingIndicator from '../../../components/LoadingIndicator';
 import { useAvailableBayDashboardWidgets } from '../../../hooks/bay-dashboard.hooks';
 import { useToast } from '../../../hooks/toasts.hooks';
 import {
+  BayDashboardWidgetChoice,
   BayDashboardWidgetSelection,
   bayDashboardWidgetDisplayNames,
   bayDashboardWidgetSizes
@@ -22,6 +23,8 @@ interface WidgetSelectionProps {
   slug?: string;
   // the text a size's text field widget shows
   getText: (size: BayDashboardWidgetSize) => string | undefined;
+  // the widgets currently picked for a size, selection or config fallback
+  getChoices: (size: BayDashboardWidgetSize) => BayDashboardWidgetChoice[];
   onEditText: (size: BayDashboardWidgetSize) => void;
 }
 
@@ -30,14 +33,21 @@ interface WidgetSelectionProps {
  * Clicking a widget adds it to the size's stack, and clicking it again removes it.
  * Widgets stack in the order they were selected. A text field widget can only be selected once it has text.
  */
-const WidgetSelection: React.FC<WidgetSelectionProps> = ({ selection, onSelectionChange, slug, getText, onEditText }) => {
+const WidgetSelection: React.FC<WidgetSelectionProps> = ({
+  selection,
+  onSelectionChange,
+  slug,
+  getText,
+  getChoices,
+  onEditText
+}) => {
   const { data: availableWidgets, isLoading, isError, error } = useAvailableBayDashboardWidgets();
   const toast = useToast();
 
   const handleSelect = (size: BayDashboardWidgetSize, type: BayDashboardWidgetType) => {
     const widgetName = bayDashboardWidgetDisplayNames[type];
     const sizeName = size.toLowerCase();
-    const choices = selection[size] ?? [];
+    const choices = getChoices(size);
     if (choices.some((choice) => choice.type === type)) {
       onSelectionChange({ ...selection, [size]: choices.filter((choice) => choice.type !== type) });
       toast.success(`Removed ${sizeName} ${widgetName} widget`);
@@ -65,7 +75,7 @@ const WidgetSelection: React.FC<WidgetSelectionProps> = ({ selection, onSelectio
           size={size}
           widgets={availableWidgets.widgets.filter((widget) => widget.sizes.includes(size))}
           slug={slug}
-          selectedTypes={(selection[size] ?? []).map((choice) => choice.type)}
+          selectedTypes={getChoices(size).map((choice) => choice.type)}
           text={getText(size)}
           onSelect={(type) => handleSelect(size, type)}
           onEditText={() => onEditText(size)}

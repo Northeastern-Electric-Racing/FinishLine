@@ -16,6 +16,7 @@ import {
   applyWidgetSelection,
   BayDashboardWidgetSelection,
   getTextFieldText,
+  getWidgetChoices,
   toSlotCreateArgs
 } from '../../../utils/bay-dashboard.utils';
 import ErrorPage from '../../ErrorPage';
@@ -50,9 +51,10 @@ const AdminToolsBayDashConfig: React.FC = () => {
   const toast = useToast();
 
   const getText = (size: BayDashboardWidgetSize) => getTextFieldText(config?.slots ?? [], selection, size);
+  const getChoices = (size: BayDashboardWidgetSize) => getWidgetChoices(config?.slots ?? [], selection, size);
 
   const handleTextSubmit = (text: string, size: BayDashboardWidgetSize) => {
-    const choices = selection[size] ?? [];
+    const choices = getChoices(size);
     const trimmed = text.trim();
     // updates the size's text field in its stack, or adds one if it isn't stacked yet
     const updated = choices.some((choice) => choice.type === BayDashboardWidgetType.TEXT_FIELD)
@@ -132,6 +134,7 @@ const AdminToolsBayDashConfig: React.FC = () => {
             onSelectionChange={setSelection}
             slug={organization?.slug}
             getText={getText}
+            getChoices={getChoices}
             onEditText={setEditingSize}
           />
         </Box>

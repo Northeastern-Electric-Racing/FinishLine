@@ -104,6 +104,22 @@ export const applyWidgetSelection = (
 };
 
 /**
+ * Widgets selected for a size in stack order.
+ * First pick builds on preexisting selected widgets for this size.
+ */
+export const getWidgetChoices = (
+  slots: BayDashboardSlot[],
+  selection: BayDashboardWidgetSelection,
+  size: BayDashboardWidgetSize
+): BayDashboardWidgetChoice[] => {
+  const choices = selection[size];
+  if (choices !== undefined) return choices;
+
+  const widgets = slots.find((slot) => slot.size === size)?.widgets ?? [];
+  return [...widgets].sort((a, b) => a.order - b.order).map((widget) => ({ type: widget.type, text: widget.text }));
+};
+
+/**
  * The text a size's text field widget displays.
  * The text selected in the selection for that size,
  * otherwise the text the TV is showing for that size.
