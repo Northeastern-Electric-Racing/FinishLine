@@ -51,7 +51,7 @@ export const useEditDateMarker = (dateMarkerId: string) => {
         queryClient.invalidateQueries(DATE_MARKERS_KEY);
         toast.success('Date marker updated successfully!');
       }
-      // no onError toast: the form modal calls mutateAsync, so NERFormModal already shows the error
+      // don't need an error toast because the form modal calls mutateAsync, so NERFormModal already shows the error
     }
   );
 };
