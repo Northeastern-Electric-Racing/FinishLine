@@ -199,7 +199,7 @@ export const validateProposedChangesFields = async <T>(
 
   const resolvedChanges = await Promise.all(promises);
 
-  const validatedBlockedBys = await validateBlockedBys(blockedBy, organizationId);
+  const validatedBlockedBys = await validateBlockedBys(blockedBy, organizationId, carNumber ? carNumber : 0);
 
   return {
     originalElement,
