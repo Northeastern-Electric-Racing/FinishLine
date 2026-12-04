@@ -1,7 +1,12 @@
 import { Redirect, useHistory, useParams } from 'react-router-dom';
 import { isAdmin, isGuest, Term } from 'shared';
 import LoadingIndicator from '../../components/LoadingIndicator';
-import { useEditRecruitmentCycle, useGetAllExecutiveSummaries } from '../../hooks/exec-summaries.hooks';
+import {
+  useEditNewMemberSignUps,
+  useEditRecruitmentCycle,
+  useGetAllExecutiveSummaries,
+  useGetNewMemberCalendarEvents
+} from '../../hooks/exec-summaries.hooks';
 import { useAllTeamTypes } from '../../hooks/team-types.hooks';
 import { useCurrentUser } from '../../hooks/users.hooks';
 import { routes } from '../../utils/routes';
@@ -19,12 +24,16 @@ const EditRecruitmentCyclePage: React.FC = () => {
     error: summariesErr
   } = useGetAllExecutiveSummaries();
   const { data: teamTypes, isLoading: teamTypesLoading, isError: teamTypesError, error: teamTypesErr } = useAllTeamTypes();
+  const { data: events, isLoading: eventsLoading, isError: eventsError, error: eventsErr } = useGetNewMemberCalendarEvents();
   const { mutateAsync, isLoading: isSaving } = useEditRecruitmentCycle(executiveSummaryId);
+  const { mutateAsync: editSignUps, isLoading: isSavingSignUps } = useEditNewMemberSignUps();
 
   if (isGuest(user.role) || !(isAdmin(user.role) || user.isOperations)) return <Redirect to={routes.EXECUTIVE_SUMMARIES} />;
   if (summariesError) return <ErrorPage message={summariesErr?.message} />;
   if (teamTypesError) return <ErrorPage message={teamTypesErr?.message} />;
-  if (summariesLoading || teamTypesLoading || !summaries || !teamTypes) return <LoadingIndicator />;
+  if (eventsError) return <ErrorPage message={eventsErr?.message} />;
+  if (summariesLoading || teamTypesLoading || eventsLoading || !summaries || !teamTypes || !events)
+    return <LoadingIndicator />;
 
   const executiveSummary = summaries.find((summary) => summary.executiveSummaryId === executiveSummaryId);
   if (!executiveSummary) return <ErrorPage message="Executive summary not found" />;
@@ -37,6 +46,11 @@ const EditRecruitmentCyclePage: React.FC = () => {
       term={term as Term}
       recruitmentCycle={recruitmentCycle}
       carName={executiveSummary.car.name}
+      events={events}
+      seasonStartDate={executiveSummary.seasonStartDate}
+      seasonEndDate={executiveSummary.seasonEndDate}
+      onSaveSignUps={(eventId, signUps) => editSignUps({ eventId, signUps })}
+      isSavingSignUps={isSavingSignUps}
       teamTypes={teamTypes.filter((t) => !t.dateDeleted)}
       onMutate={mutateAsync}
       isSaving={isSaving}

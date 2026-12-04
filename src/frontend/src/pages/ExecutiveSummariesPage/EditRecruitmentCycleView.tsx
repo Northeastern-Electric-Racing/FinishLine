@@ -8,11 +8,20 @@ import CardContent from '@mui/material/CardContent';
 import FormHelperText from '@mui/material/FormHelperText';
 import TextField from '@mui/material/TextField';
 import Typography from '@mui/material/Typography';
-import { EditRecruitmentCycleArgs, RecruitmentCycle, RecruitmentDivisionCountArgs, TeamType, Term } from 'shared';
+import {
+  EditRecruitmentCycleArgs,
+  NewMemberCalendarEvent,
+  RecruitmentCycle,
+  RecruitmentDivisionCountArgs,
+  TeamType,
+  Term
+} from 'shared';
+import { deriveCycleTotals, getEventsInCycle } from '../../utils/exec-summary.utils';
+import { datePipe, displayEnum } from '../../utils/pipes';
+import NewMemberSignUpsEditor from './NewMemberSignUpsEditor';
 import PageLayout from '../../components/PageLayout';
 import { useToast } from '../../hooks/toasts.hooks';
 import { routes } from '../../utils/routes';
-import { displayEnum } from '../../utils/pipes';
 
 // Numbers are held as strings in the form so an empty input can mean "not filled out".
 interface DivisionCountFormValues {
@@ -23,8 +32,6 @@ interface DivisionCountFormValues {
 }
 
 interface EditRecruitmentCycleFormValues {
-  eventsHeld: string;
-  signUps: string;
   onboarded: string;
   activeMembers: string;
   divisionCounts: DivisionCountFormValues[];
@@ -33,8 +40,6 @@ interface EditRecruitmentCycleFormValues {
 const countField = yup.string().matches(/^\d*$/, 'Must be a whole number of 0 or more').defined();
 
 const schema = yup.object().shape({
-  eventsHeld: countField,
-  signUps: countField,
   onboarded: countField,
   activeMembers: countField,
   divisionCounts: yup
@@ -63,8 +68,6 @@ const schema = yup.object().shape({
 });
 
 const STAT_FIELDS = [
-  { name: 'eventsHeld', label: 'Events Held' },
-  { name: 'signUps', label: 'Sign-Ups' },
   { name: 'onboarded', label: 'Onboarded' },
   { name: 'activeMembers', label: 'Active Members' }
 ] as const;
@@ -78,6 +81,11 @@ interface EditRecruitmentCycleViewProps {
   recruitmentCycle?: RecruitmentCycle;
   carName: string;
   teamTypes: TeamType[];
+  events: NewMemberCalendarEvent[];
+  seasonStartDate?: Date;
+  seasonEndDate?: Date;
+  onSaveSignUps: (eventId: string, signUps: number | null) => Promise<unknown>;
+  isSavingSignUps: boolean;
   onMutate: (payload: EditRecruitmentCycleArgs) => Promise<unknown>;
   isSaving: boolean;
   exitEditMode: () => void;
@@ -88,11 +96,20 @@ const EditRecruitmentCycleView: React.FC<EditRecruitmentCycleViewProps> = ({
   recruitmentCycle,
   carName,
   teamTypes,
+  events,
+  seasonStartDate,
+  seasonEndDate,
+  onSaveSignUps,
+  isSavingSignUps,
   onMutate,
   isSaving,
   exitEditMode
 }) => {
   const toast = useToast();
+
+  // events held and total sign ups come from the new member calendar rather than being typed in
+  const eventsInCycle = getEventsInCycle(events, term, seasonStartDate, seasonEndDate);
+  const { eventsHeld, signUps } = deriveCycleTotals(eventsInCycle, new Date());
 
   const {
     handleSubmit,
@@ -101,8 +118,6 @@ const EditRecruitmentCycleView: React.FC<EditRecruitmentCycleViewProps> = ({
   } = useForm<EditRecruitmentCycleFormValues>({
     resolver: yupResolver(schema),
     defaultValues: {
-      eventsHeld: toStr(recruitmentCycle?.eventsHeld),
-      signUps: toStr(recruitmentCycle?.signUps),
       onboarded: toStr(recruitmentCycle?.onboarded),
       activeMembers: toStr(recruitmentCycle?.activeMembers),
       // one row per division so every division can be filled in, not just those that already have counts
@@ -133,8 +148,8 @@ const EditRecruitmentCycleView: React.FC<EditRecruitmentCycleViewProps> = ({
     try {
       await onMutate({
         term,
-        eventsHeld: toNullableNumber(data.eventsHeld),
-        signUps: toNullableNumber(data.signUps),
+        eventsHeld,
+        signUps,
         onboarded: toNullableNumber(data.onboarded),
         activeMembers: toNullableNumber(data.activeMembers),
         divisionCounts
@@ -185,6 +200,55 @@ const EditRecruitmentCycleView: React.FC<EditRecruitmentCycleViewProps> = ({
         }
       >
         <Box display="flex" flexDirection="column" gap={2} pb={2}>
+          <Card>
+            <CardContent>
+              <Typography variant="h5" fontWeight="bold" mb={0.5}>
+                New Member Events &amp; Sign-Ups
+              </Typography>
+              <FormHelperText sx={{ mb: 2 }}>
+                Events held and total sign-ups are calculated from the new member calendar events in this term
+                {seasonStartDate || seasonEndDate
+                  ? ' and season'
+                  : ' (season dates are not set, so events from every year are counted)'}
+                . Sign-up changes save immediately.
+              </FormHelperText>
+              <Box display="flex" gap={4} mb={2}>
+                <Box>
+                  <Typography variant="h4" fontWeight="bold">
+                    {eventsHeld}
+                  </Typography>
+                  <Typography variant="body2">Events Held</Typography>
+                </Box>
+                <Box>
+                  <Typography variant="h4" fontWeight="bold">
+                    {signUps}
+                  </Typography>
+                  <Typography variant="body2">Total Sign-Ups</Typography>
+                </Box>
+              </Box>
+              <NewMemberSignUpsEditor
+                events={events}
+                eventIdsInCycle={new Set(eventsInCycle.map((event) => event.eventId))}
+                onSave={onSaveSignUps}
+                isSaving={isSavingSignUps}
+              />
+              {eventsInCycle.length > 0 && (
+                <Box mt={2} display="flex" flexDirection="column" gap={0.5}>
+                  {eventsInCycle.map((event) => (
+                    <Box key={event.eventId} display="flex" justifyContent="space-between" gap={2}>
+                      <Typography variant="body2">
+                        {event.title} ({datePipe(event.date)})
+                      </Typography>
+                      <Typography variant="body2" fontWeight="bold">
+                        {event.signUps ?? 'Not recorded'}
+                      </Typography>
+                    </Box>
+                  ))}
+                </Box>
+              )}
+            </CardContent>
+          </Card>
+
           <Card>
             <CardContent>
               <Typography variant="h5" fontWeight="bold" mb={2}>

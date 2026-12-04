@@ -9,6 +9,7 @@ import {
   calculateProjectStartDate,
   EditCompetitionDocumentsSummaryArgs,
   isAdmin,
+  NewMemberCalendarEvent,
   NewMemberSignUpEvent,
   notGuest,
   RecruitmentDivisionCountArgs,
@@ -310,6 +311,121 @@ export default class ExecSummaryServices {
         signUps: event.newMemberSignUps ?? 0
       }))
       .sort((a, b) => a.date.getTime() - b.date.getTime());
+  }
+
+  /**
+   * Gets every event on the new member calendar, including past events and events whose
+   * sign ups have not been recorded yet.
+   * @param organization the organization to get events for
+   * @param viewer the user making the request
+   * @returns the events with their sign up counts (undefined if not recorded), oldest first
+   * @throws AccessDeniedException if the viewer is a guest
+   */
+  static async getNewMemberCalendarEvents(organization: Organization, viewer: User): Promise<NewMemberCalendarEvent[]> {
+    const hasPermission = await userHasPermission(viewer.userId, organization.organizationId, notGuest);
+    if (!hasPermission) {
+      throw new AccessDeniedException('Only members can view new member events');
+    }
+
+    const events = await prisma.event.findMany({
+      where: {
+        dateDeleted: null,
+        eventType: {
+          calendars: {
+            some: { isNewMemberCalendar: true, dateDeleted: null, organizationId: organization.organizationId }
+          }
+        }
+      },
+      select: {
+        eventId: true,
+        title: true,
+        newMemberSignUps: true,
+        initialDateScheduled: true,
+        dateCreated: true,
+        scheduledTimes: { select: { startTime: true }, orderBy: { startTime: 'asc' }, take: 1 }
+      }
+    });
+
+    return events
+      .map((event) => ({
+        eventId: event.eventId,
+        title: event.title,
+        date: event.scheduledTimes[0]?.startTime ?? event.initialDateScheduled ?? event.dateCreated,
+        signUps: event.newMemberSignUps ?? undefined
+      }))
+      .sort((a, b) => a.date.getTime() - b.date.getTime());
+  }
+
+  /**
+   * Sets the number of new member sign ups recorded for an event on the new member calendar.
+   * @param submitter the user editing the sign ups
+   * @param organization the organization the event belongs to
+   * @param eventId the id of the event
+   * @param signUps the number of sign ups, null to clear it, or undefined to leave it unchanged
+   * @returns the edited event
+   * @throws AccessDeniedException if the submitter is not an admin and not on the ops team
+   * @throws NotFoundException if the event does not exist
+   * @throws InvalidOrganizationException if the event belongs to a different organization
+   * @throws DeletedException if the event has been deleted
+   * @throws HttpException if the event is not on the new member calendar
+   */
+  static async editNewMemberSignUps(
+    submitter: User,
+    organization: Organization,
+    eventId: string,
+    signUps: number | null | undefined
+  ): Promise<NewMemberCalendarEvent> {
+    const isAdminUser = await userHasPermission(submitter.userId, organization.organizationId, isAdmin);
+
+    if (!isAdminUser) {
+      let isOpsTeamMember = false;
+      try {
+        isOpsTeamMember = await isUserOnOpsTeam(submitter, organization.organizationId);
+      } catch {
+        // Ops team may not exist yet
+      }
+      if (!isOpsTeamMember) throw new AccessDeniedException('edit new member sign ups');
+    }
+
+    const event = await prisma.event.findUnique({
+      where: { eventId },
+      select: {
+        dateDeleted: true,
+        eventType: {
+          select: {
+            organizationId: true,
+            calendars: { where: { isNewMemberCalendar: true, dateDeleted: null }, select: { calendarId: true } }
+          }
+        }
+      }
+    });
+    if (!event) throw new NotFoundException('Event', eventId);
+    if (event.eventType.organizationId !== organization.organizationId) throw new InvalidOrganizationException('Event');
+    if (event.dateDeleted) throw new DeletedException('Event', eventId);
+    if (event.eventType.calendars.length === 0) {
+      throw new HttpException(400, 'Sign ups can only be recorded for events on the new member calendar');
+    }
+
+    // Prisma skips undefined fields, so an undefined signUps leaves the stored value unchanged
+    const updated = await prisma.event.update({
+      where: { eventId },
+      data: { newMemberSignUps: signUps },
+      select: {
+        eventId: true,
+        title: true,
+        newMemberSignUps: true,
+        initialDateScheduled: true,
+        dateCreated: true,
+        scheduledTimes: { select: { startTime: true }, orderBy: { startTime: 'asc' }, take: 1 }
+      }
+    });
+
+    return {
+      eventId: updated.eventId,
+      title: updated.title,
+      date: updated.scheduledTimes[0]?.startTime ?? updated.initialDateScheduled ?? updated.dateCreated,
+      signUps: updated.newMemberSignUps ?? undefined
+    };
   }
 
   static async getAllExecutiveSummaries(organization: Organization, viewer: User) {
