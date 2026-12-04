@@ -10,6 +10,7 @@ import ChevronRightIcon from '@mui/icons-material/ChevronRight';
 import { Bar, BarChart, CartesianGrid, LabelList, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { NewMemberSignUpEvent, Term } from 'shared';
 import { displayEnum } from '../utils/pipes';
+import { getTermOfDate } from '../utils/exec-summary.utils';
 
 interface NewMemberSignUpsProps {
   events: NewMemberSignUpEvent[];
@@ -18,8 +19,6 @@ interface NewMemberSignUpsProps {
 const VISIBLE_TERMS = 6;
 const BAR_COLOR = '#ef4345';
 const SEGMENT_SHADES = ['#ef4345', '#d93a3c', '#e8595b', '#c53436'];
-// Events from August onward belong to the fall term, earlier ones to the spring term.
-const FALL_START_MONTH = 7;
 
 interface TermSignUps {
   key: string;
@@ -36,7 +35,7 @@ export const buildTermSignUps = (events: NewMemberSignUpEvent[]): TermSignUps[] 
   [...events]
     .sort((a, b) => a.date.getTime() - b.date.getTime())
     .forEach((event) => {
-      const term = event.date.getMonth() >= FALL_START_MONTH ? Term.FALL : Term.SPRING;
+      const term = getTermOfDate(event.date);
       const year = event.date.getFullYear();
       const key = `${term}-${year}`;
       const existing = terms.get(key);

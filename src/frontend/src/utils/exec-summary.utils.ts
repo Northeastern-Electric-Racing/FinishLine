@@ -123,15 +123,24 @@ export const getEventsInCycle = (
   term: Term,
   seasonStartDate?: Date,
   seasonEndDate?: Date
-): NewMemberCalendarEvent[] =>
-  events
+): NewMemberCalendarEvent[] => {
+  // season dates are stored as UTC-midnight date-only values, so convert them to local dates before comparing
+  const localSeasonStart = seasonStartDate ? dbDateToLocalDate(seasonStartDate) : undefined;
+  const localSeasonEnd = seasonEndDate ? dbDateToLocalDate(seasonEndDate) : undefined;
+  // the season end is inclusive, so events are excluded from the start of the following day
+  const exclusiveSeasonEnd = localSeasonEnd
+    ? new Date(localSeasonEnd.getFullYear(), localSeasonEnd.getMonth(), localSeasonEnd.getDate() + 1)
+    : undefined;
+
+  return events
     .filter((event) => {
       if (getTermOfDate(event.date) !== term) return false;
-      if (seasonStartDate && event.date.getTime() < seasonStartDate.getTime()) return false;
-      if (seasonEndDate && event.date.getTime() >= seasonEndDate.getTime() + MS_PER_DAY) return false;
+      if (localSeasonStart && event.date.getTime() < localSeasonStart.getTime()) return false;
+      if (exclusiveSeasonEnd && event.date.getTime() >= exclusiveSeasonEnd.getTime()) return false;
       return true;
     })
     .sort((a, b) => a.date.getTime() - b.date.getTime());
+};
 
 /**
  * Derives the recruitment cycle's events held and total sign ups from its events.
