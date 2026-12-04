@@ -11,11 +11,16 @@ import {
 } from '../utils/notifications.utils.js';
 import { sendMessage } from '../integrations/slack.js';
 import { daysBetween, wbsPipe, formatTimeForSlack } from 'shared';
-import { buildDueString, sendThreadResponse, splitSlackMessage } from '../utils/slack.utils.js';
+import {
+  buildDueString,
+  sendEventConfirmationReminderToThread,
+  sendThreadResponse,
+  splitSlackMessage
+} from '../utils/slack.utils.js';
 import WorkPackagesService from './work-packages.services.js';
 import { addWeeksToDate } from 'shared';
 import { HttpException } from '../utils/errors.utils.js';
-import { Reimbursement_Status_Type } from '@prisma/client';
+import { Event_Status, Reimbursement_Status_Type } from '@prisma/client';
 import { scheduleTimesTransformer } from '../transformers/calendar.transformer.js';
 import { globalTasksUrl } from '../utils/urls.utils.js';
 import { wbsNumOf } from '../utils/utils.js';
@@ -23,6 +28,7 @@ import { wbsNumOf } from '../utils/utils.js';
 export default class NotificationsService {
   static async sendDailySlackNotifications() {
     await NotificationsService.sendEventSlackNotifications();
+    await NotificationsService.sendEventConfirmationReminders();
     await NotificationsService.sendTaskDeadlineSlackNotifications();
     await NotificationsService.sendWorkPackageDeadlineSlackNotifications();
     await NotificationsService.sendSponsorTaskNotifications();
@@ -239,6 +245,38 @@ export default class NotificationsService {
       // messageBlock will be empty if there are events with no attendees
       if (messageBlock !== '')
         await sendMessage(slackId, ':calendar: :clock9: Upcoming Events! :clock9: :calendar: \n\n\n' + messageBlock);
+    });
+
+    await Promise.all(promises);
+  }
+
+  /**
+   * Replies in each unconfirmed event's slack threads, pinging the required members who haven't confirmed their availability yet
+   */
+  static async sendEventConfirmationReminders() {
+    const events = await prisma.event.findMany({
+      where: {
+        status: Event_Status.UNCONFIRMED,
+        dateDeleted: null,
+        eventType: {
+          requiresConfirmation: true,
+          sendSlackNotifications: true
+        },
+        notificationSlackThreads: { some: {} }
+      },
+      select: {
+        notificationSlackThreads: true,
+        requiredMembers: {
+          select: { userId: true, firstName: true, lastName: true, userSettings: { select: { slackId: true } } }
+        },
+        confirmedMembers: { select: { userId: true } }
+      }
+    });
+
+    const promises = events.map(async (event) => {
+      const confirmedMemberIds = new Set(event.confirmedMembers.map((member) => member.userId));
+      const unconfirmedMembers = event.requiredMembers.filter((member) => !confirmedMemberIds.has(member.userId));
+      await sendEventConfirmationReminderToThread(event.notificationSlackThreads, unconfirmedMembers);
     });
 
     await Promise.all(promises);
