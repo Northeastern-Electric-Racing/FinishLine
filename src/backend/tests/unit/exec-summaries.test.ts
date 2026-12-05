@@ -1016,12 +1016,7 @@ describe('Executive Summary Tests', () => {
       await createSpendingProject(brakes.teamId, 3, 1000, 200);
       await createSpendingProject(battery.teamId, 4, 0, 900);
 
-      const result = await ExecSummaryServices.getBudgetSummary(
-        organization,
-        summary.executiveSummaryId,
-        superman,
-        mechId
-      );
+      const result = await ExecSummaryServices.getBudgetSummary(organization, summary.executiveSummaryId, superman, mechId);
 
       expect(result.mostExpensiveDivisions).toEqual([
         { label: 'Chassis', amount: 300 },
