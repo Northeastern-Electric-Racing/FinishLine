@@ -33,6 +33,7 @@ export const getBaseProjectQueryArgs = () =>
       // a project's status, start, end, and duration are all derived from its work packages, at 2 nodes each
       workPackages: {
         where: { wbsElement: { dateDeleted: null } },
+        orderBy: { wbsElement: { workPackageNumber: 'asc' } },
         select: { startDate: true, duration: true, stage: true, wbsElement: { select: { status: true } } }
       }
     }
@@ -69,6 +70,7 @@ export const getProjectOverviewCardQueryArgs = () =>
       // the card lists the active ones; all of them are still needed for the project's status and dates
       workPackages: {
         where: { wbsElement: { dateDeleted: null } },
+        orderBy: { wbsElement: { workPackageNumber: 'asc' } },
         select: {
           ...getBaseWorkPackageQueryArgs().select,
           wbsElement: {
