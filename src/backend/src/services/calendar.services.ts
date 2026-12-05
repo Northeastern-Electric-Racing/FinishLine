@@ -1049,6 +1049,7 @@ export default class CalendarService {
       where: { eventId: scheduleSlot.eventId },
       select: {
         ...eventValidationSelect,
+        eventType: { select: { organizationId: true, onlyAdminsOrAboveForEventCreation: true } },
         eventId: true,
         userCreatedId: true,
         location: true,
@@ -1059,9 +1060,10 @@ export default class CalendarService {
 
     assertEventInOrganization(event, scheduleSlot.eventId, organization);
 
-    // Check permissions
+    // Check permissions - admin-only event types need an admin, same as editEvent
+    const requiredRole = event.eventType.onlyAdminsOrAboveForEventCreation ? isAdmin : isHead;
     const hasPermission =
-      (await userHasPermission(submitter.userId, organization.organizationId, isHead)) ||
+      (await userHasPermission(submitter.userId, organization.organizationId, requiredRole)) ||
       submitter.userId === event.userCreatedId;
 
     if (!hasPermission) {
@@ -3176,6 +3178,8 @@ export default class CalendarService {
 
     if (!user) throw new NotFoundException('User', 'icsToken');
 
+    const canSeeLeadCalendars = await userHasPermission(user.userId, organizationId, isLeadership);
+
     const lookback = new Date();
     lookback.setMonth(lookback.getMonth() - 6);
     const slotWhere = scheduleSlotOverlapWhere(lookback);
@@ -3206,7 +3210,13 @@ export default class CalendarService {
           };
 
     const events = await prisma.event.findMany({
-      where: { dateDeleted: null, scheduledTimes: { some: slotWhere }, ...feedWhere },
+      where: {
+        dateDeleted: null,
+        scheduledTimes: { some: slotWhere },
+        ...feedWhere,
+        // hide events on lead calendars from users below leadership
+        ...(canSeeLeadCalendars ? {} : { NOT: { eventType: { calendars: { some: { isLeadCalendar: true } } } } })
+      },
       select: {
         ...getBaseEventQueryArgs(slotWhere).select,
         userCreated: { select: { ...getBaseUserQueryArgs().select, email: true } },
