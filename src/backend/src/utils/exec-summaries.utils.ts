@@ -14,6 +14,9 @@ import {
 // rounds a dollar amount to the nearest cent so that splitting across divisions doesn't leave floating point noise
 const roundToCents = (amount: number): number => Math.round(amount * 100) / 100;
 
+// how many entries the ranked budget highlight lists hold
+const RANKED_LIST_SIZE = 4;
+
 /**
  * Determines if a user is part of the organization's (non-archived) ops team, as its head, a lead, or a member.
  *
@@ -85,6 +88,7 @@ export const calculateBudgetSummary = async (
   const unassigned = { label: UNASSIGNED_LABEL, budget: 0, spent: 0 };
   const teamBuckets = new Map<string, { label: string; budget: number; spent: number }>();
   let mostOverbudgetProject: BudgetHighlight | undefined;
+  const projectEntries: { label: string; overage: number; spent: number }[] = [];
   projectsInSeason.forEach((project) => {
     // spending is charged to the project itself or to any of its work packages
     // reimbursement product costs are stored in cents
@@ -101,6 +105,11 @@ export const calculateBudgetSummary = async (
         amount: projectOverage
       };
     }
+    projectEntries.push({
+      label: `${wbsPipe(project.wbsElement)} - ${project.wbsElement.name}`,
+      overage: projectOverage,
+      spent: roundToCents(spent)
+    });
 
     const divisionIds = new Set<string>();
     project.teams.forEach((team) => {
@@ -130,6 +139,18 @@ export const calculateBudgetSummary = async (
     });
   });
 
+  // ranked project lists; the sorts are stable so ties keep the project name order
+  const mostOverbudgetProjects: BudgetHighlight[] = projectEntries
+    .filter((p) => p.overage > 0)
+    .sort((a, b) => b.overage - a.overage)
+    .slice(0, RANKED_LIST_SIZE)
+    .map(({ label, overage }) => ({ label, amount: overage }));
+  const mostExpensiveProjects: BudgetHighlight[] = projectEntries
+    .filter((p) => p.spent > 0)
+    .sort((a, b) => b.spent - a.spent)
+    .slice(0, RANKED_LIST_SIZE)
+    .map(({ label, spent }) => ({ label, amount: spent }));
+
   // when filtering to one division, report that division's teams (ordered by name) instead of the divisions
   const allBuckets = teamTypeId
     ? [...teamBuckets.values()].sort((a, b) => a.label.localeCompare(b.label))
@@ -149,6 +170,7 @@ export const calculateBudgetSummary = async (
   let mostExpensiveDivision: BudgetHighlight | undefined;
   let mostOverbudgetDivision: BudgetHighlight | undefined;
   const overbudgetDivisions: BudgetHighlight[] = [];
+  const expensiveDivisions: BudgetHighlight[] = [];
   allBuckets.forEach(({ label, budget, spent }) => {
     const roundedSpent = roundToCents(spent);
     const overage = roundToCents(spent - budget);
@@ -159,9 +181,13 @@ export const calculateBudgetSummary = async (
       mostOverbudgetDivision = { label, amount: overage };
     }
     if (overage > 0) overbudgetDivisions.push({ label, amount: overage });
+    if (roundedSpent > 0) expensiveDivisions.push({ label, amount: roundedSpent });
   });
-  // most overbudget first; the sort is stable so ties keep the division name order
+  // most overbudget / most expensive first; the sorts are stable so ties keep the division name order
   overbudgetDivisions.sort((a, b) => b.amount - a.amount);
+  expensiveDivisions.sort((a, b) => b.amount - a.amount);
+  const mostOverbudgetDivisions = overbudgetDivisions.slice(0, RANKED_LIST_SIZE);
+  const mostExpensiveDivisions = expensiveDivisions.slice(0, RANKED_LIST_SIZE);
 
   const totalBudget = roundToCents(allBuckets.reduce((sum, { budget }) => sum + budget, 0));
   const totalSpent = roundToCents(allBuckets.reduce((sum, { spent }) => sum + spent, 0));
@@ -175,6 +201,10 @@ export const calculateBudgetSummary = async (
     mostExpensiveDivision,
     mostOverbudgetDivision,
     overbudgetDivisions,
-    mostOverbudgetProject
+    mostOverbudgetProject,
+    mostOverbudgetProjects,
+    mostExpensiveProjects,
+    mostOverbudgetDivisions,
+    mostExpensiveDivisions
   };
 };
