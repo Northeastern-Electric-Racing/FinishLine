@@ -907,6 +907,136 @@ describe('Executive Summary Tests', () => {
       expect(result.mostExpensiveDivision).toBeUndefined();
       expect(result.mostOverbudgetDivision).toBeUndefined();
       expect(result.mostOverbudgetProject).toBeUndefined();
+      expect(result.mostOverbudgetProjects).toEqual([]);
+      expect(result.mostExpensiveProjects).toEqual([]);
+      expect(result.mostOverbudgetDivisions).toEqual([]);
+      expect(result.mostExpensiveDivisions).toEqual([]);
+    });
+
+    // creates an in-season project (car 0) with the given budget and reimbursed spending (in dollars)
+    const createSpendingProject = async (
+      teamId: string | undefined,
+      projectNumber: number,
+      budget: number,
+      spentDollars: number
+    ) => {
+      const project = await createTestProject(superman, orgId, teamId, car.carId, 0, projectNumber);
+      await prisma.project.update({ where: { projectId: project.projectId }, data: { budget } });
+      await createTestWorkPackage(superman, orgId, project.projectId, 0, projectNumber, 1);
+      if (spentDollars > 0) await addReimbursedSpend(project.wbsElementId, spentDollars * 100);
+      return project;
+    };
+
+    // test teams are all created with the same name, so give each one a distinct name to tell them apart
+    const createNamedTeam = async (teamName: string, teamTypeId: string) => {
+      const team = await createTestTeam(superman.userId, teamTypeId, orgId);
+      return prisma.team.update({ where: { teamId: team.teamId }, data: { teamName } });
+    };
+
+    it('ranks the top 4 overbudget and most expensive projects in descending order', async () => {
+      const summary = await createTestExecutiveSummary(organization, car.carId, superman.userId);
+      await createSpendingProject(undefined, 1, 0, 100); // 100 over, 100 spent
+      await createSpendingProject(undefined, 2, 1000, 1500); // 500 over, 1500 spent
+      await createSpendingProject(undefined, 3, 0, 300); // 300 over, 300 spent
+      await createSpendingProject(undefined, 4, 0, 200); // 200 over, 200 spent
+      await createSpendingProject(undefined, 5, 0, 400); // 400 over, 400 spent
+      await createSpendingProject(undefined, 6, 2000, 1000); // under budget, 1000 spent
+
+      const result = await ExecSummaryServices.getBudgetSummary(organization, summary.executiveSummaryId, superman);
+
+      expect(result.mostOverbudgetProjects).toEqual([
+        { label: '0.2.0 - Genesis', amount: 500 },
+        { label: '0.5.0 - Genesis', amount: 400 },
+        { label: '0.3.0 - Genesis', amount: 300 },
+        { label: '0.4.0 - Genesis', amount: 200 }
+      ]);
+      expect(result.mostExpensiveProjects).toEqual([
+        { label: '0.2.0 - Genesis', amount: 1500 },
+        { label: '0.6.0 - Genesis', amount: 1000 },
+        { label: '0.5.0 - Genesis', amount: 400 },
+        { label: '0.3.0 - Genesis', amount: 300 }
+      ]);
+      expect(result.mostOverbudgetProject).toEqual({ label: '0.2.0 - Genesis', amount: 500 });
+    });
+
+    it('returns no overbudget projects when every project is within budget', async () => {
+      const summary = await createTestExecutiveSummary(organization, car.carId, superman.userId);
+      await createSpendingProject(undefined, 1, 1000, 100);
+
+      const result = await ExecSummaryServices.getBudgetSummary(organization, summary.executiveSummaryId, superman);
+
+      expect(result.mostOverbudgetProjects).toEqual([]);
+      expect(result.mostExpensiveProjects).toEqual([{ label: '0.1.0 - Genesis', amount: 100 }]);
+      expect(result.mostOverbudgetProject).toBeUndefined();
+    });
+
+    it('ranks the top 4 overbudget and most expensive team types when not filtered by team type', async () => {
+      const spending: [string, number][] = [
+        ['Aero', 100],
+        ['Brakes', 500],
+        ['Chassis', 300],
+        ['Drivetrain', 200],
+        ['Electrical', 400]
+      ];
+      const summary = await createTestExecutiveSummary(organization, car.carId, superman.userId);
+      for (const [idx, [name, spent]] of spending.entries()) {
+        const { teamTypeId } = await createTestTeamType(name, orgId);
+        const team = await createTestTeam(superman.userId, teamTypeId, orgId);
+        await createSpendingProject(team.teamId, idx + 1, 250, spent);
+      }
+
+      const result = await ExecSummaryServices.getBudgetSummary(organization, summary.executiveSummaryId, superman);
+
+      expect(result.mostExpensiveDivisions).toEqual([
+        { label: 'Brakes', amount: 500 },
+        { label: 'Electrical', amount: 400 },
+        { label: 'Chassis', amount: 300 },
+        { label: 'Drivetrain', amount: 200 }
+      ]);
+      expect(result.mostOverbudgetDivisions).toEqual([
+        { label: 'Brakes', amount: 250 },
+        { label: 'Electrical', amount: 150 },
+        { label: 'Chassis', amount: 50 }
+      ]);
+      expect(result.mostExpensiveDivision).toEqual({ label: 'Brakes', amount: 500 });
+      expect(result.mostOverbudgetDivision).toEqual({ label: 'Brakes', amount: 250 });
+      expect(result.overbudgetDivisions).toEqual(result.mostOverbudgetDivisions);
+    });
+
+    it("ranks a team type's teams instead of team types when filtered by team type", async () => {
+      const { teamTypeId: mechId } = await createTestTeamType('Mechanical', orgId);
+      const { teamTypeId: elecId } = await createTestTeamType('Electrical', orgId);
+      const chassis = await createNamedTeam('Chassis', mechId);
+      const suspension = await createNamedTeam('Suspension', mechId);
+      const brakes = await createNamedTeam('Brakes', mechId);
+      const battery = await createNamedTeam('Battery', elecId);
+      const summary = await createTestExecutiveSummary(organization, car.carId, superman.userId);
+      await createSpendingProject(chassis.teamId, 1, 0, 300);
+      await createSpendingProject(suspension.teamId, 2, 0, 100);
+      await createSpendingProject(brakes.teamId, 3, 1000, 200);
+      await createSpendingProject(battery.teamId, 4, 0, 900);
+
+      const result = await ExecSummaryServices.getBudgetSummary(
+        organization,
+        summary.executiveSummaryId,
+        superman,
+        mechId
+      );
+
+      expect(result.mostExpensiveDivisions).toEqual([
+        { label: 'Chassis', amount: 300 },
+        { label: 'Brakes', amount: 200 },
+        { label: 'Suspension', amount: 100 }
+      ]);
+      expect(result.mostOverbudgetDivisions).toEqual([
+        { label: 'Chassis', amount: 300 },
+        { label: 'Suspension', amount: 100 }
+      ]);
+      // projects without a team of the filtered type are left out entirely
+      expect(result.mostOverbudgetProjects).toEqual([
+        { label: '0.1.0 - Genesis', amount: 300 },
+        { label: '0.2.0 - Genesis', amount: 100 }
+      ]);
     });
   });
 
