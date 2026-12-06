@@ -93,7 +93,6 @@ export const TaskCard = ({
   };
 
   const handleCopyTask = async ({
-    taskId,
     notes,
     title,
     deadline,
