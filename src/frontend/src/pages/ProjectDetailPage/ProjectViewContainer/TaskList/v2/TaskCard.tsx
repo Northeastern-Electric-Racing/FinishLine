@@ -7,8 +7,7 @@ import { useDeleteTask, useCreateTask, useEditTask, useEditTaskAssignees } from 
 import { useToast } from '../../../../../hooks/toasts.hooks';
 import { useCurrentUser } from '../../../../../hooks/users.hooks';
 import { datePipe, fullNamePipe, listPipe } from '../../../../../utils/pipes';
-import { EditTaskFormInput } from '../TaskFormModal';
-import TaskFormModal from '../TaskFormModal';
+import TaskFormModal, { EditTaskFormInput } from '../TaskFormModal';
 import TaskModal from '../TaskModal';
 import NERModal from '../../../../../components/NERModal';
 import { Link as RouterLink, useHistory, useLocation } from 'react-router-dom';
@@ -33,7 +32,8 @@ export const TaskCard = ({
   context,
   showProjectName = false,
   onDeleteTask,
-  onEditTask
+  onEditTask,
+  onAddTask
 }: {
   task: TaskBoardItem;
   index: number;
@@ -44,6 +44,7 @@ export const TaskCard = ({
   showProjectName?: boolean;
   onDeleteTask: (taskId: string) => void;
   onEditTask: (task: TaskBoardItem) => void;
+  onAddTask: (task: TaskBoardItem) => void;
 }) => {
   const { mutateAsync: deleteTask } = useDeleteTask();
   const { mutateAsync: editTask } = useEditTask();
@@ -77,11 +78,11 @@ export const TaskCard = ({
     history.push(search ? `${location.pathname}?${search}` : location.pathname);
   };
 
-  const hideMakeFromModal = () => {
+  const closeCopyModal = () => {
     setShowCopyCard(false);
   };
 
-  const showMakeFromModal = async (e: React.MouseEvent) => {
+  const openCopyModal = (e: React.MouseEvent) => {
     e.stopPropagation();
     setShowCopyCard(true);
   };
@@ -107,7 +108,7 @@ export const TaskCard = ({
       const targetWbsNum = wpWbsNum ?? task.wbsNum;
       const formatDeadline = deadline ? toDateString(deadline) : undefined;
       const formatStartDate = startDate ? toDateString(startDate) : undefined;
-      await createTask({
+      const newTask = await createTask({
         wbsNum: targetWbsNum,
         title,
         priority,
@@ -120,14 +121,8 @@ export const TaskCard = ({
         blockedByIds: blockedBy.map((b) => b.taskId)
       });
 
-      const newTask = await editTaskAssignees({
-        taskId,
-        assignees
-      });
-
-      onEditTask(newTask);
+      onAddTask(newTask);
       toast.success('Task copied successfully!');
-      closeTask();
       setShowCopyCard(false);
     } catch (error: unknown) {
       if (error instanceof Error) {
@@ -214,11 +209,12 @@ export const TaskCard = ({
       <TaskFormModal
         modalShow={showCopyCard}
         task={task}
-        onHide={hideMakeFromModal}
+        onHide={closeCopyModal}
         onSubmit={handleCopyTask}
         wbsNum={wbsNum ?? task.wbsNum}
         context={context}
         isCopy={true}
+        status={task.status}
       />
       <NERModal
         open={showDeleteConfirm}
@@ -260,11 +256,13 @@ export const TaskCard = ({
                         {task.title}
                       </Typography>
                     </Grid>
-                    <Grid item xs={1}>
-                      <IconButton onClick={showMakeFromModal} size="small">
-                        <ContentCopy />
-                      </IconButton>
-                    </Grid>
+                    {notGuest(user.role) && (
+                      <Grid item xs={1}>
+                        <IconButton onClick={openCopyModal} size="small">
+                          <ContentCopy />
+                        </IconButton>
+                      </Grid>
+                    )}
                     <Grid item xs={1}>
                       <IconButton onClick={handleDelete} size="small">
                         <Delete />

@@ -132,7 +132,7 @@ const TaskFormModal: React.FC<TaskFormModalProps> = ({
   } = useForm<EditTaskFormInput>({
     resolver: yupResolver(schema),
     defaultValues: {
-      title: task?.title ?? '',
+      title: task?.title ? (isCopy ? `${task.title} (Copy)` : task.title) : '',
       taskId: task?.taskId ?? '-1',
       notes: task?.notes ?? '',
       startDate: task?.startDate ?? undefined,
