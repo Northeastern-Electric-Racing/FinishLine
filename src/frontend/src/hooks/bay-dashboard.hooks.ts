@@ -3,7 +3,7 @@
  * See the LICENSE file in the repository root folder for details.
  */
 
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from 'react-query';
 import {
   AvailableBayDashboardWidgets,
@@ -11,10 +11,14 @@ import {
   BayDashboardCountdown,
   BayDashboardCountdownCreateArgs,
   BayDashboardSlotCreateArgs,
+  BayDashboardWidgetSize,
+  DEFAULT_ROTATION_SECONDS,
   PublicBayDashboardCalendarEvent,
   PublicBayDashboardConfig,
-  PublicBayDashboardOverdueWorkPackage
+  PublicBayDashboardOverdueWorkPackage,
+  PublicBayDashboardSlot
 } from 'shared';
+import { ActiveWidgetIndexBySize } from '../utils/bay-dashboard.utils';
 import { apiUrls } from '../utils/urls';
 import {
   createBayDashboardCountdown,
@@ -241,4 +245,36 @@ export const useBayDashboardEvents = (slug: string) => {
       source.close();
     };
   }, [queryClient, slug]);
+};
+
+/**
+ * Determines which widget to show in each size's stack, advancing to the next one every
+ * rotationSeconds. A size with one or zero widgets does not rotate.
+ * @param slots the slots the TV is currently showing
+ */
+export const useBayDashboardWidgetRotation = (slots: PublicBayDashboardSlot[]): ActiveWidgetIndexBySize => {
+  const [activeWidgetIndex, setActiveWidgetIndex] = useState<ActiveWidgetIndexBySize>({});
+
+  const rotationConfig = Object.values(BayDashboardWidgetSize).map((size) => {
+    const slot = slots.find((s) => s.size === size);
+    return { size, count: slot?.widgets.length ?? 0, rotationSeconds: slot?.rotationSeconds ?? DEFAULT_ROTATION_SECONDS };
+  });
+  // ensures timers only restart if the either the count or rotationSeconds for this size changes
+  const rotationKey = JSON.stringify(rotationConfig.map(({ count, rotationSeconds }) => [count, rotationSeconds]));
+
+  useEffect(() => {
+    setActiveWidgetIndex({});
+
+    const intervals = rotationConfig
+      .filter(({ count }) => count > 1)
+      .map(({ size, count, rotationSeconds }) =>
+        setInterval(() => {
+          setActiveWidgetIndex((previous) => ({ ...previous, [size]: ((previous[size] ?? 0) + 1) % count }));
+        }, rotationSeconds * 1000) // setInterval takes milliseconds
+      );
+
+    return () => intervals.forEach(clearInterval);
+  }, [rotationKey]);
+
+  return activeWidgetIndex;
 };

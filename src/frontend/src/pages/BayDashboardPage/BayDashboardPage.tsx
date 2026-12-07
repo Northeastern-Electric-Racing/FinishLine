@@ -6,7 +6,7 @@
 import { Box } from '@mui/material';
 import { useParams } from 'react-router-dom';
 import LoadingIndicator from '../../components/LoadingIndicator';
-import { useBayDashboardEvents, useGetBayDashboardConfig } from '../../hooks/bay-dashboard.hooks';
+import { useBayDashboardEvents, useBayDashboardWidgetRotation, useGetBayDashboardConfig } from '../../hooks/bay-dashboard.hooks';
 import { defaultBayDashboardSlots } from '../../utils/bay-dashboard.utils';
 import ErrorPage from '../ErrorPage';
 import BayDashboardGrid from './components/BayDashboardGrid';
@@ -23,6 +23,8 @@ const BayDashboardPage: React.FC = () => {
 
   useBayDashboardEvents(slug);
   const { data: config, isLoading, isError, error } = useGetBayDashboardConfig(slug);
+  const slots = config?.slots ?? defaultBayDashboardSlots;
+  const activeWidgetIndex = useBayDashboardWidgetRotation(slots);
 
   // a failed refetch keeps the last config that loaded, so only show the error when there's nothing to display
   if (isError && config === undefined) return <ErrorPage message={error.message} />;
@@ -41,7 +43,7 @@ const BayDashboardPage: React.FC = () => {
       }}
     >
       <Box sx={{ width: 'min(100vw, calc(100vh * 16 / 9))' }}>
-        <BayDashboardGrid slots={config?.slots ?? defaultBayDashboardSlots} slug={slug} />
+        <BayDashboardGrid slots={slots} slug={slug} activeWidgetIndex={activeWidgetIndex} />
       </Box>
     </Box>
   );
