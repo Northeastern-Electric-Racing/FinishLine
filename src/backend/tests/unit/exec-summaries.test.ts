@@ -1315,6 +1315,8 @@ describe('Executive Summary Tests', () => {
             100,
             40,
             35,
+            undefined,
+            undefined,
             [],
             executiveSummary.executiveSummaryId,
             Term.FALL
@@ -1334,6 +1336,8 @@ describe('Executive Summary Tests', () => {
             100,
             40,
             35,
+            undefined,
+            undefined,
             [],
             'nonexistent-id',
             Term.FALL
@@ -1366,6 +1370,8 @@ describe('Executive Summary Tests', () => {
             100,
             40,
             35,
+            undefined,
+            undefined,
             [],
             otherExecutiveSummary.executiveSummaryId,
             Term.FALL
@@ -1392,6 +1398,8 @@ describe('Executive Summary Tests', () => {
             100,
             40,
             35,
+            undefined,
+            undefined,
             [],
             executiveSummary.executiveSummaryId,
             Term.FALL
@@ -1414,6 +1422,8 @@ describe('Executive Summary Tests', () => {
             100,
             40,
             35,
+            undefined,
+            undefined,
             [
               { teamTypeId: division.teamTypeId, newMembers: 1, returningMembers: 1 },
               { teamTypeId: division.teamTypeId, newMembers: 2, returningMembers: 2 }
@@ -1438,6 +1448,8 @@ describe('Executive Summary Tests', () => {
             100,
             40,
             35,
+            undefined,
+            undefined,
             [{ teamTypeId: 'nonexistent-division', newMembers: 1, returningMembers: 1 }],
             executiveSummary.executiveSummaryId,
             Term.FALL
@@ -1469,6 +1481,8 @@ describe('Executive Summary Tests', () => {
             100,
             40,
             35,
+            undefined,
+            undefined,
             [{ teamTypeId: otherOrgDivision.teamTypeId, newMembers: 1, returningMembers: 1 }],
             executiveSummary.executiveSummaryId,
             Term.FALL
@@ -1490,8 +1504,10 @@ describe('Executive Summary Tests', () => {
         100,
         40,
         35,
+        20,
+        15,
         [
-          { teamTypeId: mechanical.teamTypeId, newMembers: 10, returningMembers: 4 },
+          { teamTypeId: mechanical.teamTypeId, newMembers: 10, returningMembers: 4, retainedMembers: 6 },
           { teamTypeId: electrical.teamTypeId, newMembers: 8, returningMembers: 3 }
         ],
         executiveSummary.executiveSummaryId,
@@ -1502,10 +1518,15 @@ describe('Executive Summary Tests', () => {
       expect(edited.signUps).toBe(100);
       expect(edited.onboarded).toBe(40);
       expect(edited.activeMembers).toBe(35);
+      expect(edited.activeNewMembers).toBe(20);
+      expect(edited.retainedMembers).toBe(15);
       expect(edited.divisionCounts).toHaveLength(2);
       const mechanicalCount = edited.divisionCounts.find((count) => count.teamType.teamTypeId === mechanical.teamTypeId);
       expect(mechanicalCount?.newMembers).toBe(10);
       expect(mechanicalCount?.returningMembers).toBe(4);
+      expect(mechanicalCount?.retainedMembers).toBe(6);
+      const electricalCount = edited.divisionCounts.find((count) => count.teamType.teamTypeId === electrical.teamTypeId);
+      expect(electricalCount?.retainedMembers).toBeUndefined();
     });
 
     it('Succeeds and edits the recruitment cycle as an ops team member', async () => {
@@ -1520,6 +1541,8 @@ describe('Executive Summary Tests', () => {
         100,
         40,
         35,
+        undefined,
+        undefined,
         [],
         executiveSummary.executiveSummaryId,
         Term.FALL
@@ -1542,6 +1565,8 @@ describe('Executive Summary Tests', () => {
         100,
         40,
         35,
+        undefined,
+        undefined,
         [
           { teamTypeId: mechanical.teamTypeId, newMembers: 10, returningMembers: 4 },
           { teamTypeId: electrical.teamTypeId, newMembers: 8, returningMembers: 3 }
@@ -1557,6 +1582,8 @@ describe('Executive Summary Tests', () => {
         110,
         45,
         40,
+        undefined,
+        undefined,
         [{ teamTypeId: mechanical.teamTypeId, newMembers: 12, returningMembers: 5 }],
         executiveSummary.executiveSummaryId,
         Term.FALL
@@ -1585,6 +1612,8 @@ describe('Executive Summary Tests', () => {
         100,
         40,
         35,
+        undefined,
+        undefined,
         [],
         executiveSummary.executiveSummaryId,
         Term.FALL
@@ -1596,6 +1625,8 @@ describe('Executive Summary Tests', () => {
         null,
         undefined,
         null,
+        undefined,
+        undefined,
         undefined,
         [],
         executiveSummary.executiveSummaryId,
@@ -1623,6 +1654,8 @@ describe('Executive Summary Tests', () => {
         100,
         40,
         35,
+        undefined,
+        undefined,
         [{ teamTypeId: mechanical.teamTypeId, newMembers: 10, returningMembers: 4 }],
         executiveSummary.executiveSummaryId,
         Term.SPRING
@@ -1650,6 +1683,8 @@ describe('Executive Summary Tests', () => {
         70,
         30,
         20,
+        undefined,
+        undefined,
         [],
         executiveSummary.executiveSummaryId,
         Term.SPRING

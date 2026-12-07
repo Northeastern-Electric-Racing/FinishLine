@@ -81,10 +81,13 @@ execSummaryRouter.post(
   intMinZero(body('signUps')).optional({ nullable: true }),
   intMinZero(body('onboarded')).optional({ nullable: true }),
   intMinZero(body('activeMembers')).optional({ nullable: true }),
+  intMinZero(body('activeNewMembers')).optional({ nullable: true }),
+  intMinZero(body('retainedMembers')).optional({ nullable: true }),
   body('divisionCounts').isArray(),
   nonEmptyString(body('divisionCounts.*.teamTypeId')),
-  intMinZero(body('divisionCounts.*.newMembers')),
-  intMinZero(body('divisionCounts.*.returningMembers')),
+  intMinZero(body('divisionCounts.*.newMembers')).optional({ nullable: true }),
+  intMinZero(body('divisionCounts.*.returningMembers')).optional({ nullable: true }),
+  intMinZero(body('divisionCounts.*.retainedMembers')).optional({ nullable: true }),
   validateInputs,
   ExecSummaryController.editRecruitmentCycle
 );

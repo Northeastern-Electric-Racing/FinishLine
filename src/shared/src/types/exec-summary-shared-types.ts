@@ -176,8 +176,9 @@ export type EditCompetitionDocumentsSummaryArgs = {
 
 export interface RecruitmentDivisionCountArgs {
   teamTypeId: string;
-  newMembers: number;
-  returningMembers: number;
+  newMembers?: number | null;
+  returningMembers?: number | null;
+  retainedMembers?: number | null;
 }
 
 export interface CreateRecruitmentCycleArgs {
@@ -187,6 +188,8 @@ export interface CreateRecruitmentCycleArgs {
   signUps: number;
   onboarded: number;
   activeMembers: number;
+  activeNewMembers?: number | null;
+  retainedMembers?: number | null;
   divisionCounts: RecruitmentDivisionCountArgs[];
 }
 
@@ -196,6 +199,8 @@ export interface EditRecruitmentCycleArgs {
   signUps?: number | null;
   onboarded?: number | null;
   activeMembers?: number | null;
+  activeNewMembers?: number | null;
+  retainedMembers?: number | null;
   divisionCounts: RecruitmentDivisionCountArgs[];
 }
 

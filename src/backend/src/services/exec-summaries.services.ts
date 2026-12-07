@@ -824,6 +824,8 @@ export default class ExecSummaryServices {
     signUps: number | null | undefined,
     onboarded: number | null | undefined,
     activeMembers: number | null | undefined,
+    activeNewMembers: number | null | undefined,
+    retainedMembers: number | null | undefined,
     divisionCounts: RecruitmentDivisionCountArgs[],
     executiveSummaryId: string,
     term: Term
@@ -871,8 +873,17 @@ export default class ExecSummaryServices {
         // the cycle is created if this executive summary has none for the term yet
         const { recruitmentCycleId } = await tx.recruitment_Cycle.upsert({
           where: { uniqueRecruitmentCycleTerm: { executiveSummaryId, term } },
-          update: { eventsHeld, signUps, onboarded, activeMembers },
-          create: { executiveSummaryId, term, eventsHeld, signUps, onboarded, activeMembers },
+          update: { eventsHeld, signUps, onboarded, activeMembers, activeNewMembers, retainedMembers },
+          create: {
+            executiveSummaryId,
+            term,
+            eventsHeld,
+            signUps,
+            onboarded,
+            activeMembers,
+            activeNewMembers,
+            retainedMembers
+          },
           select: { recruitmentCycleId: true }
         });
 
@@ -881,11 +892,11 @@ export default class ExecSummaryServices {
           where: { recruitmentCycleId, teamTypeId: { notIn: teamTypeIds } }
         });
 
-        for (const { teamTypeId, newMembers, returningMembers } of divisionCounts) {
+        for (const { teamTypeId, newMembers, returningMembers, retainedMembers: divisionRetained } of divisionCounts) {
           await tx.recruitment_Division_Count.upsert({
             where: { uniqueDivisionCountPerCycle: { recruitmentCycleId, teamTypeId } },
-            update: { newMembers, returningMembers },
-            create: { recruitmentCycleId, teamTypeId, newMembers, returningMembers }
+            update: { newMembers, returningMembers, retainedMembers: divisionRetained },
+            create: { recruitmentCycleId, teamTypeId, newMembers, returningMembers, retainedMembers: divisionRetained }
           });
         }
 
