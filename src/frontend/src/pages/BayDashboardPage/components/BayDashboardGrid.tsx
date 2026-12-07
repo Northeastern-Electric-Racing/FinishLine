@@ -5,15 +5,20 @@
 
 import { Box } from '@mui/material';
 import { BayDashboardWidgetSize, PublicBayDashboardSlot, PublicBayDashboardWidget } from 'shared';
-import { BAY_DASHBOARD_BACKGROUND, defaultBayDashboardSlots, widgetHeights } from '../../../utils/bay-dashboard.utils';
+import {
+  ActiveWidgetIndexBySize,
+  BAY_DASHBOARD_BACKGROUND,
+  defaultBayDashboardSlots,
+  widgetHeights
+} from '../../../utils/bay-dashboard.utils';
 import BayDashboardHeader from './BayDashboardHeader';
-import BayDashboardWidgetView from './widgets/BayDashboardWidgetView';
 import CountdownWidget from './widgets/CountdownWidget';
+import CrossfadeWidget from './widgets/CrossfadeWidget';
 
 interface BayDashboardGridProps {
   slots: PublicBayDashboardSlot[];
   slug: string;
-  activeWidgetIndex?: Partial<Record<BayDashboardWidgetSize, number>>;
+  activeWidgetIndex?: ActiveWidgetIndexBySize;
   // optional content drawn over a slot's widget, such as an edit button or stack dots, shown in admin tools but not on TV display
   renderSlotAction?: (
     size: BayDashboardWidgetSize,
@@ -66,7 +71,7 @@ const BayDashboardGrid: React.FC<BayDashboardGridProps> = ({ slots, slug, active
 
           return (
             <Box key={position} sx={{ gridArea: gridAreas[size], minWidth: 0, minHeight: 0, position: 'relative' }}>
-              <BayDashboardWidgetView widget={widget} size={size} slug={slug} fallbackWidget={defaultWidget} />
+              <CrossfadeWidget widget={widget} size={size} slug={slug} fallbackWidget={defaultWidget} />
               {renderSlotAction?.(size, widget, { activeIndex, count: stack.length })}
             </Box>
           );
