@@ -7,6 +7,7 @@ import {
   EditCompetitionDocumentsSummaryArgs,
   EditNewMemberSignUpsArgs,
   EditRecruitmentCycleArgs,
+  MembershipSummary,
   NewMemberCalendarEvent,
   RecruitmentCycle,
   ExecutiveSummary,
@@ -22,6 +23,7 @@ import {
   getNewMemberCalendarEvents,
   getAllExecutiveSummaries,
   getBudgetSummary,
+  getMembershipSummary,
   getNewMemberSignUpEvents,
   getSingleExecutiveSummary,
   getVehicleDevelopmentSummary
@@ -86,6 +88,20 @@ export const useVehicleDevelopmentSummary = (id: string, teamId?: string) => {
 export const useBudgetSummary = (id: string, teamTypeId?: string) => {
   return useQuery<BudgetSummary, Error>(['executive-summaries', id, 'budget', teamTypeId], async () => {
     const { data } = await getBudgetSummary(id, teamTypeId);
+    return data;
+  });
+};
+
+/**
+ * Custom react hook to get the membership summary (key metrics) of an executive summary
+ *
+ * @param id Id of the executive summary
+ * @param teamTypeId optional id of a team type to scope the metrics to
+ * @returns the membership summary
+ */
+export const useMembershipSummary = (id: string, teamTypeId?: string) => {
+  return useQuery<MembershipSummary, Error>(['executive-summaries', id, 'membership', teamTypeId], async () => {
+    const { data } = await getMembershipSummary(id, teamTypeId);
     return data;
   });
 };

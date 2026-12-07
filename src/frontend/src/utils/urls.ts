@@ -598,6 +598,7 @@ const executiveSummaryById = (id: string) => `${executiveSummaries()}/${id}`;
 const executiveSummaryVehicleDevelopment = (id: string) => `${executiveSummaryById(id)}/vehicle-development`;
 const executiveSummaryNewMemberSignUps = () => `${executiveSummaries()}/new-member-sign-ups`;
 const executiveSummaryBudget = (id: string) => `${executiveSummaryById(id)}/budget`;
+const executiveSummaryMembership = (id: string) => `${executiveSummaryById(id)}/membership-summary`;
 const executiveSummaryEdit = (id: string) => `${executiveSummaries()}/${id}/edit`;
 const executiveSummaryEditCompetitionPerformance = (id: string) =>
   `${executiveSummaries()}/competition-performance/${id}/edit`;
@@ -1068,6 +1069,7 @@ export const apiUrls = {
   executiveSummaryVehicleDevelopment,
   executiveSummaryCompetitionDocumentsSummaryEdit,
   executiveSummaryBudget,
+  executiveSummaryMembership,
   executiveSummaryNewMemberSignUps,
   executiveSummaryEdit,
   executiveSummaryEditCompetitionPerformance,

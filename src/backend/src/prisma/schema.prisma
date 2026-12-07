@@ -2125,6 +2125,8 @@ model Recruitment_Cycle {
   signUps            Int?
   onboarded          Int?
   activeMembers      Int?
+  activeNewMembers   Int?
+  retainedMembers    Int?
   divisionCounts     Recruitment_Division_Count[]
 
   @@unique([executiveSummaryId, term], name: "uniqueRecruitmentCycleTerm")
@@ -2139,6 +2141,7 @@ model Recruitment_Division_Count {
   teamType                   Team_Type         @relation(fields: [teamTypeId], references: [teamTypeId])
   newMembers                 Int?
   returningMembers           Int?
+  retainedMembers            Int?
 
   @@unique([recruitmentCycleId, teamTypeId], name: "uniqueDivisionCountPerCycle")
   @@index([recruitmentCycleId])

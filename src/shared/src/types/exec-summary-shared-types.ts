@@ -75,6 +75,8 @@ export interface RecruitmentCycle {
   signUps?: number;
   onboarded?: number;
   activeMembers?: number;
+  activeNewMembers?: number;
+  retainedMembers?: number;
   divisionCounts: RecruitmentDivisionCount[];
 }
 
@@ -84,6 +86,30 @@ export interface RecruitmentDivisionCount {
   teamType: TeamType;
   newMembers?: number;
   returningMembers?: number;
+  retainedMembers?: number;
+}
+
+/** The active member count for one subteam of a team type. */
+export interface SubteamActiveMembers {
+  teamName: string;
+  activeMembers: number;
+}
+
+/**
+ * The key metrics for the recruitment & membership modal. Any metric that hasn't been entered is undefined.
+ * Overall (no teamTypeId) fills in the cycle metrics; a team type fills in averageAttendees, retainedMembers and subteams.
+ */
+export interface MembershipSummary {
+  executiveSummaryId: string;
+  teamTypeId?: string;
+  eventsHeld?: number;
+  signUps?: number;
+  onboarded?: number;
+  activeMembers?: number;
+  activeNewMembers?: number;
+  retainedMembers?: number;
+  averageAttendees?: number;
+  subteams?: SubteamActiveMembers[];
 }
 
 export interface CreateExecutiveSummaryArgs {

@@ -27,6 +27,12 @@ execSummaryRouter.get(
   validateInputs,
   ExecSummaryController.getBudgetSummary
 );
+execSummaryRouter.get(
+  '/:execSummaryId/membership-summary',
+  query('teamTypeId').optional().isString(),
+  validateInputs,
+  ExecSummaryController.getMembershipSummary
+);
 
 execSummaryRouter.post(
   '/:executiveSummaryId/edit',
