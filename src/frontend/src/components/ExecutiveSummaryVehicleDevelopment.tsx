@@ -184,7 +184,6 @@ const ExecutiveSummaryVehicleDevelopment: React.FC<ExecutiveSummaryVehicleDevelo
           </Box>
         )}
 
-        {/* TODO: re-enable once the "view more" destination is decided */}
         <Box display="flex" justifyContent="center" mt={2}>
           <Button variant="contained" color="primary" component={RouterLink} to={ganttLink}>
             View more
