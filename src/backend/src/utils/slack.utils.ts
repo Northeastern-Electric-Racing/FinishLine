@@ -579,6 +579,36 @@ export const sendEventConfirmationToThread = async (
   }
 };
 
+/**
+ * Replies in the first of the event's slack threads reminding the given members to confirm their availability
+ * @param threads the slack threads of the event's original notifications
+ * @param unconfirmedMembers the required members who still haven't confirmed their availability
+ */
+export const sendEventConfirmationReminderToThread = async (
+  threads: SlackMessageThread[],
+  unconfirmedMembers: { firstName: string; lastName: string; userSettings: { slackId: string } | null }[]
+) => {
+  if (process.env.NODE_ENV !== 'production' && !DEV_TESTING_OVERRIDE) return; // don't send msgs unless in prod
+  if (!threads || threads.length === 0 || unconfirmedMembers.length === 0) return;
+
+  const pings = unconfirmedMembers.map((member) =>
+    member.userSettings?.slackId ? userToSlackPing(member) : `${member.firstName} ${member.lastName}`
+  );
+
+  // long member lists are split across replies to fit slack's length limit
+  const messages = splitSlackMessage(
+    ':alarm_clock: REMINDER: please confirm your availability for this event! ',
+    pings,
+    ' '
+  );
+
+  // only one thread is pinged so members aren't mentioned once per channel, and replies are sent in order
+  const [thread] = threads;
+  for (const message of messages) {
+    await replyToMessageInThread(thread.channelId, thread.timestamp, message);
+  }
+};
+
 export const sendEventScheduledSlackNotif = async (
   threads: SlackMessageThread[],
   event: Pick<BaseEvent, 'title' | 'scheduledTimes' | 'userCreated'> & {
