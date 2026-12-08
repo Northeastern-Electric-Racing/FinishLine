@@ -232,5 +232,4 @@ export type ExceptionObjectNames =
   | 'Competition Performance'
   | 'Slack Channel'
   | 'Team Join Request'
-  | 'Bay Dashboard Countdown'
-  | 'Bay Dashboard Rotation';
+  | 'Bay Dashboard Countdown';

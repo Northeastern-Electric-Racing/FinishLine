@@ -729,7 +729,7 @@ describe('Bay Dashboard Admin Tests', () => {
       const regularMember = await createTestUser(member, orgId);
 
       await expect(
-        BayDashboardAdminService.editBayDashboardRotation(regularMember, organization, 'SMALL', 45)
+        BayDashboardAdminService.editBayDashboardRotation(regularMember, organization, BayDashboardWidgetSize.SMALL, 45)
       ).rejects.toThrow(new AccessDeniedException('Only heads and above can edit bay dashboard rotation times'));
     });
 
@@ -737,7 +737,12 @@ describe('Bay Dashboard Admin Tests', () => {
       const head = await createTestUser(greenlanternHead, orgId);
       await createRotations(head.userId);
 
-      const edited = await BayDashboardAdminService.editBayDashboardRotation(head, organization, 'MEDIUM', 45);
+      const edited = await BayDashboardAdminService.editBayDashboardRotation(
+        head,
+        organization,
+        BayDashboardWidgetSize.MEDIUM,
+        45
+      );
 
       expect(edited).toEqual({
         bayDashboardRotationId: expect.any(String),
@@ -749,32 +754,44 @@ describe('Bay Dashboard Admin Tests', () => {
       rotations.forEach((rotation) => expect(rotation.rotationSeconds).toBe(rotation.size === 'MEDIUM' ? 45 : 30));
     });
 
-    it('fails for an unknown size', async () => {
+    it('creates the rotation if the organization has none for the size', async () => {
       const head = await createTestUser(greenlanternHead, orgId);
-      await createRotations(head.userId);
 
-      await expect(BayDashboardAdminService.editBayDashboardRotation(head, organization, 'HUGE', 45)).rejects.toThrow(
-        new NotFoundException('Bay Dashboard Rotation', 'HUGE')
+      const created = await BayDashboardAdminService.editBayDashboardRotation(
+        head,
+        organization,
+        BayDashboardWidgetSize.SMALL,
+        45
       );
+
+      expect(created).toEqual({
+        bayDashboardRotationId: expect.any(String),
+        size: BayDashboardWidgetSize.SMALL,
+        rotationSeconds: 45
+      });
+      const rotations = await prisma.bay_Dashboard_Rotation.findMany({ where: { organizationId: orgId } });
+      expect(rotations).toHaveLength(1);
+      expect(rotations[0].userCreatedId).toBe(head.userId);
     });
 
-    it('fails if the organization has no rotation for the size', async () => {
+    it('creates a new rotation instead of editing a deleted one', async () => {
       const head = await createTestUser(greenlanternHead, orgId);
-
-      await expect(BayDashboardAdminService.editBayDashboardRotation(head, organization, 'SMALL', 45)).rejects.toThrow(
-        new NotFoundException('Bay Dashboard Rotation', 'SMALL')
-      );
-    });
-
-    it('fails if the rotation for the size is deleted', async () => {
-      const head = await createTestUser(greenlanternHead, orgId);
-      await prisma.bay_Dashboard_Rotation.create({
+      const deleted = await prisma.bay_Dashboard_Rotation.create({
         data: { size: 'SMALL', userCreatedId: head.userId, organizationId: orgId, dateDeleted: new Date() }
       });
 
-      await expect(BayDashboardAdminService.editBayDashboardRotation(head, organization, 'SMALL', 45)).rejects.toThrow(
-        new NotFoundException('Bay Dashboard Rotation', 'SMALL')
+      const created = await BayDashboardAdminService.editBayDashboardRotation(
+        head,
+        organization,
+        BayDashboardWidgetSize.SMALL,
+        45
       );
+
+      expect(created.bayDashboardRotationId).not.toBe(deleted.bayDashboardRotationId);
+      const deletedAfter = await prisma.bay_Dashboard_Rotation.findUnique({
+        where: { bayDashboardRotationId: deleted.bayDashboardRotationId }
+      });
+      expect(deletedAfter?.rotationSeconds).toBe(30);
     });
 
     it('does not edit another organization`s rotation', async () => {
@@ -791,9 +808,8 @@ describe('Bay Dashboard Admin Tests', () => {
       });
       await createRotations(head.userId, otherOrganization.organizationId);
 
-      await expect(BayDashboardAdminService.editBayDashboardRotation(head, organization, 'SMALL', 45)).rejects.toThrow(
-        new NotFoundException('Bay Dashboard Rotation', 'SMALL')
-      );
+      await BayDashboardAdminService.editBayDashboardRotation(head, organization, BayDashboardWidgetSize.SMALL, 45);
+
       const otherRotation = await prisma.bay_Dashboard_Rotation.findFirst({
         where: { organizationId: otherOrganization.organizationId, size: 'SMALL' }
       });

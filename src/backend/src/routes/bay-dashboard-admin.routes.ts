@@ -1,5 +1,5 @@
 import express from 'express';
-import { body } from 'express-validator';
+import { body, param } from 'express-validator';
 import BayDashboardAdminController from '../controllers/bay-dashboard-admin.controllers.js';
 import {
   intMinZero,
@@ -56,9 +56,9 @@ bayDashboardAdminRouter.post(
   BayDashboardAdminController.editBayDashboardCountdown
 );
 
-// the size is checked in the service so an unknown size is a 404 rather than a 400
 bayDashboardAdminRouter.post(
   '/admin/rotation/:size/edit',
+  isBayDashboardWidgetSize(param('size')),
   body('rotationSeconds').isInt({ min: 1 }).not().isString(),
   validateInputs,
   BayDashboardAdminController.editBayDashboardRotation
