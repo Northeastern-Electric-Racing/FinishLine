@@ -1,6 +1,6 @@
 /*
- * This file is part of NER's FinishLine and licensed under GNU AGPLv3.
- * See the LICENSE file in the repository root folder for details.
+- This file is part of NER's FinishLine and licensed under GNU AGPLv3.
+- See the LICENSE file in the repository root folder for details.
  */
 
 import { Organization, Prisma } from '@prisma/client';
@@ -18,11 +18,11 @@ const roundToCents = (amount: number): number => Math.round(amount * 100) / 100;
 const RANKED_LIST_SIZE = 4;
 
 /**
- * Determines if a user is part of the organization's (non-archived) ops team, as its head, a lead, or a member.
+- Determines if a user is part of the organization's (non-archived) ops team, as its head, a lead, or a member.
  *
- * @param user the user to authenticate
- * @param organizationId the organization id to check if the user is on the ops team
- * @returns whether the user is on the ops team; false if the organization has no ops team
+- @param user the user to authenticate
+- @param organizationId the organization id to check if the user is on the ops team
+- @returns whether the user is on the ops team; false if the organization has no ops team
  */
 export const isUserOnOpsTeam = async (user: User, organizationId: string): Promise<boolean> => {
   const opsTeam = await prisma.team.findFirst({
@@ -42,12 +42,12 @@ export const isUserOnOpsTeam = async (user: User, organizationId: string): Promi
 };
 
 /**
- * Calculates the budget by division for an executive summary's car and season.
- * @param organization the organization the executive summary belongs to
- * @param executiveSummary the (already validated) executive summary to calculate the budget for
- * @param teamTypeId optional id of a team type (division); when given, only projects with an active team of that
- * type are counted and the budget is split up by that division's teams instead of by division
- * @returns the budget by division, totals, and highlights
+- Calculates the budget by division for an executive summary's car and season.
+- @param organization the organization the executive summary belongs to
+- @param executiveSummary the (already validated) executive summary to calculate the budget for
+- @param teamTypeId optional id of a team type (division); when given, only projects with an active team of that
+- type are counted and the budget is split up by that division's teams instead of by division
+- @returns the budget by division, totals, and highlights
  */
 export const calculateBudgetSummary = async (
   organization: Organization,
@@ -98,19 +98,6 @@ export const calculateBudgetSummary = async (
     ];
     const spent = reasons.reduce((sum, reason) => sum + (reason.reimbursementProduct?.cost ?? 0), 0) / 100;
 
-    const projectOverage = roundToCents(spent - project.budget);
-    if (projectOverage > (mostOverbudgetProject?.amount ?? 0)) {
-      mostOverbudgetProject = {
-        label: `${wbsPipe(project.wbsElement)} - ${project.wbsElement.name}`,
-        amount: projectOverage
-      };
-    }
-    projectEntries.push({
-      label: `${wbsPipe(project.wbsElement)} - ${project.wbsElement.name}`,
-      overage: projectOverage,
-      spent: roundToCents(spent)
-    });
-
     const divisionIds = new Set<string>();
     project.teams.forEach((team) => {
       if (!team.dateArchived && team.teamTypeId && buckets.has(team.teamTypeId)) {
@@ -129,8 +116,36 @@ export const calculateBudgetSummary = async (
         bucket.spent += spent / divisionCount / typeTeams.length;
         teamBuckets.set(team.teamId, bucket);
       });
+      
+      const scaledSpent = spent / divisionCount / Math.max(typeTeams.length, 1);
+      const scaledBudget = project.budget / divisionCount / Math.max(typeTeams.length, 1);
+      const projectOverage = roundToCents(scaledSpent - scaledBudget);
+      if (projectOverage > (mostOverbudgetProject?.amount ?? 0)) {
+        mostOverbudgetProject = {
+          label: `${wbsPipe(project.wbsElement)} - ${project.wbsElement.name}`,
+          amount: projectOverage
+        };
+      }
+      projectEntries.push({
+        label: `${wbsPipe(project.wbsElement)} - ${project.wbsElement.name}`,
+        overage: projectOverage,
+        spent: roundToCents(scaledSpent)
+      });
       return;
     }
+
+    const projectOverage = roundToCents(spent - project.budget);
+    if (projectOverage > (mostOverbudgetProject?.amount ?? 0)) {
+      mostOverbudgetProject = {
+        label: `${wbsPipe(project.wbsElement)} - ${project.wbsElement.name}`,
+        amount: projectOverage
+      };
+    }
+    projectEntries.push({
+      label: `${wbsPipe(project.wbsElement)} - ${project.wbsElement.name}`,
+      overage: projectOverage,
+      spent: roundToCents(spent)
+    });
 
     const targets = divisionIds.size === 0 ? [unassigned] : [...divisionIds].map((id) => buckets.get(id)!);
     targets.forEach((bucket) => {
