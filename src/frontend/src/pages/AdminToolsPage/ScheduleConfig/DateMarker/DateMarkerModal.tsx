@@ -13,7 +13,7 @@ export interface DateMarkerFormValues {
 
 const schema: yup.ObjectSchema<DateMarkerFormValues> = yup.object({
   name: yup.string().required('Name is required'),
-  date: yup.date().nullable().required('Date is required')
+  date: yup.date().typeError('Please enter a valid date').nullable().required('Date is required')
 });
 
 export interface BaseDateMarkerModalProps {
@@ -33,7 +33,7 @@ const DateMarkerModal: React.FC<BaseDateMarkerModalProps> = ({ open, onClose, on
     handleSubmit,
     control,
     reset,
-    formState: { errors }
+    formState: { errors, isSubmitting }
   } = useForm<DateMarkerFormValues>({
     resolver: yupResolver(schema),
     defaultValues: initialValues || getDefaultValues()
@@ -62,6 +62,7 @@ const DateMarkerModal: React.FC<BaseDateMarkerModalProps> = ({ open, onClose, on
       onFormSubmit={onFormSubmit}
       formId={initialValues ? 'edit-date-marker-form' : 'create-date-marker-form'}
       showCloseButton
+      disabled={isSubmitting}
     >
       <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1, width: 350 }}>
         <FormControl fullWidth>
