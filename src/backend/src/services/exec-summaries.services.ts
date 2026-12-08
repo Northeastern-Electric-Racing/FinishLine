@@ -9,6 +9,7 @@ import {
   calculateProjectStartDate,
   EditCompetitionDocumentsSummaryArgs,
   isAdmin,
+  MembershipSummary,
   NewMemberCalendarEvent,
   NewMemberSignUpEvent,
   notGuest,
@@ -604,6 +605,135 @@ export default class ExecSummaryServices {
   }
 
   /**
+   * Gets the key metrics for the recruitment & membership modal. Metrics are totaled across every term of the season,
+   * and a metric that hasn't been entered in any term is undefined rather than 0.
+   * Without a team type this returns the overall cycle metrics. With a team type it returns that team type's average
+   * meeting attendance, retained members, and the active member count of each of its subteams.
+   * @param organization the organization the executive summary belongs to
+   * @param executiveSummaryId the id of the executive summary (season) to get metrics for
+   * @param viewer the user requesting the summary
+   * @param teamTypeId optional id of a team type to scope the metrics to
+   * @returns the membership summary
+   * @throws AccessDeniedException if the viewer is a guest
+   * @throws NotFoundException if the executive summary or team type does not exist
+   * @throws InvalidOrganizationException if the executive summary or team type belongs to a different organization
+   * @throws DeletedException if the executive summary has been deleted
+   */
+  static async getMembershipSummary(
+    organization: Organization,
+    executiveSummaryId: string,
+    viewer: User,
+    teamTypeId?: string
+  ): Promise<MembershipSummary> {
+    const hasPermission = await userHasPermission(viewer.userId, organization.organizationId, notGuest);
+    if (!hasPermission) {
+      throw new AccessDeniedException('Only members can view executive summaries');
+    }
+
+    const executiveSummary = await prisma.executive_Summary.findUnique({
+      where: { executiveSummaryId },
+      select: {
+        ...getBaseExecutiveSummaryQueryArgs().select,
+        recruitmentCycles: {
+          select: {
+            ...getBaseRecruitmentCycleQueryArgs().select,
+            divisionCounts: { select: { teamTypeId: true, retainedMembers: true } }
+          }
+        }
+      }
+    });
+
+    if (!executiveSummary) {
+      throw new NotFoundException('Executive Summary', executiveSummaryId);
+    }
+    if (executiveSummary.car.wbsElement.organizationId !== organization.organizationId) {
+      throw new InvalidOrganizationException('Executive Summary');
+    }
+    if (executiveSummary.dateDeleted) {
+      throw new DeletedException('Executive Summary', executiveSummaryId);
+    }
+
+    // totals a metric across terms, staying undefined if no term has it entered
+    const sum = (values: (number | null)[]): number | undefined => {
+      const entered = values.filter((value): value is number => value !== null);
+      return entered.length === 0 ? undefined : entered.reduce((total, value) => total + value, 0);
+    };
+
+    const termOrder = [Term.FALL, Term.SPRING];
+    const cycles = [...executiveSummary.recruitmentCycles].sort(
+      (a, b) => termOrder.indexOf(a.term as Term) - termOrder.indexOf(b.term as Term)
+    );
+    const latest = (values: (number | null)[]): number | undefined =>
+      values.filter((value): value is number => value !== null).at(-1);
+
+    if (!teamTypeId) {
+      return {
+        executiveSummaryId,
+        eventsHeld: sum(cycles.map((cycle) => cycle.eventsHeld)),
+        signUps: sum(cycles.map((cycle) => cycle.signUps)),
+        onboarded: sum(cycles.map((cycle) => cycle.onboarded)),
+        activeMembers: latest(cycles.map((cycle) => cycle.activeMembers)),
+        activeNewMembers: latest(cycles.map((cycle) => cycle.activeNewMembers)),
+        retainedMembers: latest(cycles.map((cycle) => cycle.retainedMembers))
+      };
+    }
+
+    const teamType = await prisma.team_Type.findUnique({ where: { teamTypeId } });
+    if (!teamType) {
+      throw new NotFoundException('Team Type', teamTypeId);
+    }
+    if (teamType.organizationId !== organization.organizationId) {
+      throw new InvalidOrganizationException('Team Type');
+    }
+
+    const subteams = await prisma.team.findMany({
+      where: { teamTypeId, organizationId: organization.organizationId, dateArchived: null },
+      select: {
+        teamId: true,
+        teamName: true,
+        headId: true,
+        members: { select: { userId: true } },
+        leads: { select: { userId: true } }
+      },
+      orderBy: { teamName: 'asc' }
+    });
+
+    const { seasonStartDate, seasonEndDate } = executiveSummary;
+    // the season end is inclusive, so meetings are excluded from the start of the following day
+    const exclusiveSeasonEnd = seasonEndDate
+      ? new Date(Date.UTC(seasonEndDate.getUTCFullYear(), seasonEndDate.getUTCMonth(), seasonEndDate.getUTCDate() + 1))
+      : undefined;
+    const meetings = await prisma.meeting_Attendance.findMany({
+      where: {
+        organizationId: organization.organizationId,
+        team: { teamTypeId },
+        openedAt: {
+          ...(seasonStartDate ? { gte: seasonStartDate } : {}),
+          ...(exclusiveSeasonEnd ? { lt: exclusiveSeasonEnd } : {})
+        }
+      },
+      select: { _count: { select: { attendees: true } } }
+    });
+    const totalAttendees = meetings.reduce((total, meeting) => total + meeting._count.attendees, 0);
+
+    return {
+      executiveSummaryId,
+      teamTypeId,
+      averageAttendees: meetings.length === 0 ? undefined : Math.round((totalAttendees / meetings.length) * 10) / 10,
+      retainedMembers: latest(
+        cycles.flatMap((cycle) =>
+          cycle.divisionCounts.filter((count) => count.teamTypeId === teamTypeId).map((count) => count.retainedMembers)
+        )
+      ),
+      subteams: subteams.map((team) => ({
+        teamName: team.teamName,
+        // the head and leads count as active members, and may not be in the members list
+        activeMembers: new Set([team.headId, ...team.leads.map((u) => u.userId), ...team.members.map((u) => u.userId)]).size
+      }))
+    };
+  }
+
+  /**
    * Edits an existing competition performance entry.
    * Only the fields that are provided are changed; undefined leaves a field as it is and null clears it.
    * @param submitter the user editing the competition performance
@@ -714,6 +844,8 @@ export default class ExecSummaryServices {
     signUps: number | null | undefined,
     onboarded: number | null | undefined,
     activeMembers: number | null | undefined,
+    activeNewMembers: number | null | undefined,
+    retainedMembers: number | null | undefined,
     divisionCounts: RecruitmentDivisionCountArgs[],
     executiveSummaryId: string,
     term: Term
@@ -761,8 +893,17 @@ export default class ExecSummaryServices {
         // the cycle is created if this executive summary has none for the term yet
         const { recruitmentCycleId } = await tx.recruitment_Cycle.upsert({
           where: { uniqueRecruitmentCycleTerm: { executiveSummaryId, term } },
-          update: { eventsHeld, signUps, onboarded, activeMembers },
-          create: { executiveSummaryId, term, eventsHeld, signUps, onboarded, activeMembers },
+          update: { eventsHeld, signUps, onboarded, activeMembers, activeNewMembers, retainedMembers },
+          create: {
+            executiveSummaryId,
+            term,
+            eventsHeld,
+            signUps,
+            onboarded,
+            activeMembers,
+            activeNewMembers,
+            retainedMembers
+          },
           select: { recruitmentCycleId: true }
         });
 
@@ -771,11 +912,11 @@ export default class ExecSummaryServices {
           where: { recruitmentCycleId, teamTypeId: { notIn: teamTypeIds } }
         });
 
-        for (const { teamTypeId, newMembers, returningMembers } of divisionCounts) {
+        for (const { teamTypeId, newMembers, returningMembers, retainedMembers: divisionRetained } of divisionCounts) {
           await tx.recruitment_Division_Count.upsert({
             where: { uniqueDivisionCountPerCycle: { recruitmentCycleId, teamTypeId } },
-            update: { newMembers, returningMembers },
-            create: { recruitmentCycleId, teamTypeId, newMembers, returningMembers }
+            update: { newMembers, returningMembers, retainedMembers: divisionRetained },
+            create: { recruitmentCycleId, teamTypeId, newMembers, returningMembers, retainedMembers: divisionRetained }
           });
         }
 
