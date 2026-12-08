@@ -15,6 +15,9 @@ import { EXEC_SUMMARY_BACKGROUND, getDaysAxisTicks, getElapsedDays } from '../ut
 import { datePipe } from '../utils/pipes';
 import LoadingIndicator from './LoadingIndicator';
 import ErrorPage from '../pages/ErrorPage';
+import Button from '@mui/material/Button';
+import { Link as RouterLink } from 'react-router-dom';
+import { routes } from '../utils/routes';
 
 Chart.register(BarElement, CategoryScale, LinearScale, Legend, Tooltip);
 
@@ -138,6 +141,9 @@ const ExecutiveSummaryVehicleDevelopment: React.FC<ExecutiveSummaryVehicleDevelo
     }
   };
 
+  const teamName = teams?.find((t) => t.teamId === teamId)?.teamName;
+  const ganttLink = teamName ? `${routes.GANTT}?&team=${encodeURIComponent(teamName)}` : routes.GANTT;
+
   return (
     <Card sx={{ borderRadius: 5, backgroundColor: EXEC_SUMMARY_BACKGROUND, color: 'white', width: '100%', height: '100%' }}>
       <CardContent sx={{ p: 2, '&:last-child': { pb: 2 } }}>
@@ -178,12 +184,11 @@ const ExecutiveSummaryVehicleDevelopment: React.FC<ExecutiveSummaryVehicleDevelo
           </Box>
         )}
 
-        {/* TODO: re-enable once the "view more" destination is decided
         <Box display="flex" justifyContent="center" mt={2}>
-          <Button variant="contained" color="primary">
+          <Button variant="contained" color="primary" component={RouterLink} to={ganttLink}>
             View more
           </Button>
-        </Box> */}
+        </Box>
       </CardContent>
     </Card>
   );
