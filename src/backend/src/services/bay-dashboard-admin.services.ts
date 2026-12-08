@@ -3,6 +3,7 @@ import {
   AvailableBayDashboardWidgets,
   BayDashboardConfig,
   BayDashboardCountdown,
+  BayDashboardRotation,
   BayDashboardSlotCreateArgs,
   BayDashboardWidgetSize,
   BayDashboardWidgetType,
@@ -13,11 +14,13 @@ import {
 import prisma from '../prisma/prisma.js';
 import {
   getBayDashboardConfigQueryArgs,
-  getBayDashboardCountdownQueryArgs
+  getBayDashboardCountdownQueryArgs,
+  getBayDashboardRotationQueryArgs
 } from '../prisma-query-args/bay-dashboard.query-args.js';
 import {
   bayDashboardConfigTransformer,
   bayDashboardCountdownTransformer,
+  bayDashboardRotationTransformer,
   bayDashboardWidgetSizeTransformer,
   bayDashboardWidgetTypeTransformer
 } from '../transformers/bay-dashboard.transformer.js';
@@ -355,5 +358,44 @@ export default class BayDashboardAdminService {
     });
 
     return bayDashboardCountdownTransformer(updatedCountdown);
+  }
+
+  /**
+   * Edits how long widgets of the given size stay on the bay dashboard before rotating
+   * @param submitter the user editing the rotation, required to be a head or above
+   * @param organization the organization the rotation belongs to
+   * @param size the widget size whose rotation is being edited (SMALL, MEDIUM or LARGE)
+   * @param rotationSeconds the new number of seconds between rotations
+   * @returns the edited rotation
+   * @throws AccessDeniedException if the submitter is not a head or above
+   */
+  static async editBayDashboardRotation(
+    submitter: User,
+    organization: Organization,
+    size: BayDashboardWidgetSize,
+    rotationSeconds: number
+  ): Promise<BayDashboardRotation> {
+    if (!(await userHasPermission(submitter.userId, organization.organizationId, isHead))) {
+      throw new AccessDeniedException('Only heads and above can edit bay dashboard rotation times');
+    }
+
+    const rotation = await prisma.bay_Dashboard_Rotation.findFirst({
+      where: { organizationId: organization.organizationId, size, dateDeleted: null },
+      select: { bayDashboardRotationId: true }
+    });
+
+    // an organization has no rotation for a size until one is first set
+    const updatedRotation = rotation
+      ? await prisma.bay_Dashboard_Rotation.update({
+          where: { bayDashboardRotationId: rotation.bayDashboardRotationId },
+          data: { rotationSeconds },
+          ...getBayDashboardRotationQueryArgs()
+        })
+      : await prisma.bay_Dashboard_Rotation.create({
+          data: { size, rotationSeconds, organizationId: organization.organizationId, userCreatedId: submitter.userId },
+          ...getBayDashboardRotationQueryArgs()
+        });
+
+    return bayDashboardRotationTransformer(updatedRotation);
   }
 }

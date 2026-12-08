@@ -1,5 +1,5 @@
 import express from 'express';
-import { body } from 'express-validator';
+import { body, param } from 'express-validator';
 import BayDashboardAdminController from '../controllers/bay-dashboard-admin.controllers.js';
 import {
   intMinZero,
@@ -57,6 +57,14 @@ bayDashboardAdminRouter.post(
   body('isPrimary').isBoolean(),
   validateInputs,
   BayDashboardAdminController.editBayDashboardCountdown
+);
+
+bayDashboardAdminRouter.post(
+  '/admin/rotation/:size/edit',
+  isBayDashboardWidgetSize(param('size')),
+  body('rotationSeconds').isInt({ min: 1 }).not().isString(),
+  validateInputs,
+  BayDashboardAdminController.editBayDashboardRotation
 );
 
 export default bayDashboardAdminRouter;

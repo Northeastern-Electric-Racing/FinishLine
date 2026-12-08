@@ -6,6 +6,7 @@ import {
 import {
   BayDashboardConfig,
   BayDashboardCountdown,
+  BayDashboardRotation,
   BayDashboardSlot,
   BayDashboardWidget,
   BayDashboardWidgetSize,
@@ -22,6 +23,7 @@ import {
   BayDashboardConfigQueryArgs,
   BayDashboardCountdownQueryArgs,
   BayDashboardOverdueWorkPackageQueryArgs,
+  BayDashboardRotationQueryArgs,
   BayDashboardSlotQueryArgs,
   BayDashboardWidgetQueryArgs,
   PublicBayDashboardConfigQueryArgs
@@ -116,6 +118,16 @@ export const bayDashboardCountdownTransformer = (
     startDate: countdown.startDate,
     endDate: countdown.endDate ?? undefined,
     isPrimary: countdown.isPrimary
+  };
+};
+
+export const bayDashboardRotationTransformer = (
+  rotation: Prisma.Bay_Dashboard_RotationGetPayload<BayDashboardRotationQueryArgs>
+): BayDashboardRotation => {
+  return {
+    bayDashboardRotationId: rotation.bayDashboardRotationId,
+    rotationSeconds: rotation.rotationSeconds,
+    size: bayDashboardWidgetSizeTransformer(rotation.size)
   };
 };
 

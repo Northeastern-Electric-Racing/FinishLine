@@ -1,4 +1,5 @@
 import { NextFunction, Request, Response } from 'express';
+import { BayDashboardWidgetSize } from 'shared';
 import BayDashboardAdminService from '../services/bay-dashboard-admin.services.js';
 import { broadcastBayDashboardUpdate } from '../utils/bay-dashboard-events.utils.js';
 
@@ -94,6 +95,26 @@ export default class BayDashboardAdminController {
       );
       broadcastBayDashboardUpdate(organization.slug);
       res.status(200).json(countdown);
+    } catch (error: unknown) {
+      next(error);
+    }
+  }
+
+  static async editBayDashboardRotation(req: Request, res: Response, next: NextFunction) {
+    try {
+      // the route only lets through valid widget sizes
+      const { size } = req.params as { size: BayDashboardWidgetSize };
+      const { rotationSeconds } = req.body;
+      const { currentUser, organization } = req;
+
+      const rotation = await BayDashboardAdminService.editBayDashboardRotation(
+        currentUser,
+        organization,
+        size,
+        rotationSeconds
+      );
+      broadcastBayDashboardUpdate(organization.slug);
+      res.status(200).json(rotation);
     } catch (error: unknown) {
       next(error);
     }
