@@ -1,5 +1,6 @@
 import {
   BudgetSummary,
+  TeamAttendanceSeries,
   CompetitionPerformance,
   EditCompetitionPerformanceArgs,
   CompetitionDocumentsSummary,
@@ -18,6 +19,7 @@ import { EditExecSummaryPayload } from '../hooks/exec-summaries.hooks';
 import {
   competitionDocumentsSummaryTransformer,
   executiveSummaryTransformer,
+  teamAttendanceTransformer,
   vehicleDevelopmentSummaryTransformer
 } from './transformers/exec-summaries.transformer';
 
@@ -68,6 +70,20 @@ export const getVehicleDevelopmentSummary = (id: string, teamId?: string) => {
 export const getBudgetSummary = (id: string, teamTypeId?: string) => {
   return axios.get<BudgetSummary>(apiUrls.executiveSummaryBudget(id), {
     params: teamTypeId ? { teamTypeId } : undefined
+  });
+};
+
+/**
+ * Gets weekly meeting attendance for each subteam of a team type over an executive summary's season
+ *
+ * @param id the id of the executive summary
+ * @param teamTypeId the id of the team type whose subteams to get attendance for
+ * @returns one attendance series per subteam, with week start dates as Date objects
+ */
+export const getTeamAttendance = (id: string, teamTypeId: string) => {
+  return axios.get<TeamAttendanceSeries[]>(apiUrls.executiveSummaryTeamAttendance(id), {
+    params: { teamTypeId },
+    transformResponse: (data) => teamAttendanceTransformer(JSON.parse(data))
   });
 };
 

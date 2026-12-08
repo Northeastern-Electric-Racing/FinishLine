@@ -137,6 +137,23 @@ export default class ExecSummaryController {
     }
   }
 
+  static async getTeamAttendanceByWeek(req: Request, res: Response, next: NextFunction) {
+    try {
+      const { execSummaryId } = req.params as Record<string, string>;
+      const { teamTypeId } = req.query as Record<string, string>;
+
+      const attendance = await ExecSummaryServices.getTeamAttendanceByWeek(
+        req.organization,
+        execSummaryId,
+        teamTypeId,
+        req.currentUser
+      );
+      res.status(200).json(attendance);
+    } catch (error: unknown) {
+      next(error);
+    }
+  }
+
   static async editCompetitionPerformance(req: Request, res: Response, next: NextFunction) {
     try {
       const { competitionPerformanceId } = req.params as Record<string, string>;

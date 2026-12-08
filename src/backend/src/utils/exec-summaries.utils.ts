@@ -4,7 +4,14 @@
  */
 
 import { Organization, Prisma } from '@prisma/client';
-import { BudgetHighlight, calculateProjectEndDate, calculateProjectStartDate, User, wbsPipe } from 'shared';
+import {
+  BudgetHighlight,
+  calculateProjectEndDate,
+  calculateProjectStartDate,
+  TeamAttendanceWeek,
+  User,
+  wbsPipe
+} from 'shared';
 import prisma from '../prisma/prisma.js';
 import {
   getBaseExecutiveSummaryQueryArgs,
@@ -177,4 +184,49 @@ export const calculateBudgetSummary = async (
     overbudgetDivisions,
     mostOverbudgetProject
   };
+};
+
+const MS_PER_DAY = 24 * 60 * 60 * 1000;
+
+/**
+ * Gets the start of the week (Sunday, 00:00 UTC) that a date falls in.
+ *
+ * @param date the date to bucket
+ * @returns the Sunday at 00:00 UTC on or before the date
+ */
+export const getWeekStart = (date: Date): Date => {
+  const startOfDay = Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate());
+  return new Date(startOfDay - date.getUTCDay() * MS_PER_DAY);
+};
+
+/**
+ * Buckets meetings into weeks. Each meeting contributes its attendee count and the
+ * expected attendee total, so a week with several meetings sums them. Weeks without
+ * meetings are omitted.
+ *
+ * @param meetings the meetings, each with the date it happened and how many attended
+ * @param totalExpected the number of members expected at each meeting
+ * @returns one entry per week that had a meeting, oldest first
+ */
+export const buildWeeklyAttendance = (
+  meetings: { date: Date; attended: number }[],
+  totalExpected: number
+): TeamAttendanceWeek[] => {
+  const byWeek = new Map<number, { attended: number; total: number }>();
+  for (const meeting of meetings) {
+    const key = getWeekStart(meeting.date).getTime();
+    const week = byWeek.get(key) ?? { attended: 0, total: 0 };
+    week.attended += meeting.attended;
+    week.total += totalExpected;
+    byWeek.set(key, week);
+  }
+
+  return [...byWeek.entries()]
+    .sort(([a], [b]) => a - b)
+    .map(([weekStart, { attended, total }]) => ({
+      weekStart: new Date(weekStart),
+      attended,
+      total,
+      percent: total === 0 ? 0 : Math.round((attended / total) * 1000) / 10
+    }));
 };
