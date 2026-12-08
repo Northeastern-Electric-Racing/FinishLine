@@ -1,7 +1,6 @@
 import { NextFunction, Request, Response } from 'express';
 import NotificationsService from '../services/notifications.services.js';
 import AttendanceService from '../services/attendance.services.js';
-import WorkPackagesService from '../services/work-packages.services.js';
 
 export default class NotificationsController {
   static async sendDailySlackNotifications(_req: Request, res: Response, next: NextFunction) {
@@ -16,7 +15,7 @@ export default class NotificationsController {
 
   static async sendWorkPackageDeadlineNotifications(_req: Request, res: Response, next: NextFunction) {
     try {
-      await WorkPackagesService.sendWorkPackageDeadlineNotifications();
+      await NotificationsService.sendDailyWorkPackageDeadlineNotifications();
 
       res.status(200).json({ message: 'Successfully sent work package deadline notifications!' });
     } catch (error: unknown) {

@@ -155,6 +155,16 @@ export default class NotificationsService {
   }
 
   /**
+   * Sends the daily work package start and end date reminders for every organization
+   */
+  static async sendDailyWorkPackageDeadlineNotifications() {
+    const organizations = await prisma.organization.findMany();
+    for (const organization of organizations) {
+      await WorkPackagesService.sendWorkPackageDeadlineNotifications(organization);
+    }
+  }
+
+  /**
    * Sends Slack notifications for all events scheduled for today whose event type has sendSlackNotifications enabled
    */
   static async sendEventSlackNotifications() {
