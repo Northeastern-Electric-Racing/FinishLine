@@ -20,7 +20,7 @@ import {
 import WorkPackagesService from './work-packages.services.js';
 import { addWeeksToDate } from 'shared';
 import { HttpException } from '../utils/errors.utils.js';
-import { Event_Status, Reimbursement_Status_Type } from '@prisma/client';
+import { Conflict_Status, Event_Status, Reimbursement_Status_Type } from '@prisma/client';
 import { scheduleTimesTransformer } from '../transformers/calendar.transformer.js';
 import { globalTasksUrl } from '../utils/urls.utils.js';
 import { wbsNumOf } from '../utils/utils.js';
@@ -257,15 +257,17 @@ export default class NotificationsService {
     const events = await prisma.event.findMany({
       where: {
         status: Event_Status.UNCONFIRMED,
+        approved: { in: [Conflict_Status.NO_CONFLICT, Conflict_Status.APPROVED] },
         dateDeleted: null,
         eventType: {
+          dateDeleted: null,
           requiresConfirmation: true,
           sendSlackNotifications: true
         },
         notificationSlackThreads: { some: {} }
       },
       select: {
-        notificationSlackThreads: true,
+        notificationSlackThreads: { orderBy: { timestamp: 'asc' } },
         requiredMembers: {
           select: { userId: true, firstName: true, lastName: true, userSettings: { select: { slackId: true } } }
         },

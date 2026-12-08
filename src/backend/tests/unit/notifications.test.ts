@@ -120,7 +120,7 @@ describe('Notifications Service Tests', () => {
       (replyToMessageInThread as Mock).mockReset();
     });
 
-    it("pings only the required members who haven't confirmed, in every thread of the event", async () => {
+    it("pings only the required members who haven't confirmed, in only the first thread of the event", async () => {
       vi.spyOn(prisma.event, 'findMany').mockResolvedValue([
         {
           notificationSlackThreads: [makeThread('C1', '111.001'), makeThread('C2', '222.002')],
@@ -131,9 +131,8 @@ describe('Notifications Service Tests', () => {
 
       await NotificationsService.sendEventConfirmationReminders();
 
-      expect(replyToMessageInThread).toHaveBeenCalledTimes(2);
+      expect(replyToMessageInThread).toHaveBeenCalledTimes(1);
       expect(replyToMessageInThread).toHaveBeenCalledWith('C1', '111.001', expect.stringContaining('<@U2>'));
-      expect(replyToMessageInThread).toHaveBeenCalledWith('C2', '222.002', expect.stringContaining('<@U2>'));
       (replyToMessageInThread as Mock).mock.calls.forEach(([, , message]) => {
         expect(message).not.toContain('<@U1>');
         // members without a slack id are named instead of pinged

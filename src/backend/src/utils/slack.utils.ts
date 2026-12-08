@@ -580,7 +580,7 @@ export const sendEventConfirmationToThread = async (
 };
 
 /**
- * Replies in the event's slack threads reminding the given members to confirm their availability
+ * Replies in the first of the event's slack threads reminding the given members to confirm their availability
  * @param threads the slack threads of the event's original notifications
  * @param unconfirmedMembers the required members who still haven't confirmed their availability
  */
@@ -602,14 +602,11 @@ export const sendEventConfirmationReminderToThread = async (
     ' '
   );
 
-  // sent one at a time so the replies stay in order within each thread
-  await Promise.all(
-    threads.map(async (thread) => {
-      for (const message of messages) {
-        await replyToMessageInThread(thread.channelId, thread.timestamp, message);
-      }
-    })
-  );
+  // only one thread is pinged so members aren't mentioned once per channel, and replies are sent in order
+  const [thread] = threads;
+  for (const message of messages) {
+    await replyToMessageInThread(thread.channelId, thread.timestamp, message);
+  }
 };
 
 export const sendEventScheduledSlackNotif = async (
