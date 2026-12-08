@@ -988,7 +988,7 @@ describe('Executive Summary Tests', () => {
       expect(result.retainedMembers).toBeUndefined();
     });
 
-    it('totals the overall metrics across terms', async () => {
+    it('sums event metrics and takes the latest term for headcount metrics', async () => {
       const summary = await createTestExecutiveSummary(organization, car.carId, superman.userId);
       const fall = await createTestRecruitmentCycle(summary.executiveSummaryId, Term.FALL);
       const spring = await createTestRecruitmentCycle(summary.executiveSummaryId, Term.SPRING);
@@ -1008,7 +1008,7 @@ describe('Executive Summary Tests', () => {
         eventsHeld: 4,
         signUps: 110,
         onboarded: 60,
-        activeMembers: 55,
+        activeMembers: 5,
         activeNewMembers: 30,
         retainedMembers: 20
       });
@@ -1017,13 +1017,18 @@ describe('Executive Summary Tests', () => {
     it('returns average attendees, retained members and subteam active members for a team type', async () => {
       const { teamTypeId } = await createTestTeamType('Software', orgId);
       const { teamTypeId: otherTypeId } = await createTestTeamType('Electrical', orgId);
+      const lead = await createTestUser(member, orgId);
       const team = await createTestTeam(superman.userId, teamTypeId, orgId);
       const otherTeam = await createTestTeam(superman.userId, otherTypeId, orgId);
       const archivedTeam = await createTestTeam(superman.userId, teamTypeId, orgId);
       await prisma.team.update({ where: { teamId: archivedTeam.teamId }, data: { dateArchived: new Date() } });
       await prisma.team.update({
         where: { teamId: team.teamId },
-        data: { teamName: 'Product', members: { connect: [{ userId: superman.userId }, { userId: guestUser.userId }] } }
+        data: {
+          teamName: 'Product',
+          members: { connect: [{ userId: superman.userId }, { userId: guestUser.userId }] },
+          leads: { connect: [{ userId: lead.userId }] }
+        }
       });
 
       const summary = await createTestExecutiveSummary(organization, car.carId, superman.userId);
@@ -1041,6 +1046,8 @@ describe('Executive Summary Tests', () => {
 
       await createMeeting(team.teamId, [superman.userId, guestUser.userId], new Date('2025-09-10'));
       await createMeeting(team.teamId, [superman.userId], new Date('2025-09-17'));
+      // a meeting later in the day on the inclusive season end date still counts
+      await createMeeting(team.teamId, [superman.userId, guestUser.userId], new Date('2025-12-31T15:00:00Z'));
       // out of season and other team type meetings are ignored
       await createMeeting(team.teamId, [superman.userId, guestUser.userId], new Date('2024-09-10'));
       await createMeeting(otherTeam.teamId, [superman.userId, guestUser.userId], new Date('2025-09-10'));
@@ -1053,9 +1060,9 @@ describe('Executive Summary Tests', () => {
       );
 
       expect(result.teamTypeId).toBe(teamTypeId);
-      expect(result.averageAttendees).toBe(1.5);
+      expect(result.averageAttendees).toBe(1.7);
       expect(result.retainedMembers).toBe(7);
-      expect(result.subteams).toEqual([{ teamName: 'Product', activeMembers: 2 }]);
+      expect(result.subteams).toEqual([{ teamName: 'Product', activeMembers: 3 }]);
       expect(result.signUps).toBeUndefined();
     });
 
