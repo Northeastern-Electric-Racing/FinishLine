@@ -134,6 +134,7 @@ export default class NotificationsService {
     const date = new Date();
     if (date.getDay() === 1) {
       const nextWeek = addWeeksToDate(date, 1);
+      const today = new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate()));
       const ADMIN = process.env.ADMIN_USER_ID;
       const admin = await prisma.user.findUnique({ where: { userId: ADMIN } });
       if (!admin) throw new HttpException(404, 'Admin user not found');
@@ -145,9 +146,8 @@ export default class NotificationsService {
           organization
         );
         // the daily deadline job already messages about work packages ending yesterday, today, or tomorrow,
-        // so leave those out here; keep this window in sync with sendWorkPackageDeadlineNotifications
         const notInDailyReminder = upcomingWorkPackages.filter(
-          (wp) => !isWithinBuffer(date, calculateEndDate(wp.startDate, wp.duration), 1)
+          (wp) => !isWithinBuffer(today, calculateEndDate(wp.startDate, wp.duration), 1)
         );
         await WorkPackagesService.sendUpcomingDeadlineNotifications(notInDailyReminder);
       }
