@@ -10,8 +10,10 @@ import {
   getEventChannelIds
 } from '../utils/notifications.utils.js';
 import { sendMessage } from '../integrations/slack.js';
-import { daysBetween, wbsPipe, formatTimeForSlack } from 'shared';
+
+import { daysBetween, wbsPipe, formatTimeForSlack, calculateEndDate, isWithinBuffer } from 'shared';
 import { buildDueString, sendThreadResponse, splitSlackMessage } from '../utils/slack.utils.js';
+
 import WorkPackagesService from './work-packages.services.js';
 import { addWeeksToDate } from 'shared';
 import { HttpException } from '../utils/errors.utils.js';
@@ -137,8 +139,28 @@ export default class NotificationsService {
       if (!admin) throw new HttpException(404, 'Admin user not found');
       const organizations = await prisma.organization.findMany();
       for (const organization of organizations) {
-        await WorkPackagesService.slackMessageUpcomingDeadlines(admin, nextWeek, organization);
+        const upcomingWorkPackages = await WorkPackagesService.getUpcomingDeadlineWorkPackages(
+          admin,
+          nextWeek,
+          organization
+        );
+        // the daily deadline job already messages about work packages ending yesterday, today, or tomorrow,
+        // so leave those out here; keep this window in sync with sendWorkPackageDeadlineNotifications
+        const notInDailyReminder = upcomingWorkPackages.filter(
+          (wp) => !isWithinBuffer(date, calculateEndDate(wp.startDate, wp.duration), 1)
+        );
+        await WorkPackagesService.sendUpcomingDeadlineNotifications(notInDailyReminder);
       }
+    }
+  }
+
+  /**
+   * Sends the daily work package start and end date reminders for every organization
+   */
+  static async sendDailyWorkPackageDeadlineNotifications() {
+    const organizations = await prisma.organization.findMany();
+    for (const organization of organizations) {
+      await WorkPackagesService.sendWorkPackageDeadlineNotifications(organization);
     }
   }
 
