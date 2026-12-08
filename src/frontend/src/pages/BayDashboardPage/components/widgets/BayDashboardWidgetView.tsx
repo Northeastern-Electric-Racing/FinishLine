@@ -8,11 +8,13 @@ import { BayDashboardWidgetProps } from '../../../../utils/bay-dashboard.utils';
 import CalendarWidget from './CalendarWidget';
 import OverdueWorkPackagesWidget from './OverdueWorkPackagesWidget';
 import TextFieldWidget from './TextFieldWidget';
+import TierListWidget from './TierListWidget';
 
 const widgetComponents: Partial<Record<BayDashboardWidgetType, React.FC<BayDashboardWidgetProps>>> = {
   [BayDashboardWidgetType.CALENDAR]: CalendarWidget,
   [BayDashboardWidgetType.OVERDUE_WORK_PACKAGES]: OverdueWorkPackagesWidget,
-  [BayDashboardWidgetType.TEXT_FIELD]: TextFieldWidget
+  [BayDashboardWidgetType.TEXT_FIELD]: TextFieldWidget,
+  [BayDashboardWidgetType.TIER_LIST]: TierListWidget
 };
 
 interface BayDashboardWidgetViewProps extends BayDashboardWidgetProps {
