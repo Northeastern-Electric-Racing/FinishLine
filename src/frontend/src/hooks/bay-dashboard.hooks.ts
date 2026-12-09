@@ -102,13 +102,13 @@ export const useGetBayDashboardCountdowns = (slug: string) => {
   });
 };
 /**
- * Custom React Hook to get the organizations bay dashboard rotation.
- * The key sits under the ['bay-dashboard', slug, 'rotations'] so the servers update events refetch it on the TV
- * @param slug the organization slug
+ * /**
+ * Custom React Hook to get the rotation time for each widget size, for the Admin Tools rotation table (not the TV).
+ * Sizes the organization hasn't set yet come back with the default rotation time.
  */
-export const useGetBayDashboardRotations = (slug: string) => {
-  return useQuery<BayDashboardRotation[], Error>(['bay-dashboard', slug, 'rotations'], async () => {
-    const { data } = await getBayDashboardRotations(slug);
+export const useGetBayDashboardRotations = () => {
+  return useQuery<BayDashboardRotation[], Error>(['bay-dashboard', 'admin', 'rotations'], async () => {
+    const { data } = await getBayDashboardRotations();
     return data;
   });
 };

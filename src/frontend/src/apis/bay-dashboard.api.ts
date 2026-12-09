@@ -99,10 +99,9 @@ export const getBayDashboardCountdowns = (slug: string) => {
 
 /**
  * Gets the rotation time for each widget size on the organizations bay dashboard
- * @param slug the organization's slug
  */
-export const getBayDashboardRotations = (slug: string) => {
-  return axios.get<BayDashboardRotation[]>(apiUrls.bayDashboardRotationSettings(slug), {
+export const getBayDashboardRotations = () => {
+  return axios.get<BayDashboardRotation[]>(apiUrls.bayDashboardRotationSettings(), {
     transformResponse: (data) => JSON.parse(data)
   });
 };

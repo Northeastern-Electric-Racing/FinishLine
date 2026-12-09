@@ -1,4 +1,4 @@
-import { Bay_Dashboard_Widget_Type, Bay_Dashboard_Widget_Size, Organization } from '@prisma/client';
+import { Bay_Dashboard_Widget_Type, Organization } from '@prisma/client';
 import {
   AvailableBayDashboardWidgets,
   BayDashboardConfig,
@@ -7,6 +7,7 @@ import {
   BayDashboardSlotCreateArgs,
   BayDashboardWidgetSize,
   BayDashboardWidgetType,
+  DEFAULT_ROTATION_SECONDS,
   isHead,
   TEXT_FIELD_MAX_LENGTH,
   User
@@ -14,13 +15,11 @@ import {
 import prisma from '../prisma/prisma.js';
 import {
   getBayDashboardConfigQueryArgs,
-  getBayDashboardCountdownQueryArgs,
-  getBayDashboardRotationQueryArgs
+  getBayDashboardCountdownQueryArgs
 } from '../prisma-query-args/bay-dashboard.query-args.js';
 import {
   bayDashboardConfigTransformer,
   bayDashboardCountdownTransformer,
-  bayDashboardRotationTransformer,
   bayDashboardWidgetSizeTransformer,
   bayDashboardWidgetTypeTransformer
 } from '../transformers/bay-dashboard.transformer.js';
@@ -77,41 +76,18 @@ export default class BayDashboardAdminService {
    * Gets the rotation time for each widget size on an organization's bay dashboard
    * @param user the user requesting the rotation settings
    * @param organization the organization the rotation settings belong to
-   * @param slug the organization slug from the URL, which must match the user's organization
    * @returns the rotation time for each widget size
-   * @throws AccessDeniedException if the slug is not the right organizations slug or if they aren't a head
+   * @throws AccessDeniedException if the user isn't a head
    */
-  static async getBayDashboardRotations(
-    user: User,
-    organization: Organization,
-    slug: string
-  ): Promise<BayDashboardRotation[]> {
+  static async getBayDashboardRotations(user: User, organization: Organization): Promise<BayDashboardRotation[]> {
     if (!(await userHasPermission(user.userId, organization.organizationId, isHead)))
       throw new AccessDeniedException('Only heads and above can view the bay dashboard rotation settings.');
-    if (organization.slug !== slug)
-      throw new AccessDeniedException('You can only view the rotation settings of your own organization');
 
-    // an organization has no rotation rows until it first asks for them, so create any missing sizes at the default
-    const existingRotations = await prisma.bay_Dashboard_Rotation.findMany({
-      where: { organizationId: organization.organizationId, dateDeleted: null },
-      select: { size: true }
-    });
-    const existingSizes = existingRotations.map((rotation) => rotation.size);
-    const missingSizes = Object.values(Bay_Dashboard_Widget_Size).filter((size) => !existingSizes.includes(size));
-
-    if (missingSizes.length > 0) {
-      await prisma.bay_Dashboard_Rotation.createMany({
-        data: missingSizes.map((size) => ({ organizationId: organization.organizationId, size, userCreatedId: user.userId }))
-      });
-    }
-
-    const rotations = await prisma.bay_Dashboard_Rotation.findMany({
-      where: { organizationId: organization.organizationId, dateDeleted: null },
-      orderBy: { size: 'asc' },
-      ...getBayDashboardRotationQueryArgs()
-    });
-
-    return rotations.map(bayDashboardRotationTransformer);
+    const rotations = await getRotationSecondsBySize(organization.organizationId);
+    return Object.values(BayDashboardWidgetSize).map((size) => ({
+      size,
+      rotationSeconds: rotations[size] ?? DEFAULT_ROTATION_SECONDS
+    }));
   }
 
   /**

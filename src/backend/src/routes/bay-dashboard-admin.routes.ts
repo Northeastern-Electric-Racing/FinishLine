@@ -21,7 +21,7 @@ bayDashboardAdminRouter.get('/admin', BayDashboardAdminController.getCurrentBayD
 
 bayDashboardAdminRouter.get('/admin/widgets', BayDashboardAdminController.getAvailableWidgets);
 
-bayDashboardAdminRouter.get('/:slug/rotation-settings', BayDashboardAdminController.getBayDashboardRotations);
+bayDashboardAdminRouter.get('/admin/rotation-settings', BayDashboardAdminController.getBayDashboardRotations);
 
 bayDashboardAdminRouter.post(
   '/admin/save',

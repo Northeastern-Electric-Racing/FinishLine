@@ -9,12 +9,8 @@ import { useGetBayDashboardRotations } from '../../../hooks/bay-dashboard.hooks'
 import ErrorPage from '../../ErrorPage';
 import { headerCellSx } from './CountdownTable';
 
-interface RotationTableProps {
-  slug: string;
-}
-
-const RotationTable: React.FC<RotationTableProps> = ({ slug }) => {
-  const { data: rotations, isLoading, isError, error } = useGetBayDashboardRotations(slug);
+const RotationTable: React.FC = () => {
+  const { data: rotations, isLoading, isError, error } = useGetBayDashboardRotations();
 
   if (isError) return <ErrorPage message={error.message} />;
   if (isLoading || !rotations) return <LoadingIndicator />;
@@ -25,7 +21,7 @@ const RotationTable: React.FC<RotationTableProps> = ({ slug }) => {
         <TableHead>
           <TableRow>
             <TableCell align="center" sx={{ ...headerCellSx, borderRadius: '10px 0px 0px 0px' }}>
-              Widget
+              Widget Size
             </TableCell>
             <TableCell align="center" sx={{ ...headerCellSx, borderRadius: '0px 10px 0px 0px' }}>
               Time Rotation
@@ -34,7 +30,7 @@ const RotationTable: React.FC<RotationTableProps> = ({ slug }) => {
         </TableHead>
         <TableBody>
           {rotations.map((rotation) => (
-            <TableRow key={rotation.bayDashboardRotationId}>
+            <TableRow key={rotation.size}>
               <TableCell align="center">{rotation.size}</TableCell>
               <TableCell align="center">{rotation.rotationSeconds}s</TableCell>
             </TableRow>

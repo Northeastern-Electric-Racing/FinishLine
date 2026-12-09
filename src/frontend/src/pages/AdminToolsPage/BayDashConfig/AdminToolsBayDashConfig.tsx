@@ -132,7 +132,7 @@ const AdminToolsBayDashConfig: React.FC = () => {
         <Box sx={{ gridColumn: { md: 'span 2' }, gridRow: { md: 3 } }}>
           <CountdownTable slug={organization.slug} />
           <Box sx={{ mt: 4 }}>
-            <RotationTable slug={organization.slug} />
+            <RotationTable />
           </Box>
         </Box>
         <Box

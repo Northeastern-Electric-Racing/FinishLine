@@ -18,8 +18,7 @@ export default class BayDashboardAdminController {
     try {
       const { currentUser, organization } = req;
 
-      const { slug } = req.params as Record<string, string>;
-      const rotations = await BayDashboardAdminService.getBayDashboardRotations(currentUser, organization, slug);
+      const rotations = await BayDashboardAdminService.getBayDashboardRotations(currentUser, organization);
       res.status(200).json(rotations);
     } catch (error: unknown) {
       next(error);
