@@ -321,6 +321,8 @@ export default class ExecSummaryServices {
     }
 
     const { seasonStartDate, seasonEndDate } = executiveSummary;
+    // the end date is a calendar date, so the bound is exclusive of the following day to include the whole last day
+    const seasonEndExclusive = seasonEndDate ? new Date(seasonEndDate.getTime() + 24 * 60 * 60 * 1000) : undefined;
 
     const teams = await prisma.team.findMany({
       where: { teamTypeId, organizationId: organization.organizationId, dateArchived: null },
@@ -334,8 +336,8 @@ export default class ExecSummaryServices {
         meetingAttendances: {
           where: {
             OR: [
-              { closedAt: { not: null, gte: seasonStartDate ?? undefined, lte: seasonEndDate ?? undefined } },
-              { closedAt: null, openedAt: { gte: seasonStartDate ?? undefined, lte: seasonEndDate ?? undefined } }
+              { closedAt: { not: null, gte: seasonStartDate ?? undefined, lt: seasonEndExclusive } },
+              { closedAt: null, openedAt: { gte: seasonStartDate ?? undefined, lt: seasonEndExclusive } }
             ]
           },
           select: { openedAt: true, closedAt: true, _count: { select: { attendees: true } } }

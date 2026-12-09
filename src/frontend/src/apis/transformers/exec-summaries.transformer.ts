@@ -70,4 +70,7 @@ export const vehicleDevelopmentSummaryTransformer = (summary: VehicleDevelopment
  * @returns the attendance series with `weekStart` as Dates.
  */
 export const teamAttendanceTransformer = (series: TeamAttendanceSeries[]): TeamAttendanceSeries[] =>
-  series.map((team) => ({ ...team, weeks: team.weeks.map((week) => ({ ...week, weekStart: new Date(week.weekStart) })) }));
+  series.map((team) => ({
+    ...team,
+    weeks: team.weeks.map((week) => ({ ...week, weekStart: dbDateToLocalDate(new Date(week.weekStart)) }))
+  }));
