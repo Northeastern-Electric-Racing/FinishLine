@@ -7,6 +7,7 @@ import { useState } from 'react';
 import Box from '@mui/material/Box';
 import IconButton from '@mui/material/IconButton';
 import EditIcon from '@mui/icons-material/Edit';
+import OpenInFullIcon from '@mui/icons-material/OpenInFull';
 import { useHistory } from 'react-router-dom';
 import Card from '@mui/material/Card';
 import CardContent from '@mui/material/CardContent';
@@ -18,6 +19,7 @@ import { isAdmin, RecruitmentCycle, Term } from 'shared';
 import { useCurrentUser } from '../hooks/users.hooks';
 import { routes } from '../utils/routes';
 import { displayEnum } from '../utils/pipes';
+import RecruitmentMembershipModal from './RecruitmentMembershipModal';
 
 interface RecruitmentMembershipProps {
   executiveSummaryId: string;
@@ -51,6 +53,7 @@ const StatBlock: React.FC<StatBlockProps> = ({ value, label }) => (
 
 const RecruitmentMembership: React.FC<RecruitmentMembershipProps> = ({ executiveSummaryId, recruitmentCycles }) => {
   const [tabValue, setTabValue] = useState<number>(0);
+  const [showModal, setShowModal] = useState<boolean>(false);
   const user = useCurrentUser();
   const history = useHistory();
   const canEdit = isAdmin(user.role) || !!user.isOperations;
@@ -81,6 +84,14 @@ const RecruitmentMembership: React.FC<RecruitmentMembershipProps> = ({ executive
           <Typography variant="h5" fontWeight="bold">
             Recruitment &amp; Membership
           </Typography>
+          <IconButton
+            aria-label="Open recruitment and membership details"
+            size="small"
+            sx={{ color: 'white' }}
+            onClick={() => setShowModal(true)}
+          >
+            <OpenInFullIcon fontSize="small" />
+          </IconButton>
           {canEdit && (
             <IconButton aria-label="Edit recruitment cycle" size="small" sx={{ color: 'white' }} onClick={goToEdit}>
               <EditIcon fontSize="small" />
@@ -153,6 +164,13 @@ const RecruitmentMembership: React.FC<RecruitmentMembershipProps> = ({ executive
           </Box>
         )}
       </CardContent>
+      {showModal && (
+        <RecruitmentMembershipModal
+          open={showModal}
+          onHide={() => setShowModal(false)}
+          initialExecutiveSummaryId={executiveSummaryId}
+        />
+      )}
     </Card>
   );
 };
