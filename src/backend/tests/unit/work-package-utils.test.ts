@@ -27,6 +27,7 @@ describe('ValidateBlockedBys Throw Errors When Car Numbers Differ', () => {
 
     beforeEach(async () => {
       organization = await createTestOrganization();
+      organization.organizationId = '1234';
       user = await createTestUser(supermanAdmin, organization.organizationId);
       const car = await createTestCar(organization.organizationId, user.userId, 2);
       project = await createTestProject(await user, organization.organizationId, undefined, car.carId, 2, 1);
