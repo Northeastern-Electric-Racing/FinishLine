@@ -12,6 +12,8 @@ import {
 } from '../test-utils';
 import { supermanAdmin } from '../test-data/users.test-data';
 import prisma from '../../src/prisma/prisma';
+import { UserSettings } from 'shared';
+import userSecureSettingsTransformer from '../../src/transformers/user-secure-settings.transformer';
 
 describe('ValidateBlockedBys Throw Errors When Car Numbers Differ', () => {
   describe('blockedBy is empty', () => {
@@ -32,20 +34,17 @@ describe('ValidateBlockedBys Throw Errors When Car Numbers Differ', () => {
     beforeEach(async () => {
       organization = await createTestOrganization();
       orgId = organization.organizationId;
-      user = await createTestUser(supermanAdmin, orgId);
-      uId = user.userId;
-      const car = await createTestCar(orgId, uId, 2);
-      cId = car.carId;
-      await prisma.user.update({
-        where: {
-          userId: user.userId
-        },
+      const userSettings = await prisma.user_Settings.create({
         data: {
           userId: '1234'
         }
       });
+      user = await createTestUser(supermanAdmin, orgId, userSettings);
+      uId = user.userId;
+      const car = await createTestCar(orgId, uId, 2);
+      cId = car.carId;
 
-      project = await createTestProject(user, orgId, undefined, cId, 2, 1);
+      project = await createTestProject(user, orgId, '1', cId, 2, 1);
       projId = project.projectId;
     });
 
