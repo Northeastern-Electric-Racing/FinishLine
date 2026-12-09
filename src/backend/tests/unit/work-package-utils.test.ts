@@ -1,4 +1,4 @@
-import { beforeEach, describe } from 'node:test';
+import { afterEach, beforeEach, describe } from 'node:test';
 import { validateBlockedBys } from '../../src/utils/work-packages.utils';
 import { Organization, Project, User } from '@prisma/client';
 import { wbsNumOf } from '../../src/utils/utils';
@@ -7,7 +7,8 @@ import {
   createTestOrganization,
   createTestProject,
   createTestUser,
-  createTestWorkPackage
+  createTestWorkPackage,
+  resetUsers
 } from '../test-utils';
 import { supermanAdmin } from '../test-data/users.test-data';
 import prisma from '../../src/prisma/prisma';
@@ -46,6 +47,10 @@ describe('ValidateBlockedBys Throw Errors When Car Numbers Differ', () => {
 
       project = await createTestProject(user, orgId, undefined, cId, 2, 1);
       projId = project.projectId;
+    });
+
+    afterEach(async () => {
+      await resetUsers();
     });
 
     it('Has 1 valid blockedBy value and it is the only value so it should not error', async () => {
