@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from 'react-query';
 import {
   BudgetSummary,
+  TeamAttendanceSeries,
   CompetitionPerformance,
   EditCompetitionPerformanceArgs,
   CompetitionDocumentsSummary,
@@ -23,6 +24,7 @@ import {
   getNewMemberCalendarEvents,
   getAllExecutiveSummaries,
   getBudgetSummary,
+  getTeamAttendance,
   getMembershipSummary,
   getNewMemberSignUpEvents,
   getSingleExecutiveSummary,
@@ -90,6 +92,24 @@ export const useBudgetSummary = (id: string, teamTypeId?: string) => {
     const { data } = await getBudgetSummary(id, teamTypeId);
     return data;
   });
+};
+
+/**
+ * Custom react hook to get weekly meeting attendance for each subteam of a team type
+ *
+ * @param id Id of the executive summary
+ * @param teamTypeId Id of the team type; the query is disabled until one is selected
+ * @returns the attendance series for each subteam
+ */
+export const useTeamAttendance = (id: string, teamTypeId?: string) => {
+  return useQuery<TeamAttendanceSeries[], Error>(
+    ['executive-summaries', id, 'team-attendance', teamTypeId],
+    async () => {
+      const { data } = await getTeamAttendance(id, teamTypeId!);
+      return data;
+    },
+    { enabled: !!teamTypeId }
+  );
 };
 
 /**

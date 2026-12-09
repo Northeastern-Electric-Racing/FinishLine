@@ -22,6 +22,12 @@ execSummaryRouter.get(
   ExecSummaryController.getVehicleDevelopmentSummary
 );
 execSummaryRouter.get(
+  '/:execSummaryId/team-attendance',
+  nonEmptyString(query('teamTypeId')),
+  validateInputs,
+  ExecSummaryController.getTeamAttendanceByWeek
+);
+execSummaryRouter.get(
   '/:execSummaryId/budget',
   query('teamTypeId').optional().isString(),
   validateInputs,

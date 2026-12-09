@@ -1703,6 +1703,131 @@ describe('Executive Summary Tests', () => {
       expect(storedFall.eventsHeld).toBeNull();
     });
   });
+  describe('Get team attendance by week', () => {
+    // 2025-09-21 is a Sunday
+    const createMeeting = async (teamId: string, closedAt: Date | null, attendeeIds: string[], openedAt = closedAt) =>
+      prisma.meeting_Attendance.create({
+        data: {
+          organizationId: orgId,
+          teamId,
+          userCreatedId: superman.userId,
+          openedAt: openedAt ?? new Date('2025-09-01T12:00:00Z'),
+          closedAt,
+          slackChannelId: 'channel',
+          slackMessageTimestamp: 'ts',
+          attendees: { connect: attendeeIds.map((userId) => ({ userId })) }
+        }
+      });
+
+    const setup = async (
+      seasonStartDate: Date | null = new Date('2025-09-01'),
+      seasonEndDate: Date | null = new Date('2025-12-31')
+    ) => {
+      const executiveSummary = await createTestExecutiveSummary(organization, car.carId, superman.userId);
+      await prisma.executive_Summary.update({
+        where: { executiveSummaryId: executiveSummary.executiveSummaryId },
+        data: { seasonStartDate, seasonEndDate }
+      });
+      const teamType = await createTestTeamType('Software', orgId);
+      const team = await createTestTeam(superman.userId, teamType.teamTypeId, orgId);
+      const m1 = await createTestUser(member, orgId);
+      await prisma.team.update({ where: { teamId: team.teamId }, data: { members: { connect: [{ userId: m1.userId }] } } });
+      return { executiveSummary, teamType, team, m1 };
+    };
+
+    it('Fails if the viewer is a guest', async () => {
+      const { executiveSummary, teamType } = await setup();
+      await expect(
+        ExecSummaryServices.getTeamAttendanceByWeek(
+          organization,
+          executiveSummary.executiveSummaryId,
+          teamType.teamTypeId,
+          guestUser
+        )
+      ).rejects.toThrow(new AccessDeniedException('Only members can view meeting attendance'));
+    });
+
+    it('Fails if the executive summary or team type does not exist', async () => {
+      const { executiveSummary, teamType } = await setup();
+      await expect(
+        ExecSummaryServices.getTeamAttendanceByWeek(organization, 'nope', teamType.teamTypeId, superman)
+      ).rejects.toThrow(new NotFoundException('Executive Summary', 'nope'));
+      await expect(
+        ExecSummaryServices.getTeamAttendanceByWeek(organization, executiveSummary.executiveSummaryId, 'nope', superman)
+      ).rejects.toThrow(new NotFoundException('Team Type', 'nope'));
+    });
+
+    it('Sums multiple meetings in one week', async () => {
+      const { executiveSummary, teamType, team, m1 } = await setup();
+      // head + 1 member = 2 expected per meeting
+      await createMeeting(team.teamId, new Date('2025-09-22T18:00:00Z'), [superman.userId, m1.userId]);
+      await createMeeting(team.teamId, new Date('2025-09-25T18:00:00Z'), [m1.userId]);
+
+      const result = await ExecSummaryServices.getTeamAttendanceByWeek(
+        organization,
+        executiveSummary.executiveSummaryId,
+        teamType.teamTypeId,
+        superman
+      );
+
+      expect(result).toHaveLength(1);
+      expect(result[0].teamId).toBe(team.teamId);
+      expect(result[0].weeks).toEqual([{ weekStart: new Date('2025-09-21T00:00:00Z'), attended: 3, total: 4, percent: 75 }]);
+    });
+
+    it('Omits weeks without meetings, orders weeks, and returns an empty series for a team with no meetings', async () => {
+      const { executiveSummary, teamType, team, m1 } = await setup();
+      const emptyTeam = await createTestTeam(superman.userId, teamType.teamTypeId, orgId);
+      await createMeeting(team.teamId, new Date('2025-10-08T18:00:00Z'), [m1.userId]);
+      await createMeeting(team.teamId, new Date('2025-09-22T18:00:00Z'), [m1.userId]);
+
+      const result = await ExecSummaryServices.getTeamAttendanceByWeek(
+        organization,
+        executiveSummary.executiveSummaryId,
+        teamType.teamTypeId,
+        superman
+      );
+
+      expect(result.find((t) => t.teamId === emptyTeam.teamId)?.weeks).toEqual([]);
+      expect(result.find((t) => t.teamId === team.teamId)?.weeks.map((w) => w.weekStart)).toEqual([
+        new Date('2025-09-21T00:00:00Z'),
+        new Date('2025-10-05T00:00:00Z')
+      ]);
+    });
+
+    it('Excludes meetings outside the season and uses openedAt for unclosed meetings', async () => {
+      const { executiveSummary, teamType, team, m1 } = await setup();
+      await createMeeting(team.teamId, new Date('2025-08-20T18:00:00Z'), [m1.userId]);
+      await createMeeting(team.teamId, new Date('2026-01-20T18:00:00Z'), [m1.userId]);
+      await createMeeting(team.teamId, null, [m1.userId], new Date('2025-09-23T18:00:00Z'));
+
+      const result = await ExecSummaryServices.getTeamAttendanceByWeek(
+        organization,
+        executiveSummary.executiveSummaryId,
+        teamType.teamTypeId,
+        superman
+      );
+
+      expect(result[0].weeks).toHaveLength(1);
+      expect(result[0].weeks[0].weekStart).toEqual(new Date('2025-09-21T00:00:00Z'));
+    });
+
+    it('Leaves the season open when a start or end date is missing', async () => {
+      const { executiveSummary, teamType, team, m1 } = await setup(null, null);
+      await createMeeting(team.teamId, new Date('2020-01-01T18:00:00Z'), [m1.userId]);
+      await createMeeting(team.teamId, new Date('2030-01-01T18:00:00Z'), [m1.userId]);
+
+      const result = await ExecSummaryServices.getTeamAttendanceByWeek(
+        organization,
+        executiveSummary.executiveSummaryId,
+        teamType.teamTypeId,
+        superman
+      );
+
+      expect(result[0].weeks).toHaveLength(2);
+    });
+  });
+
   describe('New member calendar events', () => {
     const createEventOnCalendar = async (
       creatorId: string,

@@ -14,6 +14,7 @@ import {
   NewMemberSignUpEvent,
   notGuest,
   RecruitmentDivisionCountArgs,
+  TeamAttendanceSeries,
   Term,
   User
 } from 'shared';
@@ -27,7 +28,7 @@ import {
 } from '../utils/errors.utils.js';
 import { userHasPermission } from '../utils/users.utils.js';
 import { getUserQueryArgs } from '../prisma-query-args/user.query-args.js';
-import { calculateBudgetSummary, isUserOnOpsTeam } from '../utils/exec-summaries.utils.js';
+import { buildWeeklyAttendance, calculateBudgetSummary, isUserOnOpsTeam } from '../utils/exec-summaries.utils.js';
 import {
   getBaseCompetitionDocumentsSummaryQueryArgs,
   getBaseCompetitionPerformanceQueryArgs,
@@ -269,6 +270,90 @@ export default class ExecSummaryServices {
     }
 
     return executiveSummaryTransformer(executiveSummary);
+  }
+
+  /**
+   * Gets weekly meeting attendance for each subteam of a team type over an executive summary's season.
+   * Meetings are bucketed by the week (Sunday start, UTC) of their close time, falling back to open time.
+   * A subteam's expected attendance is its current member count (head, leads, and members, without duplicates).
+   *
+   * @param organization the organization the executive summary belongs to
+   * @param executiveSummaryId the executive summary whose season bounds the meetings; a missing start or end date leaves that side open
+   * @param teamTypeId the team type whose subteams to get attendance for
+   * @param viewer the user making the request
+   * @returns one series per non-archived subteam of the team type; a subteam with no meetings has an empty series
+   * @throws AccessDeniedException if the viewer is a guest
+   * @throws NotFoundException if the executive summary or team type does not exist
+   * @throws InvalidOrganizationException if the executive summary or team type belongs to a different organization
+   * @throws DeletedException if the executive summary has been deleted
+   */
+  static async getTeamAttendanceByWeek(
+    organization: Organization,
+    executiveSummaryId: string,
+    teamTypeId: string,
+    viewer: User
+  ): Promise<TeamAttendanceSeries[]> {
+    const hasPermission = await userHasPermission(viewer.userId, organization.organizationId, notGuest);
+    if (!hasPermission) {
+      throw new AccessDeniedException('Only members can view meeting attendance');
+    }
+
+    const executiveSummary = await prisma.executive_Summary.findUnique({
+      where: { executiveSummaryId },
+      ...getBaseExecutiveSummaryQueryArgs()
+    });
+    if (!executiveSummary) {
+      throw new NotFoundException('Executive Summary', executiveSummaryId);
+    }
+    if (executiveSummary.car.wbsElement.organizationId !== organization.organizationId) {
+      throw new InvalidOrganizationException('Executive Summary');
+    }
+    if (executiveSummary.dateDeleted) {
+      throw new DeletedException('Executive Summary', executiveSummaryId);
+    }
+
+    const teamType = await prisma.team_Type.findUnique({ where: { teamTypeId } });
+    if (!teamType) {
+      throw new NotFoundException('Team Type', teamTypeId);
+    }
+    if (teamType.organizationId !== organization.organizationId) {
+      throw new InvalidOrganizationException('Team Type');
+    }
+
+    const { seasonStartDate, seasonEndDate } = executiveSummary;
+    // the end date is a calendar date, so the bound is exclusive of the following day to include the whole last day
+    const seasonEndExclusive = seasonEndDate ? new Date(seasonEndDate.getTime() + 24 * 60 * 60 * 1000) : undefined;
+
+    const teams = await prisma.team.findMany({
+      where: { teamTypeId, organizationId: organization.organizationId, dateArchived: null },
+      orderBy: { teamName: 'asc' },
+      select: {
+        teamId: true,
+        teamName: true,
+        headId: true,
+        leads: { select: { userId: true } },
+        members: { select: { userId: true } },
+        meetingAttendances: {
+          where: {
+            OR: [
+              { closedAt: { not: null, gte: seasonStartDate ?? undefined, lt: seasonEndExclusive } },
+              { closedAt: null, openedAt: { gte: seasonStartDate ?? undefined, lt: seasonEndExclusive } }
+            ]
+          },
+          select: { openedAt: true, closedAt: true, _count: { select: { attendees: true } } }
+        }
+      }
+    });
+
+    return teams.map((team) => {
+      const totalExpected = new Set([team.headId, ...team.leads.map((u) => u.userId), ...team.members.map((u) => u.userId)])
+        .size;
+      const meetings = team.meetingAttendances.map((meeting) => ({
+        date: meeting.closedAt ?? meeting.openedAt,
+        attended: meeting._count.attendees
+      }));
+      return { teamId: team.teamId, teamName: team.teamName, weeks: buildWeeklyAttendance(meetings, totalExpected) };
+    });
   }
 
   /**

@@ -254,3 +254,18 @@ export interface NewMemberCalendarEvent {
 export interface EditNewMemberSignUpsArgs {
   signUps?: number | null;
 }
+
+/** One week of meeting attendance for a single subteam. */
+export interface TeamAttendanceWeek {
+  weekStart: Date;
+  attended: number;
+  total: number;
+  percent: number;
+}
+
+/** Weekly attendance for a single subteam, ordered by week. Weeks with no meetings are omitted. */
+export interface TeamAttendanceSeries {
+  teamId: string;
+  teamName: string;
+  weeks: TeamAttendanceWeek[];
+}

@@ -1,4 +1,10 @@
-import { CompetitionDocumentsSummary, dbDateToLocalDate, ExecutiveSummary, VehicleDevelopmentSummary } from 'shared';
+import {
+  CompetitionDocumentsSummary,
+  dbDateToLocalDate,
+  ExecutiveSummary,
+  TeamAttendanceSeries,
+  VehicleDevelopmentSummary
+} from 'shared';
 
 /**
  * Transforms a competition documents summary received from the API so that its
@@ -56,3 +62,15 @@ export const vehicleDevelopmentSummaryTransformer = (summary: VehicleDevelopment
     }))
   };
 };
+
+/**
+ * Transforms team attendance received from the API so that each week's start date is a Date object.
+ *
+ * @param series the attendance series with `weekStart` as strings.
+ * @returns the attendance series with `weekStart` as Dates.
+ */
+export const teamAttendanceTransformer = (series: TeamAttendanceSeries[]): TeamAttendanceSeries[] =>
+  series.map((team) => ({
+    ...team,
+    weeks: team.weeks.map((week) => ({ ...week, weekStart: dbDateToLocalDate(new Date(week.weekStart)) }))
+  }));
