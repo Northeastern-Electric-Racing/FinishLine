@@ -29,11 +29,14 @@ interface DivisionCountFormValues {
   name: string;
   newMembers: string;
   returningMembers: string;
+  retainedMembers: string;
 }
 
 interface EditRecruitmentCycleFormValues {
   onboarded: string;
   activeMembers: string;
+  activeNewMembers: string;
+  retainedMembers: string;
   divisionCounts: DivisionCountFormValues[];
 }
 
@@ -42,6 +45,8 @@ const countField = yup.string().matches(/^\d*$/, 'Must be a whole number of 0 or
 const schema = yup.object().shape({
   onboarded: countField,
   activeMembers: countField,
+  activeNewMembers: countField,
+  retainedMembers: countField,
   divisionCounts: yup
     .array()
     .of(
@@ -51,7 +56,8 @@ const schema = yup.object().shape({
           teamTypeId: yup.string().required(),
           name: yup.string().required(),
           newMembers: countField,
-          returningMembers: countField
+          returningMembers: countField,
+          retainedMembers: countField
         })
         // a division needs both counts or neither, so a half-filled row can't silently save a 0
         .test('both-or-neither', 'Fill in both counts, or leave both blank', function (row) {
@@ -69,7 +75,9 @@ const schema = yup.object().shape({
 
 const STAT_FIELDS = [
   { name: 'onboarded', label: 'Onboarded' },
-  { name: 'activeMembers', label: 'Active Members' }
+  { name: 'activeMembers', label: 'Active Members' },
+  { name: 'activeNewMembers', label: 'Active New Members' },
+  { name: 'retainedMembers', label: 'Retained Members' }
 ] as const;
 
 const toStr = (value?: number | null) => (value === undefined || value === null ? '' : `${value}`);
@@ -120,6 +128,8 @@ const EditRecruitmentCycleView: React.FC<EditRecruitmentCycleViewProps> = ({
     defaultValues: {
       onboarded: toStr(recruitmentCycle?.onboarded),
       activeMembers: toStr(recruitmentCycle?.activeMembers),
+      activeNewMembers: toStr(recruitmentCycle?.activeNewMembers),
+      retainedMembers: toStr(recruitmentCycle?.retainedMembers),
       // one row per division so every division can be filled in, not just those that already have counts
       divisionCounts: teamTypes.map((teamType) => {
         const existing = (recruitmentCycle?.divisionCounts ?? []).find((d) => d.teamType.teamTypeId === teamType.teamTypeId);
@@ -127,7 +137,8 @@ const EditRecruitmentCycleView: React.FC<EditRecruitmentCycleViewProps> = ({
           teamTypeId: teamType.teamTypeId,
           name: teamType.name,
           newMembers: toStr(existing?.newMembers),
-          returningMembers: toStr(existing?.returningMembers)
+          returningMembers: toStr(existing?.returningMembers),
+          retainedMembers: toStr(existing?.retainedMembers)
         };
       })
     }
@@ -138,11 +149,12 @@ const EditRecruitmentCycleView: React.FC<EditRecruitmentCycleViewProps> = ({
   const onSubmit = async (data: EditRecruitmentCycleFormValues) => {
     // divisions left completely blank are omitted, which removes their counts from the cycle
     const divisionCounts: RecruitmentDivisionCountArgs[] = data.divisionCounts
-      .filter((d) => d.newMembers.trim() !== '' || d.returningMembers.trim() !== '')
+      .filter((d) => [d.newMembers, d.returningMembers, d.retainedMembers].some((value) => value.trim() !== ''))
       .map((d) => ({
         teamTypeId: d.teamTypeId,
-        newMembers: Number(d.newMembers),
-        returningMembers: Number(d.returningMembers)
+        newMembers: toNullableNumber(d.newMembers),
+        returningMembers: toNullableNumber(d.returningMembers),
+        retainedMembers: toNullableNumber(d.retainedMembers)
       }));
 
     try {
@@ -152,6 +164,8 @@ const EditRecruitmentCycleView: React.FC<EditRecruitmentCycleViewProps> = ({
         signUps,
         onboarded: toNullableNumber(data.onboarded),
         activeMembers: toNullableNumber(data.activeMembers),
+        activeNewMembers: toNullableNumber(data.activeNewMembers),
+        retainedMembers: toNullableNumber(data.retainedMembers),
         divisionCounts
       });
       toast.success('Recruitment cycle updated');
@@ -273,7 +287,7 @@ const EditRecruitmentCycleView: React.FC<EditRecruitmentCycleViewProps> = ({
               <Typography variant="h5" fontWeight="bold" mb={0.5}>
                 Members By Division
               </Typography>
-              <FormHelperText sx={{ mb: 2 }}>Divisions with both fields left blank are not included.</FormHelperText>
+              <FormHelperText sx={{ mb: 2 }}>Divisions with every field left blank are not included.</FormHelperText>
               <Box display="flex" flexDirection="column" gap={2}>
                 {fields.map((division, index) => (
                   <Box
@@ -281,7 +295,7 @@ const EditRecruitmentCycleView: React.FC<EditRecruitmentCycleViewProps> = ({
                     display="grid"
                     gap={2}
                     alignItems="start"
-                    gridTemplateColumns={{ xs: '1fr', sm: '200px 1fr 1fr' }}
+                    gridTemplateColumns={{ xs: '1fr', sm: '200px 1fr 1fr 1fr' }}
                   >
                     <Typography fontWeight="bold" pt={1}>
                       {division.name}
@@ -298,6 +312,13 @@ const EditRecruitmentCycleView: React.FC<EditRecruitmentCycleViewProps> = ({
                       control={control}
                       render={({ field }) =>
                         numberInput(field, 'Returning Members', errors.divisionCounts?.[index]?.returningMembers?.message)
+                      }
+                    />
+                    <Controller
+                      name={`divisionCounts.${index}.retainedMembers`}
+                      control={control}
+                      render={({ field }) =>
+                        numberInput(field, 'Retained Members', errors.divisionCounts?.[index]?.retainedMembers?.message)
                       }
                     />
                   </Box>

@@ -64,7 +64,9 @@ const baseRecruitmentCycleSelect = Prisma.validator<Prisma.Recruitment_CycleSele
   eventsHeld: true,
   signUps: true,
   onboarded: true,
-  activeMembers: true
+  activeMembers: true,
+  activeNewMembers: true,
+  retainedMembers: true
 });
 
 export const getBaseRecruitmentCycleQueryArgs = () =>
@@ -79,6 +81,7 @@ export const getBaseRecruitmentDivisionCountQueryArgs = () =>
       recruitmentCycleId: true,
       newMembers: true,
       returningMembers: true,
+      retainedMembers: true,
       teamType: true
     }
   });

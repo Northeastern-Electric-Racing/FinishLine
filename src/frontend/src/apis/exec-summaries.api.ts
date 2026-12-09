@@ -7,6 +7,7 @@ import {
   EditCompetitionDocumentsSummaryArgs,
   EditNewMemberSignUpsArgs,
   EditRecruitmentCycleArgs,
+  MembershipSummary,
   NewMemberCalendarEvent,
   RecruitmentCycle,
   ExecutiveSummary,
@@ -84,6 +85,19 @@ export const getTeamAttendance = (id: string, teamTypeId: string) => {
   return axios.get<TeamAttendanceSeries[]>(apiUrls.executiveSummaryTeamAttendance(id), {
     params: { teamTypeId },
     transformResponse: (data) => teamAttendanceTransformer(JSON.parse(data))
+  });
+};
+
+/**
+ * Gets the membership summary (key metrics) for an executive summary
+ *
+ * @param id the id of the executive summary
+ * @param teamTypeId optional id of a team type to scope the metrics to
+ * @returns the membership summary
+ */
+export const getMembershipSummary = (id: string, teamTypeId?: string) => {
+  return axios.get<MembershipSummary>(apiUrls.executiveSummaryMembership(id), {
+    params: teamTypeId ? { teamTypeId } : undefined
   });
 };
 

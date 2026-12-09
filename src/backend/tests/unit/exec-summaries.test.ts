@@ -910,6 +910,179 @@ describe('Executive Summary Tests', () => {
     });
   });
 
+  describe('Get membership summary', () => {
+    const createMeeting = async (teamId: string, attendeeIds: string[], openedAt: Date) =>
+      prisma.meeting_Attendance.create({
+        data: {
+          organizationId: orgId,
+          teamId,
+          userCreatedId: superman.userId,
+          openedAt,
+          slackChannelId: 'channel',
+          slackMessageTimestamp: `${openedAt.getTime()}`,
+          attendees: { connect: attendeeIds.map((userId) => ({ userId })) }
+        }
+      });
+
+    it('fails if the viewer is a guest', async () => {
+      const summary = await createTestExecutiveSummary(organization, car.carId, superman.userId);
+
+      await expect(async () =>
+        ExecSummaryServices.getMembershipSummary(organization, summary.executiveSummaryId, guestUser)
+      ).rejects.toThrow(new AccessDeniedException('Only members can view executive summaries'));
+    });
+
+    it('fails if the executive summary does not exist', async () => {
+      await expect(async () => ExecSummaryServices.getMembershipSummary(organization, 'badid', superman)).rejects.toThrow(
+        new NotFoundException('Executive Summary', 'badid')
+      );
+    });
+
+    it('fails if the executive summary was deleted', async () => {
+      const summary = await createTestExecutiveSummary(organization, car.carId, superman.userId);
+      await prisma.executive_Summary.update({
+        where: { executiveSummaryId: summary.executiveSummaryId },
+        data: { dateDeleted: new Date() }
+      });
+
+      await expect(async () =>
+        ExecSummaryServices.getMembershipSummary(organization, summary.executiveSummaryId, superman)
+      ).rejects.toThrow(new DeletedException('Executive Summary', summary.executiveSummaryId));
+    });
+
+    it('fails if the team type does not exist', async () => {
+      const summary = await createTestExecutiveSummary(organization, car.carId, superman.userId);
+
+      await expect(async () =>
+        ExecSummaryServices.getMembershipSummary(organization, summary.executiveSummaryId, superman, 'badid')
+      ).rejects.toThrow(new NotFoundException('Team Type', 'badid'));
+    });
+
+    it('fails if the team type belongs to a different organization', async () => {
+      const summary = await createTestExecutiveSummary(organization, car.carId, superman.userId);
+      const otherOrg = await prisma.organization.create({
+        data: {
+          name: 'Other Org',
+          slug: 'membership-summary-other-org',
+          description: 'for invalid org team type case',
+          applicationLink: '',
+          userCreated: { connect: { userId: superman.userId } }
+        }
+      });
+      const { teamTypeId } = await createTestTeamType('other', otherOrg.organizationId);
+
+      await expect(async () =>
+        ExecSummaryServices.getMembershipSummary(organization, summary.executiveSummaryId, superman, teamTypeId)
+      ).rejects.toThrow(new InvalidOrganizationException('Team Type'));
+    });
+
+    it('returns undefined metrics when nothing has been entered', async () => {
+      const summary = await createTestExecutiveSummary(organization, car.carId, superman.userId);
+      await createTestRecruitmentCycle(summary.executiveSummaryId, Term.FALL);
+
+      const result = await ExecSummaryServices.getMembershipSummary(organization, summary.executiveSummaryId, superman);
+
+      expect(result).toEqual({ executiveSummaryId: summary.executiveSummaryId });
+      expect(result.signUps).toBeUndefined();
+      expect(result.activeNewMembers).toBeUndefined();
+      expect(result.retainedMembers).toBeUndefined();
+    });
+
+    it('sums event metrics and takes the latest term for headcount metrics', async () => {
+      const summary = await createTestExecutiveSummary(organization, car.carId, superman.userId);
+      const fall = await createTestRecruitmentCycle(summary.executiveSummaryId, Term.FALL);
+      const spring = await createTestRecruitmentCycle(summary.executiveSummaryId, Term.SPRING);
+      await prisma.recruitment_Cycle.update({
+        where: { recruitmentCycleId: fall.recruitmentCycleId },
+        data: { eventsHeld: 3, signUps: 100, onboarded: 60, activeMembers: 50, activeNewMembers: 30, retainedMembers: 20 }
+      });
+      await prisma.recruitment_Cycle.update({
+        where: { recruitmentCycleId: spring.recruitmentCycleId },
+        data: { eventsHeld: 1, signUps: 10, activeMembers: 5 }
+      });
+
+      const result = await ExecSummaryServices.getMembershipSummary(organization, summary.executiveSummaryId, superman);
+
+      expect(result).toEqual({
+        executiveSummaryId: summary.executiveSummaryId,
+        eventsHeld: 4,
+        signUps: 110,
+        onboarded: 60,
+        activeMembers: 5,
+        activeNewMembers: 30,
+        retainedMembers: 20
+      });
+    });
+
+    it('returns average attendees, retained members and subteam active members for a team type', async () => {
+      const { teamTypeId } = await createTestTeamType('Software', orgId);
+      const { teamTypeId: otherTypeId } = await createTestTeamType('Electrical', orgId);
+      const lead = await createTestUser(member, orgId);
+      const team = await createTestTeam(superman.userId, teamTypeId, orgId);
+      const otherTeam = await createTestTeam(superman.userId, otherTypeId, orgId);
+      const archivedTeam = await createTestTeam(superman.userId, teamTypeId, orgId);
+      await prisma.team.update({ where: { teamId: archivedTeam.teamId }, data: { dateArchived: new Date() } });
+      await prisma.team.update({
+        where: { teamId: team.teamId },
+        data: {
+          teamName: 'Product',
+          members: { connect: [{ userId: superman.userId }, { userId: guestUser.userId }] },
+          leads: { connect: [{ userId: lead.userId }] }
+        }
+      });
+
+      const summary = await createTestExecutiveSummary(organization, car.carId, superman.userId);
+      await prisma.executive_Summary.update({
+        where: { executiveSummaryId: summary.executiveSummaryId },
+        data: { seasonStartDate: new Date('2025-09-01'), seasonEndDate: new Date('2025-12-31') }
+      });
+      const fall = await createTestRecruitmentCycle(summary.executiveSummaryId, Term.FALL);
+      await prisma.recruitment_Division_Count.createMany({
+        data: [
+          { recruitmentCycleId: fall.recruitmentCycleId, teamTypeId, retainedMembers: 7 },
+          { recruitmentCycleId: fall.recruitmentCycleId, teamTypeId: otherTypeId, retainedMembers: 99 }
+        ]
+      });
+
+      await createMeeting(team.teamId, [superman.userId, guestUser.userId], new Date('2025-09-10'));
+      await createMeeting(team.teamId, [superman.userId], new Date('2025-09-17'));
+      // a meeting later in the day on the inclusive season end date still counts
+      await createMeeting(team.teamId, [superman.userId, guestUser.userId], new Date('2025-12-31T15:00:00Z'));
+      // out of season and other team type meetings are ignored
+      await createMeeting(team.teamId, [superman.userId, guestUser.userId], new Date('2024-09-10'));
+      await createMeeting(otherTeam.teamId, [superman.userId, guestUser.userId], new Date('2025-09-10'));
+
+      const result = await ExecSummaryServices.getMembershipSummary(
+        organization,
+        summary.executiveSummaryId,
+        superman,
+        teamTypeId
+      );
+
+      expect(result.teamTypeId).toBe(teamTypeId);
+      expect(result.averageAttendees).toBe(1.7);
+      expect(result.retainedMembers).toBe(7);
+      expect(result.subteams).toEqual([{ teamName: 'Product', activeMembers: 3 }]);
+      expect(result.signUps).toBeUndefined();
+    });
+
+    it('leaves team type metrics undefined when there are no meetings or retained counts', async () => {
+      const { teamTypeId } = await createTestTeamType('Software', orgId);
+      const summary = await createTestExecutiveSummary(organization, car.carId, superman.userId);
+
+      const result = await ExecSummaryServices.getMembershipSummary(
+        organization,
+        summary.executiveSummaryId,
+        superman,
+        teamTypeId
+      );
+
+      expect(result.averageAttendees).toBeUndefined();
+      expect(result.retainedMembers).toBeUndefined();
+      expect(result.subteams).toEqual([]);
+    });
+  });
+
   describe('Edit Competition Performance', () => {
     it('Fails if the user is not an admin and not on the ops team', async () => {
       const executiveSummary = await createTestExecutiveSummary(organization, car.carId, superman.userId);
@@ -1149,6 +1322,8 @@ describe('Executive Summary Tests', () => {
             100,
             40,
             35,
+            undefined,
+            undefined,
             [],
             executiveSummary.executiveSummaryId,
             Term.FALL
@@ -1168,6 +1343,8 @@ describe('Executive Summary Tests', () => {
             100,
             40,
             35,
+            undefined,
+            undefined,
             [],
             'nonexistent-id',
             Term.FALL
@@ -1200,6 +1377,8 @@ describe('Executive Summary Tests', () => {
             100,
             40,
             35,
+            undefined,
+            undefined,
             [],
             otherExecutiveSummary.executiveSummaryId,
             Term.FALL
@@ -1226,6 +1405,8 @@ describe('Executive Summary Tests', () => {
             100,
             40,
             35,
+            undefined,
+            undefined,
             [],
             executiveSummary.executiveSummaryId,
             Term.FALL
@@ -1248,6 +1429,8 @@ describe('Executive Summary Tests', () => {
             100,
             40,
             35,
+            undefined,
+            undefined,
             [
               { teamTypeId: division.teamTypeId, newMembers: 1, returningMembers: 1 },
               { teamTypeId: division.teamTypeId, newMembers: 2, returningMembers: 2 }
@@ -1272,6 +1455,8 @@ describe('Executive Summary Tests', () => {
             100,
             40,
             35,
+            undefined,
+            undefined,
             [{ teamTypeId: 'nonexistent-division', newMembers: 1, returningMembers: 1 }],
             executiveSummary.executiveSummaryId,
             Term.FALL
@@ -1303,6 +1488,8 @@ describe('Executive Summary Tests', () => {
             100,
             40,
             35,
+            undefined,
+            undefined,
             [{ teamTypeId: otherOrgDivision.teamTypeId, newMembers: 1, returningMembers: 1 }],
             executiveSummary.executiveSummaryId,
             Term.FALL
@@ -1324,8 +1511,10 @@ describe('Executive Summary Tests', () => {
         100,
         40,
         35,
+        20,
+        15,
         [
-          { teamTypeId: mechanical.teamTypeId, newMembers: 10, returningMembers: 4 },
+          { teamTypeId: mechanical.teamTypeId, newMembers: 10, returningMembers: 4, retainedMembers: 6 },
           { teamTypeId: electrical.teamTypeId, newMembers: 8, returningMembers: 3 }
         ],
         executiveSummary.executiveSummaryId,
@@ -1336,10 +1525,15 @@ describe('Executive Summary Tests', () => {
       expect(edited.signUps).toBe(100);
       expect(edited.onboarded).toBe(40);
       expect(edited.activeMembers).toBe(35);
+      expect(edited.activeNewMembers).toBe(20);
+      expect(edited.retainedMembers).toBe(15);
       expect(edited.divisionCounts).toHaveLength(2);
       const mechanicalCount = edited.divisionCounts.find((count) => count.teamType.teamTypeId === mechanical.teamTypeId);
       expect(mechanicalCount?.newMembers).toBe(10);
       expect(mechanicalCount?.returningMembers).toBe(4);
+      expect(mechanicalCount?.retainedMembers).toBe(6);
+      const electricalCount = edited.divisionCounts.find((count) => count.teamType.teamTypeId === electrical.teamTypeId);
+      expect(electricalCount?.retainedMembers).toBeUndefined();
     });
 
     it('Succeeds and edits the recruitment cycle as an ops team member', async () => {
@@ -1354,6 +1548,8 @@ describe('Executive Summary Tests', () => {
         100,
         40,
         35,
+        undefined,
+        undefined,
         [],
         executiveSummary.executiveSummaryId,
         Term.FALL
@@ -1376,6 +1572,8 @@ describe('Executive Summary Tests', () => {
         100,
         40,
         35,
+        undefined,
+        undefined,
         [
           { teamTypeId: mechanical.teamTypeId, newMembers: 10, returningMembers: 4 },
           { teamTypeId: electrical.teamTypeId, newMembers: 8, returningMembers: 3 }
@@ -1391,6 +1589,8 @@ describe('Executive Summary Tests', () => {
         110,
         45,
         40,
+        undefined,
+        undefined,
         [{ teamTypeId: mechanical.teamTypeId, newMembers: 12, returningMembers: 5 }],
         executiveSummary.executiveSummaryId,
         Term.FALL
@@ -1419,6 +1619,8 @@ describe('Executive Summary Tests', () => {
         100,
         40,
         35,
+        undefined,
+        undefined,
         [],
         executiveSummary.executiveSummaryId,
         Term.FALL
@@ -1430,6 +1632,8 @@ describe('Executive Summary Tests', () => {
         null,
         undefined,
         null,
+        undefined,
+        undefined,
         undefined,
         [],
         executiveSummary.executiveSummaryId,
@@ -1457,6 +1661,8 @@ describe('Executive Summary Tests', () => {
         100,
         40,
         35,
+        undefined,
+        undefined,
         [{ teamTypeId: mechanical.teamTypeId, newMembers: 10, returningMembers: 4 }],
         executiveSummary.executiveSummaryId,
         Term.SPRING
@@ -1484,6 +1690,8 @@ describe('Executive Summary Tests', () => {
         70,
         30,
         20,
+        undefined,
+        undefined,
         [],
         executiveSummary.executiveSummaryId,
         Term.SPRING

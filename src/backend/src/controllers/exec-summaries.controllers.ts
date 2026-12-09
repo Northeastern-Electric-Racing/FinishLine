@@ -154,6 +154,24 @@ export default class ExecSummaryController {
     }
   }
 
+  static async getMembershipSummary(req: Request, res: Response, next: NextFunction) {
+    try {
+      const { execSummaryId } = req.params as Record<string, string>;
+
+      const { teamTypeId } = req.query as Record<string, string | undefined>;
+
+      const summary = await ExecSummaryServices.getMembershipSummary(
+        req.organization,
+        execSummaryId,
+        req.currentUser,
+        teamTypeId
+      );
+      res.status(200).json(summary);
+    } catch (error: unknown) {
+      next(error);
+    }
+  }
+
   static async editCompetitionPerformance(req: Request, res: Response, next: NextFunction) {
     try {
       const { competitionPerformanceId } = req.params as Record<string, string>;
@@ -198,7 +216,16 @@ export default class ExecSummaryController {
   static async editRecruitmentCycle(req: Request, res: Response, next: NextFunction) {
     try {
       const { execSummaryId } = req.params as Record<string, string>;
-      const { term, eventsHeld, signUps, onboarded, activeMembers, divisionCounts }: EditRecruitmentCycleArgs = req.body;
+      const {
+        term,
+        eventsHeld,
+        signUps,
+        onboarded,
+        activeMembers,
+        activeNewMembers,
+        retainedMembers,
+        divisionCounts
+      }: EditRecruitmentCycleArgs = req.body;
 
       const recruitmentCycle = await ExecSummaryServices.editRecruitmentCycle(
         req.currentUser,
@@ -207,6 +234,8 @@ export default class ExecSummaryController {
         signUps,
         onboarded,
         activeMembers,
+        activeNewMembers,
+        retainedMembers,
         divisionCounts,
         execSummaryId,
         term
