@@ -248,33 +248,47 @@ export const useBayDashboardEvents = (slug: string) => {
 };
 
 /**
- * Determines which widget to show in each size's stack, advancing to the next one every
- * rotationSeconds. A size with one or zero widgets does not rotate.
+ * Rotates through a single size's widget stack, advancing every rotationSeconds.
+ * Timer only restarts when this stack's count or rotationSeconds changes.
+ * @param count the number of widgets in the stack
+ * @param rotationSeconds how long each widget is shown
+ */
+const useWidgetStackRotation = (count: number, rotationSeconds: number): number => {
+  const [activeIndex, setActiveIndex] = useState(0);
+
+  useEffect(() => {
+    setActiveIndex(0);
+    // a stack with one or zero widgets does not rotate
+    if (count <= 1) return;
+
+    const interval = setInterval(
+      () => setActiveIndex((previous) => (previous + 1) % count),
+      rotationSeconds * 1000 // setInterval takes milliseconds
+    );
+    return () => clearInterval(interval);
+  }, [count, rotationSeconds]);
+
+  return activeIndex;
+};
+
+/**
+ * Determines which widget to show in each size's stack. Each size keeps its own timer, using the
+ * rotationSeconds from the config the TV's update events refetch.
  * @param slots the slots the TV is currently showing
  */
 export const useBayDashboardWidgetRotation = (slots: PublicBayDashboardSlot[]): ActiveWidgetIndexBySize => {
-  const [activeWidgetIndex, setActiveWidgetIndex] = useState<ActiveWidgetIndexBySize>({});
-
-  const rotationConfig = Object.values(BayDashboardWidgetSize).map((size) => {
+  const stackFor = (size: BayDashboardWidgetSize): [number, number] => {
     const slot = slots.find((s) => s.size === size);
-    return { size, count: slot?.widgets.length ?? 0, rotationSeconds: slot?.rotationSeconds ?? DEFAULT_ROTATION_SECONDS };
-  });
-  // ensures timers only restart if the either the count or rotationSeconds for this size changes
-  const rotationKey = JSON.stringify(rotationConfig.map(({ count, rotationSeconds }) => [count, rotationSeconds]));
+    return [slot?.widgets.length ?? 0, slot?.rotationSeconds ?? DEFAULT_ROTATION_SECONDS];
+  };
 
-  useEffect(() => {
-    setActiveWidgetIndex({});
+  const largeIndex = useWidgetStackRotation(...stackFor(BayDashboardWidgetSize.LARGE));
+  const mediumIndex = useWidgetStackRotation(...stackFor(BayDashboardWidgetSize.MEDIUM));
+  const smallIndex = useWidgetStackRotation(...stackFor(BayDashboardWidgetSize.SMALL));
 
-    const intervals = rotationConfig
-      .filter(({ count }) => count > 1)
-      .map(({ size, count, rotationSeconds }) =>
-        setInterval(() => {
-          setActiveWidgetIndex((previous) => ({ ...previous, [size]: ((previous[size] ?? 0) + 1) % count }));
-        }, rotationSeconds * 1000) // setInterval takes milliseconds
-      );
-
-    return () => intervals.forEach(clearInterval);
-  }, [rotationKey]);
-
-  return activeWidgetIndex;
+  return {
+    [BayDashboardWidgetSize.LARGE]: largeIndex,
+    [BayDashboardWidgetSize.MEDIUM]: mediumIndex,
+    [BayDashboardWidgetSize.SMALL]: smallIndex
+  };
 };
