@@ -118,20 +118,21 @@ export const getBayDashboardOverdueWorkPackageQueryArgs = () =>
  * Only what the public TV's tier list needs from a team: its name, its head's name, and enough about each of its
  * work packages that could be overdue to work out whether it is. The end date isn't stored, so whether a work
  * package has actually passed it is checked after the query, the same way the overdue widget does it.
+ * @param organizationId the organization the projects and work packages must belong to
  * @param now the time the overdue calculation is made against
  */
-export const getBayDashboardTierListTeamQueryArgs = (now: Date) =>
+export const getBayDashboardTierListTeamQueryArgs = (organizationId: string, now: Date) =>
   Prisma.validator<Prisma.TeamDefaultArgs>()({
     select: {
       teamName: true,
       head: { select: { firstName: true, lastName: true } },
       projects: {
-        where: { wbsElement: { dateDeleted: null } },
+        where: { wbsElement: { organizationId, dateDeleted: null } },
         select: {
           workPackages: {
             where: {
               startDate: { lt: now },
-              wbsElement: { dateDeleted: null, status: { not: WBS_Element_Status.COMPLETE } }
+              wbsElement: { organizationId, dateDeleted: null, status: { not: WBS_Element_Status.COMPLETE } }
             },
             select: { startDate: true, duration: true }
           }

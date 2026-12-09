@@ -4,10 +4,10 @@ import { BAY_DASHBOARD_TIER_THRESHOLDS, BayDashboardTier } from 'shared';
 /**
  * Gets the tier list tier for a team based on how many overdue work packages it has.
  * @param overdueCount the number of overdue work packages the team has
- * @returns the first tier whose threshold the count is below, or F if it's above all of them
+ * @returns the first tier whose max overdue count the count is at or below, or F if it's above all of them
  */
 export const getTier = (overdueCount: number): BayDashboardTier => {
-  const threshold = BAY_DASHBOARD_TIER_THRESHOLDS.find(({ maxOverdueCount }) => overdueCount < maxOverdueCount);
+  const threshold = BAY_DASHBOARD_TIER_THRESHOLDS.find(({ maxOverdueCount }) => overdueCount <= maxOverdueCount);
   return threshold?.tier ?? BayDashboardTier.F;
 };
 

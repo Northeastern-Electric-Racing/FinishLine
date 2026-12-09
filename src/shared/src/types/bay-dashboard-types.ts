@@ -147,14 +147,14 @@ export enum BayDashboardTier {
 }
 
 /**
- * The tiers in order from best to worst. A team gets the first tier whose
- * maxOverdueCount its overdue work package count is below; anything else is F.
+ * The tiers in order from best to worst, each with the most overdue work packages a team can have and still be in it.
+ * A team gets the first tier its overdue count fits in; anything above every tier is F.
  */
 export const BAY_DASHBOARD_TIER_THRESHOLDS: { tier: BayDashboardTier; maxOverdueCount: number }[] = [
-  { tier: BayDashboardTier.S, maxOverdueCount: 2 },
-  { tier: BayDashboardTier.A, maxOverdueCount: 4 },
-  { tier: BayDashboardTier.B, maxOverdueCount: 6 },
-  { tier: BayDashboardTier.D, maxOverdueCount: 10 }
+  { tier: BayDashboardTier.S, maxOverdueCount: 1 },
+  { tier: BayDashboardTier.A, maxOverdueCount: 3 },
+  { tier: BayDashboardTier.B, maxOverdueCount: 5 },
+  { tier: BayDashboardTier.D, maxOverdueCount: 9 }
 ];
 
 /**

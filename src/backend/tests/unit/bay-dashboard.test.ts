@@ -688,6 +688,28 @@ describe('Bay Dashboard Tier List Tests', () => {
 
         expect(await countsByTeam()).toEqual({ Software: 2, Electrical: 3 });
       });
+
+      it('leaves out work packages from other organizations, even on a project linked to the team', async () => {
+        const otherOrganization = await prisma.organization.create({
+          data: {
+            name: 'Other organization',
+            slug: 'other-org',
+            description: 'Another organization',
+            applicationLink: '',
+            userCreated: { connect: { userId: head.userId } }
+          }
+        });
+        const { carId: otherCarId } = await createTestCar(otherOrganization.organizationId, head.userId);
+        const team = await createTeam('Software');
+        const otherProject = await createProject([team], {
+          organizationId: otherOrganization.organizationId,
+          carId: otherCarId
+        });
+        await createWorkPackages(otherProject, 2);
+        await createWorkPackages(await createProject([team]), 1);
+
+        expect(await countsByTeam()).toEqual({ Software: 1 });
+      });
     });
 
     describe('which teams are returned', () => {

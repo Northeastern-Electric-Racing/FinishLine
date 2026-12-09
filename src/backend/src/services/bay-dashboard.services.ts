@@ -170,7 +170,7 @@ export default class BayDashboardService {
 
     const teams = await prisma.team.findMany({
       where: { organizationId: organization.organizationId, dateArchived: null },
-      ...getBayDashboardTierListTeamQueryArgs(now)
+      ...getBayDashboardTierListTeamQueryArgs(organization.organizationId, now)
     });
 
     return teams
