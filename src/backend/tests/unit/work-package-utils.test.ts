@@ -40,7 +40,7 @@ describe('ValidateBlockedBys Throw Errors When Car Numbers Differ', () => {
           userId: user.userId
         },
         data: {
-          userId: user.userId
+          userId: '1234'
         }
       });
 
