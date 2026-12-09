@@ -30,6 +30,7 @@ import RuleRow from './RuleRow';
 import { useBulkToggleRuleTeam, useGetTopLevelRules, useFetchFullRuleTree } from '../../hooks/rules.hooks';
 import { compareRuleCodes } from '../../utils/rules.utils';
 import { getAncestorIds, getRuleAndDescendantIds, getDescendantLeafRules } from '../../utils/rules.utils';
+import { useUnsavedChangesBlocker } from '../../hooks/unsaved-changes.hooks';
 
 /*
  * Props for the team row.
@@ -153,6 +154,11 @@ const AssignRulesTab: React.FC = () => {
     }
   }, [rules, teams, location.search, selectedTeamId]);
 
+  const isDirty =
+    assignments.size !== originalAssignments.size || [...assignments].some((key) => !originalAssignments.has(key));
+
+  const { isBlocked, confirmLeave, cancelLeave, navigateWithoutPrompt } = useUnsavedChangesBlocker(isDirty);
+
   const handleTeamSelect = (teamId: string) => setSelectedTeamId(teamId);
 
   const isRuleAssigned = (ruleId: string) => {
@@ -275,7 +281,7 @@ const AssignRulesTab: React.FC = () => {
     bulkToggle(toggles, {
       onSuccess: () => {
         hasPendingChangesRef.current = false;
-        history.push(routes.RULESET_EDIT.replace(':rulesetId', rulesetId));
+        navigateWithoutPrompt(routes.RULESET_EDIT.replace(':rulesetId', rulesetId));
       },
       onSettled: () => {
         setPendingToggles(null);
@@ -439,6 +445,22 @@ const AssignRulesTab: React.FC = () => {
           <Typography sx={{ fontSize: '1rem' }}>
             This will remove {unassignImpact.ruleCount} rule{unassignImpact.ruleCount === 1 ? '' : 's'} from{' '}
             {unassignImpact.projectCount} project{unassignImpact.projectCount === 1 ? '' : 's'}.
+          </Typography>
+        </Box>
+      </NERModal>
+
+      <NERModal
+        open={isBlocked}
+        onHide={cancelLeave}
+        title="Unsaved Changes"
+        cancelText="Cancel"
+        submitText="Leave"
+        onSubmit={confirmLeave}
+      >
+        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+          <WarningIcon sx={{ color: '#ef4345', fontSize: 30 }} />
+          <Typography sx={{ fontSize: '1rem' }}>
+            You have unsaved rule assignments. If you leave now, they'll be lost.
           </Typography>
         </Box>
       </NERModal>
