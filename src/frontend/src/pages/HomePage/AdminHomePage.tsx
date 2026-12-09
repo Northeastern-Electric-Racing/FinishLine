@@ -3,7 +3,7 @@
  * See the LICENSE file in the repository root folder for details.
  */
 
-import { Typography, Grid, Box } from '@mui/material';
+import { Typography, Box } from '@mui/material';
 import PageLayout, { PAGE_GRID_HEIGHT } from '../../components/PageLayout';
 import { AuthenticatedUser } from 'shared';
 import WorkPackagesSelectionView from './components/WorkPackagesSelectionView';
@@ -13,6 +13,17 @@ import OverdueWorkPackages from './components/OverdueWorkPackages';
 interface AdminHomePageProps {
   user: AuthenticatedUser;
 }
+
+// Shared sizing for both bottom-row columns: zero flex-basis so width is split by
+// grow ratio (not content), and minWidth/minHeight 0 so content can't force the column larger.
+const columnSx = {
+  flex: '1 1 0',
+  minWidth: 0,
+  minHeight: 0,
+  display: 'flex',
+  flexDirection: 'column',
+  overflow: 'hidden'
+} as const;
 
 const AdminHomePage = ({ user }: AdminHomePageProps) => {
   return (
@@ -29,39 +40,26 @@ const AdminHomePage = ({ user }: AdminHomePageProps) => {
           mt: 1
         }}
       >
-        <Box height={'min-content'} display="flex" flexDirection="column">
+        <Box display="flex" flexDirection="column" flexShrink={0}>
           <ChangeRequestsToReview />
         </Box>
-        <Grid
-          container
-          spacing={2}
-          height={'60%'}
-          style={{
-            flexGrow: 1,
+        <Box
+          sx={{
             display: 'flex',
-            width: '100%'
+            flexDirection: 'row',
+            flexWrap: 'nowrap',
+            gap: 2,
+            flex: 1,
+            minHeight: 0
           }}
         >
-          <Grid
-            item
-            style={{
-              flexGrow: 1,
-              display: 'flex',
-              flexDirection: 'column',
-              minWidth: 'min-content',
-              overflow: 'hidden'
-            }}
-          >
+          <Box sx={columnSx}>
             <WorkPackagesSelectionView />
-          </Grid>
-          <Grid
-            item
-            height="100%"
-            style={{ width: 'min-content', minWidth: 'min-content', overflow: 'hidden', flexGrow: 1 }}
-          >
+          </Box>
+          <Box sx={columnSx}>
             <OverdueWorkPackages />
-          </Grid>
-        </Grid>
+          </Box>
+        </Box>
       </Box>
     </PageLayout>
   );
