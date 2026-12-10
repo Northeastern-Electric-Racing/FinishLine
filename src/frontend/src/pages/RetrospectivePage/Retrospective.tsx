@@ -23,7 +23,6 @@ import GanttChart from '../GanttPage/GanttChart/GanttChart';
 import GanttChartColorLegend from '../GanttPage/ProjectGanttChart/GanttChartColorLegend';
 import GanttChartFiltersButton from '../GanttPage/ProjectGanttChart/GanttChartFiltersButton';
 import { Box } from '@mui/system';
-import { add, sub } from 'date-fns';
 import { DatePicker } from '@mui/x-date-pickers';
 
 const RetrospectivePage = () => {
