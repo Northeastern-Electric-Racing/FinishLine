@@ -100,7 +100,7 @@ export const useGetMbtaNextTrains = () => {
       const { data } = await getMbtaNextTrains();
       return data;
     },
-    { refetchInterval: 20 * 1000 } // refetches every 20 seconds
+    { refetchInterval: 10 * 1000 } // refetches every 10 seconds
   );
 };
 

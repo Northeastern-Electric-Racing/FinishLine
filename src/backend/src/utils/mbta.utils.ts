@@ -5,7 +5,7 @@ const { MBTA_API_KEY } = process.env;
 
 const MBTA_BASE_URL = 'https://api-v3.mbta.com';
 const MBTA_FETCH_TIMEOUT_MS = 10000;
-const MBTA_CACHE_TTL_MS = 20000;
+const MBTA_CACHE_TTL_MS = 10000;
 const MBTA_CACHE_KEY = 'next-trains';
 
 const NORTHEASTERN_STOP = 'place-nuniv';
@@ -149,7 +149,7 @@ const pickLineAlerts = (alerts: MbtaAlertResource[]): Record<MbtaRoute, MbtaAler
 
 /**
  * Cache fetch for upcoming predictions and active alerts for Green-E and Orange line stops.
- * Returns sorted departure times and one alert per line, and runs at most once every 20 seconds.
+ * Returns sorted departure times and one alert per line, and runs at most once every 10 seconds.
  */
 const fetchMbtaSnapshot = async (): Promise<MbtaSnapshot> => {
   const stops = `${NORTHEASTERN_STOP},${RUGGLES_STOP}`;
@@ -176,7 +176,7 @@ const fetchMbtaSnapshot = async (): Promise<MbtaSnapshot> => {
 };
 
 /**
- * Holds the latest MBTA snapshot for 20s
+ * Holds the latest MBTA snapshot for 10s
  */
 const mbtaCache = new LRUCache<string, MbtaSnapshot>({
   max: 1,
