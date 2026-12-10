@@ -58,34 +58,44 @@ export const GanttProjectCreateModal = ({ change, handleClose, open }: GanttProj
       const createdProject = await createProject(payload);
       toast.success('Project Created Successfully!');
 
+      // the project exists now, so a failure from here on only skips that item; stopping would leave the modal open,
+      // and saving again would create a second project
+      let createdWorkPackageCount = 0;
       for (const workPackage of workPackagePayloads) {
-        await createWorkPackage({ ...workPackage, projectWbsNum: createdProject.wbsNum });
-      }
-      toast.success('All work packages created successfully!');
-
-      if (project.tasks && project.tasks.length > 0) {
-        for (const task of project.tasks) {
-          try {
-            await createSingleTask({
-              // the task was added under the chart's placeholder project number
-              wbsNum: { ...task.wbsNum, projectNumber: createdProject.wbsNum.projectNumber },
-              title: task.title,
-              priority: task.priority,
-              status: task.status,
-              assignees: task.assignees.map((user) => user.userId),
-              notes: task.notes || '',
-              labelIds: task.labels.map((l) => l.taskLabelId),
-              blockedByIds: task.blockedBy.map((b) => b.taskId),
-              deadline: task.deadline ? dateToMidnightUTC(task.deadline).toISOString() : undefined,
-              startDate: task.startDate ? dateToMidnightUTC(task.startDate).toISOString() : undefined
-            });
-            toast.success('All tasks created successfully!');
-          } catch (error) {
-            console.error('Error creating task:', error);
-            toast.error(`Failed to create task: ${task.title}`);
-          }
+        try {
+          await createWorkPackage({ ...workPackage, projectWbsNum: createdProject.wbsNum });
+          createdWorkPackageCount++;
+        } catch (error) {
+          toast.error(
+            `Failed to create work package ${workPackage.name}: ${error instanceof Error ? error.message : error}`
+          );
         }
       }
+      if (createdWorkPackageCount > 0) toast.success(`Successfully created ${createdWorkPackageCount} work package(s)`);
+
+      let createdTaskCount = 0;
+      for (const task of project.tasks) {
+        try {
+          await createSingleTask({
+            // the task was added under the chart's placeholder project number
+            wbsNum: { ...task.wbsNum, projectNumber: createdProject.wbsNum.projectNumber },
+            title: task.title,
+            priority: task.priority,
+            status: task.status,
+            assignees: task.assignees.map((user) => user.userId),
+            notes: task.notes || '',
+            labelIds: task.labels.map((l) => l.taskLabelId),
+            blockedByIds: task.blockedBy.map((b) => b.taskId),
+            deadline: task.deadline ? dateToMidnightUTC(task.deadline).toISOString() : undefined,
+            startDate: task.startDate ? dateToMidnightUTC(task.startDate).toISOString() : undefined
+          });
+          createdTaskCount++;
+        } catch (error) {
+          console.error('Error creating task:', error);
+          toast.error(`Failed to create task: ${task.title}`);
+        }
+      }
+      if (createdTaskCount > 0) toast.success(`Successfully created ${createdTaskCount} task(s)`);
 
       handleClose(false);
     } catch (e) {

@@ -3,6 +3,9 @@ import { dateToMidnightUTC, ProjectGanttItem, GanttProjectTask, BaseWbsElement, 
 import { useState } from 'react';
 import dayjs from 'dayjs';
 import LoadingIndicator from '../../../../components/LoadingIndicator';
+import ErrorPage from '../../../ErrorPage';
+import { useCreateStandardChangeRequest } from '../../../../hooks/change-requests.hooks';
+import { useSingleProject } from '../../../../hooks/projects.hooks';
 import { useCreateSingleWorkPackage } from '../../../../hooks/work-packages.hooks';
 import { useCreateTask, useEditTask, CreateTaskPayload, TaskPayload } from '../../../../hooks/tasks.hooks';
 import { useToast } from '../../../../hooks/toasts.hooks';
@@ -20,16 +23,7 @@ export const GanttTimeLineChangeModal = ({ change, handleClose, open, originalPr
   const { isLoading: isLoadingWorkPackageCreate, mutateAsync: createSingleWorkPackage } = useCreateSingleWorkPackage();
   const { isLoading: isLoadingTaskCreate, mutateAsync: createTask } = useCreateTask();
   const { isLoading: isLoadingTaskEdit, mutateAsync: editTask } = useEditTask();
-
-  if (isLoadingWorkPackageCreate || isLoadingTaskCreate || isLoadingTaskEdit) return <LoadingIndicator />;
-
-  const handleExplanationChange = (event: React.ChangeEvent<HTMLInputElement>) => {
-    setExplanationForChange(event.target.value);
-  };
-
-  const changeInTimeline = (startDate: Date, endDate: Date) => {
-    return `${dayjs(startDate).format('MMMM D, YYYY')} - ${dayjs(endDate).format('MMMM D, YYYY')}`;
-  };
+  const { isLoading: isLoadingChangeRequest, mutateAsync: createStandardChangeRequest } = useCreateStandardChangeRequest();
 
   const project = change.element as ProjectGanttItem;
 
@@ -49,6 +43,33 @@ export const GanttTimeLineChangeModal = ({ change, handleClose, open, originalPr
       }
     }
   });
+
+  // a moved work package becomes a change request, and approving it overwrites every field from the request, so the
+  // fields the chart doesn't change come from the full project as it is now
+  const {
+    data: projectDetail,
+    isLoading: isLoadingProjectDetail,
+    isError: projectDetailIsError,
+    error: projectDetailError
+  } = useSingleProject(editedWorkPackages.length > 0 ? project.wbsNum : undefined);
+
+  if (projectDetailIsError) return <ErrorPage error={projectDetailError} />;
+  if (
+    isLoadingWorkPackageCreate ||
+    isLoadingTaskCreate ||
+    isLoadingTaskEdit ||
+    isLoadingChangeRequest ||
+    isLoadingProjectDetail
+  )
+    return <LoadingIndicator />;
+
+  const handleExplanationChange = (event: React.ChangeEvent<HTMLInputElement>) => {
+    setExplanationForChange(event.target.value);
+  };
+
+  const changeInTimeline = (startDate: Date, endDate: Date) => {
+    return `${dayjs(startDate).format('MMMM D, YYYY')} - ${dayjs(endDate).format('MMMM D, YYYY')}`;
+  };
 
   const editedTasks: GanttProjectTask[] = [];
   const createdTasks: GanttProjectTask[] = [];
@@ -74,74 +95,112 @@ export const GanttTimeLineChangeModal = ({ change, handleClose, open, originalPr
   });
 
   const handleSubmit = async () => {
-    if (editedWorkPackages.length > 0) {
-      return;
-    }
+    if (editedWorkPackages.length > 0 && !explanationForChange) return;
 
-    // moving existing work packages isn't supported from here yet, so nothing is saved when one was moved
     try {
-      createdWorkPackages.forEach(async (workPackage) => {
-        const duration = dayjs(workPackage.endDate).diff(dayjs(workPackage.startDate), 'week');
-        await createSingleWorkPackage({
-          projectWbsNum: project.wbsNum,
-          name: workPackage.name,
-          startDate: dateToMidnightUTC(workPackage.startDate).toISOString(),
-          duration,
-          stage: workPackage.stage ?? 'NONE',
-          blockedBy: [],
-          descriptionBullets: []
-        });
-      });
-      if (createdWorkPackages.length > 0) toast.success('Successfully Created Work Packages');
-
-      if (createdTasks.length > 0) {
-        for (const task of createdTasks) {
-          const taskPayload: CreateTaskPayload = {
-            wbsNum: task.wbsNum,
-            title: task.title,
-            priority: task.priority,
-            status: task.status,
-            assignees: task.assignees?.map((user) => user.userId) || [],
-            notes: task.notes || '',
-            labelIds: task.labels.map((l) => l.taskLabelId),
-            blockedByIds: task.blockedBy.map((b) => b.taskId),
-            deadline: task.deadline ? dateToMidnightUTC(task.deadline).toISOString() : undefined,
-            startDate: task.startDate ? dateToMidnightUTC(task.startDate).toISOString() : undefined
-          };
-
-          try {
-            await createTask(taskPayload);
-            toast.success(`Successfully created ${createdTasks.length} task(s)`);
-          } catch (error) {
-            console.error('Error creating task:', error);
-            toast.error(`Failed to create task: ${task.title}`);
-          }
+      // one change request per moved work package, scoped to it like the work package edit form's, so approving it
+      // edits that work package. Only the dates come from the chart
+      let createdChangeRequestCount = 0;
+      for (const workPackage of editedWorkPackages) {
+        const current = projectDetail?.workPackages.find((wp) => wp.id === workPackage.id);
+        if (!current) {
+          toast.error(`Failed to request a change for ${workPackage.name}: it's no longer on the project`);
+          continue;
+        }
+        try {
+          await createStandardChangeRequest({
+            wbsNum: current.wbsNum,
+            why: explanationForChange,
+            workPackageProposedChanges: {
+              name: current.name,
+              stage: current.stage,
+              startDate: dateToMidnightUTC(workPackage.startDate).toISOString(),
+              duration: dayjs(workPackage.endDate).diff(dayjs(workPackage.startDate), 'week'),
+              blockedBy: current.blockedBy.map((blocker) => blocker.wbsNum),
+              descriptionBullets: current.descriptionBullets.map(({ id, detail, type }) => ({ id, detail, type })),
+              leadId: current.lead?.userId,
+              managerId: current.manager?.userId,
+              links: []
+            }
+          });
+          createdChangeRequestCount++;
+        } catch (error) {
+          toast.error(`Failed to request a change for ${current.name}: ${error instanceof Error ? error.message : error}`);
         }
       }
+      if (createdChangeRequestCount > 0)
+        toast.success(`Successfully created ${createdChangeRequestCount} change request(s)`);
 
-      if (editedTasks.length > 0) {
-        for (const task of editedTasks) {
-          const taskPayload: TaskPayload = {
-            wbsNum: task.wbsNum,
-            taskId: task.taskId,
-            title: task.title,
-            priority: task.priority,
-            notes: task.notes || '',
-            labelIds: task.labels.map((l) => l.taskLabelId),
-            blockedByIds: task.blockedBy.map((b) => b.taskId),
-            deadline: task.deadline,
-            startDate: task.startDate
-          };
-
-          try {
-            await editTask(taskPayload);
-            toast.success(`Successfully updated ${editedTasks.length} task(s)`);
-          } catch (error) {
-            console.error('Error editing task:', error);
-            toast.error(`Failed to edit task: ${task.title}`);
-          }
+      // one at a time, so each new work package gets the next number and the toasts reflect what actually happened
+      let createdWorkPackageCount = 0;
+      for (const workPackage of createdWorkPackages) {
+        try {
+          await createSingleWorkPackage({
+            projectWbsNum: project.wbsNum,
+            name: workPackage.name,
+            startDate: dateToMidnightUTC(workPackage.startDate).toISOString(),
+            duration: dayjs(workPackage.endDate).diff(dayjs(workPackage.startDate), 'week'),
+            stage: workPackage.stage ?? 'NONE',
+            blockedBy: [],
+            descriptionBullets: []
+          });
+          createdWorkPackageCount++;
+        } catch (error) {
+          toast.error(
+            `Failed to create work package ${workPackage.name}: ${error instanceof Error ? error.message : error}`
+          );
         }
       }
+      if (createdWorkPackageCount > 0) toast.success(`Successfully created ${createdWorkPackageCount} work package(s)`);
+
+      let createdTaskCount = 0;
+      for (const task of createdTasks) {
+        const taskPayload: CreateTaskPayload = {
+          wbsNum: task.wbsNum,
+          title: task.title,
+          priority: task.priority,
+          status: task.status,
+          assignees: task.assignees?.map((user) => user.userId) || [],
+          notes: task.notes || '',
+          labelIds: task.labels.map((l) => l.taskLabelId),
+          blockedByIds: task.blockedBy.map((b) => b.taskId),
+          deadline: task.deadline ? dateToMidnightUTC(task.deadline).toISOString() : undefined,
+          startDate: task.startDate ? dateToMidnightUTC(task.startDate).toISOString() : undefined
+        };
+
+        try {
+          await createTask(taskPayload);
+          createdTaskCount++;
+        } catch (error) {
+          console.error('Error creating task:', error);
+          toast.error(`Failed to create task: ${task.title}`);
+        }
+      }
+      if (createdTaskCount > 0) toast.success(`Successfully created ${createdTaskCount} task(s)`);
+
+      let editedTaskCount = 0;
+      for (const task of editedTasks) {
+        const taskPayload: TaskPayload = {
+          wbsNum: task.wbsNum,
+          taskId: task.taskId,
+          title: task.title,
+          priority: task.priority,
+          notes: task.notes || '',
+          labelIds: task.labels.map((l) => l.taskLabelId),
+          blockedByIds: task.blockedBy.map((b) => b.taskId),
+          deadline: task.deadline,
+          startDate: task.startDate
+        };
+
+        try {
+          await editTask(taskPayload);
+          editedTaskCount++;
+        } catch (error) {
+          console.error('Error editing task:', error);
+          toast.error(`Failed to edit task: ${task.title}`);
+        }
+      }
+      if (editedTaskCount > 0) toast.success(`Successfully updated ${editedTaskCount} task(s)`);
 
       handleClose(false);
     } catch (e) {

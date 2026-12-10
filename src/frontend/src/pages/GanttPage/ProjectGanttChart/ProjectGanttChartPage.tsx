@@ -58,6 +58,9 @@ import { v4 as uuidv4 } from 'uuid';
 import { projectWbsPipe } from '../../../utils/pipes';
 import { useCurrentUser } from '../../../hooks/users.hooks';
 
+// how long to wait after the last keystroke before rebuilding the chart for a search
+const SEARCH_DEBOUNCE_MS = 300;
+
 const getElementId = (element: BaseWbsElement | GanttProjectTask) => {
   return (element as BaseWbsElement).id ?? (element as GanttProjectTask).taskId;
 };
@@ -83,6 +86,11 @@ const ProjectGanttChartPage: FC = () => {
   const { selectedCar, allCars, isLoading: carFilterLoading } = useGlobalCarFilter();
   const { isLoading: teamsIsLoading, isError: teamsIsError, data: teams, error: teamsError } = useAllTeams();
   const [searchText, setSearchText] = useState<string>('');
+  const [debouncedSearchText, setDebouncedSearchText] = useState(searchText);
+  useEffect(() => {
+    const timeout = setTimeout(() => setDebouncedSearchText(searchText), SEARCH_DEBOUNCE_MS);
+    return () => clearTimeout(timeout);
+  }, [searchText]);
   const [addedProjects, setAddedProjects] = useState<ProjectGanttItem[]>([]);
   const [showAddProjectModal, setShowAddProjectModal] = useState(false);
   const [showAddWorkPackageModal, setShowAddWorkPackageModal] = useState(false);
@@ -139,7 +147,7 @@ const ProjectGanttChartPage: FC = () => {
     };
 
     if (projects && teams) {
-      requestRefresh(projects, teams, editedProjects, addedProjects, { ...filters, showCars }, searchText);
+      requestRefresh(projects, teams, editedProjects, addedProjects, { ...filters, showCars }, debouncedSearchText);
     }
   }, [
     teams,
@@ -150,7 +158,7 @@ const ProjectGanttChartPage: FC = () => {
     editedProjects,
     filters,
     showCars,
-    searchText,
+    debouncedSearchText,
     history
   ]);
 
