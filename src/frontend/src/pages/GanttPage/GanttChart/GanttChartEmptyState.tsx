@@ -11,8 +11,8 @@ interface GanttChartEmptyStateProps {
 }
 
 /**
- * Shown in place of the chart when the current filters match no projects, so a
- * filtered-to-nothing chart isn't mistaken for a page that failed to load.
+ * Shown in place of the chart when there are no projects to show, so an empty chart isn't
+ * mistaken for a page that failed to load. Lists the active filters, if any, with a way to reset them.
  */
 const GanttChartEmptyState = ({ activeFilters, onReset }: GanttChartEmptyStateProps) => {
   return (
@@ -27,11 +27,11 @@ const GanttChartEmptyState = ({ activeFilters, onReset }: GanttChartEmptyStatePr
         px: 2
       }}
     >
-      <Typography variant="h6" fontWeight={400}>
-        No projects match the current filters
-      </Typography>
-      {activeFilters.length > 0 && (
+      {activeFilters.length > 0 ? (
         <>
+          <Typography variant="h6" fontWeight={400}>
+            No projects match the current filters
+          </Typography>
           <Typography variant="body2" color="text.secondary">
             Active filters:
           </Typography>
@@ -40,11 +40,15 @@ const GanttChartEmptyState = ({ activeFilters, onReset }: GanttChartEmptyStatePr
               <Chip key={`${filter.label}-${filter.value}`} size="small" label={`${filter.label}: ${filter.value}`} />
             ))}
           </Box>
+          <Button variant="contained" onClick={onReset}>
+            Reset Filters
+          </Button>
         </>
+      ) : (
+        <Typography variant="h6" fontWeight={400}>
+          No projects to show
+        </Typography>
       )}
-      <Button variant="contained" onClick={onReset}>
-        Reset Filters
-      </Button>
     </Box>
   );
 };
