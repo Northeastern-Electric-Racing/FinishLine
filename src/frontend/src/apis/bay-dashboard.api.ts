@@ -67,7 +67,7 @@ export const getBayDashboardOverdueWorkPackages = (slug: string) => {
 };
 
 /**
- * Fetches minutes until the next Green Line train at Northeastern and Orange Line train at Ruggles,
+ * Fetches seconds until the next Green Line train at Northeastern University and Orange Line train at Ruggles,
  * for the TV's MBTA widget. Consistent data for every organization.
  */
 export const getMbtaNextTrains = () => {

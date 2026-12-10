@@ -44,7 +44,7 @@ const flashSx = {
 };
 
 /**
- * Counts a MBTA line's seconds down by how long ago the response arrived, so the TV ticks between the 10 sec refreshes
+ * Counts one direction's seconds down by how long ago the MBTA response arrived, so the TV ticks between the 10 sec refreshes
  */
 const countDown = (direction: { seconds: number | null }, elapsedSeconds: number) => ({
   seconds: direction.seconds === null ? null : Math.max(0, direction.seconds - elapsedSeconds)
@@ -84,7 +84,7 @@ const DirectionTime: React.FC<{ destination: string; seconds: number | null; col
 }) => {
   const minutes = seconds === null ? null : Math.floor(seconds / 60);
   // 4 minutes flashes at 4:02, 4:01 and 4:00, and then shows 3
-  const isAboutToDrop = seconds !== null && minutes !== null && minutes > 0 && seconds % 60 < FLASH_SECONDS;
+  const isAboutToDrop = seconds !== null && seconds >= 60 && seconds % 60 < FLASH_SECONDS;
 
   return (
     <Stack sx={{ flex: 1, minWidth: 0 }}>
@@ -168,7 +168,7 @@ interface MbtaTrackerWidgetViewProps {
 }
 
 /**
- * The next Green Line train at Northeastern and Orange Line train at Ruggles, in both directions.
+ * The next Green Line train at Northeastern University and Orange Line train at Ruggles, in both directions.
  * A line with a service disruption shows MBTA's alert in place of its times.
  */
 const MbtaTrackerWidgetView: React.FC<MbtaTrackerWidgetViewProps> = ({ trains, elapsedSeconds, isLoading, isError }) => {

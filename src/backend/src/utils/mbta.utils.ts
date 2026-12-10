@@ -206,7 +206,7 @@ const EMPTY_LINE_STATUS: MbtaLineStatus = { inbound: { seconds: null }, outbound
 const NO_TRAINS: PublicBayDashboardMbtaTrains = { greenLine: EMPTY_LINE_STATUS, orangeLine: EMPTY_LINE_STATUS };
 
 /**
- * Seconds until the next Green Line (E) train at Northeastern and Orange Line train at Ruggles, in both directions.
+ * Seconds until the next Green Line (E) train at Northeastern University and Orange Line train at Ruggles, in both directions.
  * If MBTA_API_KEY isn't set or MBTA can't be reached, every line comes back with null seconds.
  */
 export const getMbtaTrains = async (): Promise<PublicBayDashboardMbtaTrains> => {

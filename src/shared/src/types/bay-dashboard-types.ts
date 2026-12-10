@@ -157,7 +157,7 @@ export interface MbtaLineStatus {
 }
 
 /**
- * Next Green Line train at Northeastern and next Orange Line train at Ruggles, for the bay dashboard MBTA widget.
+ * Next Green Line train at Northeastern University and next Orange Line train at Ruggles, for the bay dashboard MBTA widget.
  */
 export interface PublicBayDashboardMbtaTrains {
   greenLine: MbtaLineStatus;
