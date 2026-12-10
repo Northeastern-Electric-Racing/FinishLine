@@ -1072,7 +1072,7 @@ export const apiUrls = {
   dateMarkersCreate,
   dateMarkerEdit,
   dateMarkerDelete,
-  
+
   bayDashboardEvents,
   bayDashboardConfig,
   bayDashboardCountdowns,
