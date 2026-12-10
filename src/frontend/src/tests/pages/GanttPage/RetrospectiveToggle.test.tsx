@@ -15,6 +15,16 @@ describe('RetrospectiveToggle', () => {
     expect(await screen.findByRole('tooltip')).toHaveTextContent('Retrospective');
   });
 
+  it('shows the tooltip as a red label', async () => {
+    render(<RetrospectiveToggle checked={false} onChange={vi.fn()} />);
+
+    fireEvent.mouseOver(screen.getByRole('checkbox', { name: 'Retrospective' }));
+
+    const tooltip = await screen.findByRole('tooltip');
+    expect(tooltip.querySelector('.MuiTooltip-tooltip')).toHaveStyle({ backgroundColor: '#ef4345' });
+    expect(tooltip.querySelector('.MuiTooltip-arrow')).toBeInTheDocument();
+  });
+
   it('reports the new value when toggled', () => {
     const onChange = vi.fn();
     render(<RetrospectiveToggle checked={false} onChange={onChange} />);
