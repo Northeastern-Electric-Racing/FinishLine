@@ -182,6 +182,7 @@ export type ExceptionObjectNames =
   | 'Organization'
   | 'Car'
   | 'Milestone'
+  | 'Date Marker'
   | 'Faq'
   | 'Checklist'
   | 'Checklist Item'
@@ -228,4 +229,8 @@ export type ExceptionObjectNames =
   | 'Notification Channel'
   | 'Dashboard'
   | 'Team Join Request'
-  | 'Slack Channel';
+  | 'Executive Summary'
+  | 'Competition Performance'
+  | 'Slack Channel'
+  | 'Team Join Request'
+  | 'Bay Dashboard Countdown';

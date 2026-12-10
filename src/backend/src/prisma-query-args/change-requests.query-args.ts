@@ -1,9 +1,9 @@
 import { Prisma } from '@prisma/client';
 import { getUserQueryArgs } from './user.query-args.js';
-import { getWorkPackageQueryArgs } from './work-packages.query-args.js';
+import { getBaseWorkPackageQueryArgs } from './work-packages.query-args.js';
 import { getReimbursementProductOtherReasonQueryArgs } from './reimbursement-product-other-reason.query-args.js';
 import { getAccountCodeQueryArgs } from './account-code.query-args.js';
-import { getTeamQueryArgs } from './teams.query-args.js';
+import { getBaseTeamQueryArgs } from './teams.query-args.js';
 
 export type ChangeRequestQueryArgs = ReturnType<typeof getChangeRequestQueryArgs>;
 export type ChangeRequestWithProjectAndWorkPackageQueryArgs = ReturnType<
@@ -17,7 +17,7 @@ export type ProjectProposedChangesQueryArgs = ReturnType<typeof getProjectPropos
 const getProjectProposedChangesQueryArgs = (organizationId: string) =>
   Prisma.validator<Prisma.Project_Proposed_ChangesDefaultArgs>()({
     include: {
-      teams: getTeamQueryArgs(organizationId),
+      teams: getBaseTeamQueryArgs(),
       car: { select: { wbsElement: { select: { carNumber: true } } } },
       workPackageProposedChanges: getWorkPackageProposedChangesQueryArgs(organizationId)
     }
@@ -117,7 +117,7 @@ const getWbsProposedChangesQueryArgs = (organizationId: string) =>
           carId: true,
           summary: true,
           budget: true,
-          teams: getTeamQueryArgs(organizationId),
+          teams: getBaseTeamQueryArgs(),
           car: { select: { wbsElement: { select: { carNumber: true } } } },
           workPackageProposedChanges: getWorkPackageProposedChangesQueryArgs(organizationId)
         }
@@ -148,10 +148,7 @@ export const getChangeRequestQueryArgs = (organizationId: string) =>
       },
       budgetChangeRequest: true,
       deletedBy: getUserQueryArgs(organizationId),
-      requestedReviewers: getUserQueryArgs(organizationId),
-      leadershipChangeRequest: {
-        include: { lead: getUserQueryArgs(organizationId), manager: getUserQueryArgs(organizationId) }
-      }
+      requestedReviewers: getUserQueryArgs(organizationId)
     }
   });
 
@@ -171,8 +168,11 @@ export const getManyChangeRequestQueryArgs = (organizationId: string) =>
       budgetChangeRequest: true,
       deletedBy: getUserQueryArgs(organizationId),
       requestedReviewers: getUserQueryArgs(organizationId),
-      leadershipChangeRequest: {
-        include: { lead: getUserQueryArgs(organizationId), manager: getUserQueryArgs(organizationId) }
+      wbsProposedChanges: {
+        select: {
+          projectProposedChanges: { select: { budget: true } },
+          workPackageProposedChanges: { select: { startDate: true, duration: true } }
+        }
       }
     }
   });
@@ -224,7 +224,18 @@ export const getChangeRequestWithProjectAndWorkPackageQueryArgs = (organizationI
       submitter: getUserQueryArgs(organizationId),
       wbsElement: {
         include: {
-          workPackage: getWorkPackageQueryArgs(organizationId),
+          workPackage: {
+            select: {
+              ...getBaseWorkPackageQueryArgs().select,
+              // teams are notified on slack and named by team type on the change request
+              project: {
+                select: {
+                  wbsElement: { select: { name: true } },
+                  teams: { select: { slackId: true, teamType: { select: { name: true } } } }
+                }
+              }
+            }
+          },
           project: { include: { teams: true } },
           descriptionBullets: { where: { dateDeleted: null } },
           links: { where: { dateDeleted: null } }
@@ -249,9 +260,6 @@ export const getChangeRequestWithProjectAndWorkPackageQueryArgs = (organizationI
       },
       budgetChangeRequest: true,
       deletedBy: getUserQueryArgs(organizationId),
-      requestedReviewers: getUserQueryArgs(organizationId),
-      leadershipChangeRequest: {
-        include: { lead: getUserQueryArgs(organizationId), manager: getUserQueryArgs(organizationId) }
-      }
+      requestedReviewers: getUserQueryArgs(organizationId)
     }
   });
