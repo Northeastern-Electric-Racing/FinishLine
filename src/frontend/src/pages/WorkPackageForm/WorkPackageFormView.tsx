@@ -169,7 +169,7 @@ const WorkPackageFormView: React.FC<WorkPackageFormViewProps> = ({
         ? { why: 'Decided to extend timeline after design review' }
         : query.get('createWP')
           ? { why: 'Creating a Work Package on this Project' }
-          : { why: '' }
+          : { why: '', timelineChangeFromUnmarkedBlocker: false }
   });
 
   useEffect(() => {
@@ -198,6 +198,10 @@ const WorkPackageFormView: React.FC<WorkPackageFormViewProps> = ({
     ? !isSameDay(watchedStartDate, defaultValues.startDate) ||
       watchedDuration !== defaultValues.duration ||
       JSON.stringify(watchedDescriptionBullets) !== JSON.stringify(defaultValues.descriptionBullets)
+    : false;
+
+  const timelineChanged = defaultValues
+    ? !isSameDay(watchedStartDate, defaultValues.startDate) || watchedDuration !== defaultValues.duration
     : false;
 
   // lead and manager apply directly now, same as name, stage and blocked by
@@ -250,10 +254,14 @@ const WorkPackageFormView: React.FC<WorkPackageFormViewProps> = ({
       };
 
       if (changeRequestFormInput) {
+        const { timelineChangeFromUnmarkedBlocker, ...crInput } = changeRequestFormInput;
         await createWorkPackageScopeCR({
-          ...changeRequestFormInput,
+          ...crInput,
           wbsNum: wbsElement.wbsNum,
-          workPackageProposedChanges: { ...payload }
+          workPackageProposedChanges: {
+            ...payload,
+            timelineChangeFromUnmarkedBlocker: timelineChanged && !!timelineChangeFromUnmarkedBlocker
+          }
         });
         toast.success('Change request submitted successfully');
         history.push(routes.CHANGE_REQUESTS_OVERVIEW);
@@ -373,6 +381,7 @@ const WorkPackageFormView: React.FC<WorkPackageFormViewProps> = ({
         wbsNum={wbsPipe(wbsElement.wbsNum)}
         open={isModalOpen}
         changeRequestFormReturn={changeRequestFormMethods}
+        showUnmarkedBlockerCheckbox={timelineChanged}
       />
     </form>
   );

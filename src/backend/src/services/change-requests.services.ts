@@ -1182,6 +1182,7 @@ export default class ChangeRequestsService {
                   duration,
                   startDate: new Date(startDate),
                   stage,
+                  timelineChangeFromUnmarkedBlocker: workPackageProposedChanges.timelineChangeFromUnmarkedBlocker ?? false,
                   blockedBy: {
                     connect: validationResult.validatedBlockedBys.map((wbsNumber) => ({
                       wbsNumber: {
