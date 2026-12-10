@@ -308,6 +308,7 @@ const ProjectGanttChartPage: FC = () => {
     //TODO Filter by gantt collection
     setAddedProjects([]);
     setEditedProjects([]);
+    setGanttChanges([]);
     setSelectedTeam(undefined);
     setSelectedProject(undefined);
   };
@@ -646,6 +647,10 @@ const ProjectGanttChartPage: FC = () => {
 
   /* **************************************************** */
 
+  // edits that haven't been saved or cancelled yet; switching to the read-only retrospective view would hide them
+  const hasUnsavedEdits =
+    ganttChanges.length > 0 || editedProjects.length > 0 || addedProjects.length > 0 || requestEventChanges.length > 0;
+
   const allWorkPackages: { startDate: Date; endDate: Date }[] =
     isRetro && retroProjects
       ? retroProjects.flatMap((project) => project.workPackages)
@@ -702,7 +707,7 @@ const ProjectGanttChartPage: FC = () => {
       <PageLayout
         title={isRetro ? 'Retrospective' : 'Gantt Chart'}
         titleColor={isRetro ? theme.palette.primary.main : undefined}
-        titleAdornment={<RetrospectiveToggle checked={isRetro} onChange={setIsRetro} />}
+        titleAdornment={<RetrospectiveToggle checked={isRetro} onChange={setIsRetro} disabled={hasUnsavedEdits} />}
         chips={chips}
         headerRight={headerRight}
         titleColumns={3}

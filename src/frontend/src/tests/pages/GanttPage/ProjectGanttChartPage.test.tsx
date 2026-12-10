@@ -14,7 +14,7 @@ import * as userHooks from '../../../hooks/users.hooks';
 import * as retrospectiveHooks from '../../../hooks/retrospective.hooks';
 import { RETROSPECTIVE_MODE_STORAGE_KEY } from '../../../hooks/gantt.hooks';
 import ProjectGanttChartPage from '../../../pages/GanttPage/ProjectGanttChart/ProjectGanttChartPage';
-import { ProjectGanttItem, RetrospectiveProject, TeamPreview, TeamType } from 'shared';
+import { ProjectGanttItem, RetrospectiveProject, TeamPreview, TeamType, WbsElementStatus } from 'shared';
 import { ToastContext } from '../../../components/Toast/ToastProvider';
 
 // a stable value, like the real context provides; a new object every render would loop the page's car filter effect
@@ -40,10 +40,45 @@ vi.mock('../../../layouts/PageTitle/PageBreadcrumbs', () => ({
   default: () => <div>page-breadcrumbs</div>
 }));
 
-// the chart itself is covered elsewhere; here we only care whether it's editable
+const testProject: ProjectGanttItem = {
+  id: 'project-1',
+  name: 'Test Project',
+  wbsNum: { carNumber: 1, projectNumber: 1, workPackageNumber: 0 },
+  status: WbsElementStatus.Active,
+  workPackages: [],
+  tasks: [],
+  budget: 0,
+  summary: '',
+  teams: [],
+  duration: 1,
+  wbsElementId: 'wbs-1'
+};
+
+interface MockGanttChartProps {
+  editability?: { onCreateChange: (change: unknown) => void; onCancelChanges: (collection?: unknown) => void };
+}
+
+// the chart itself is covered elsewhere; here we only care whether it's editable, plus buttons that drive the page's
+// own edit callbacks. testProject is read on click, after this file has finished loading
 vi.mock('../../../pages/GanttPage/GanttChart/GanttChart', () => ({
   __esModule: true,
-  default: ({ editability }: { editability?: unknown }) => <div>{editability ? 'editable chart' : 'read-only chart'}</div>
+  default: ({ editability }: MockGanttChartProps) => (
+    <div>
+      {editability ? 'editable chart' : 'read-only chart'}
+      {editability && (
+        <>
+          <button
+            onClick={() =>
+              editability.onCreateChange({ id: 'change-1', element: testProject, type: 'shift-by-days', days: 7 })
+            }
+          >
+            make edit
+          </button>
+          <button onClick={() => editability.onCancelChanges()}>cancel edits</button>
+        </>
+      )}
+    </div>
+  )
 }));
 
 const renderComponent = () => {
@@ -61,7 +96,9 @@ describe('ProjectGanttChartPage retrospective toggle', () => {
   beforeEach(() => {
     sessionStorage.clear();
     vi.spyOn(userHooks, 'useCurrentUser').mockReturnValue(exampleAuthenticatedAdminUser);
-    vi.spyOn(projectHooks, 'useAllProjectsGantt').mockReturnValue(mockUseQueryResult<ProjectGanttItem[]>(false, false, []));
+    vi.spyOn(projectHooks, 'useAllProjectsGantt').mockReturnValue(
+      mockUseQueryResult<ProjectGanttItem[]>(false, false, [testProject])
+    );
     vi.spyOn(teamHooks, 'useAllTeams').mockReturnValue(mockUseQueryResult<TeamPreview[]>(false, false, []));
     vi.spyOn(teamTypeHooks, 'useAllTeamTypes').mockReturnValue(mockUseQueryResult<TeamType[]>(false, false, []));
     vi.spyOn(retrospectiveHooks, 'useGetRetrospectiveTimelines').mockReturnValue(
@@ -120,5 +157,22 @@ describe('ProjectGanttChartPage retrospective toggle', () => {
     expect(screen.getByText('Gantt Chart')).toBeInTheDocument();
     expect(screen.getByText('editable chart')).toBeInTheDocument();
     expect(sessionStorage.getItem(RETROSPECTIVE_MODE_STORAGE_KEY)).toBe('false');
+  });
+
+  it('disables the toggle while there are unsaved edits', () => {
+    renderComponent();
+
+    fireEvent.click(screen.getByRole('button', { name: 'make edit' }));
+
+    expect(screen.getByRole('checkbox', { name: 'Retrospective' })).toBeDisabled();
+  });
+
+  it('enables the toggle again once the edits are cancelled', () => {
+    renderComponent();
+    fireEvent.click(screen.getByRole('button', { name: 'make edit' }));
+
+    fireEvent.click(screen.getByRole('button', { name: 'cancel edits' }));
+
+    expect(screen.getByRole('checkbox', { name: 'Retrospective' })).toBeEnabled();
   });
 });
