@@ -899,7 +899,7 @@ describe('Change Request Tests', () => {
       await prisma.user_Settings.create({ data: { userId: manager.userId, slackId: 'MANAGER_SLACK_ID' } });
 
       const upstreamWp = await prisma.work_Package.findUniqueOrThrow({ where: { workPackageId } });
-      projectId = upstreamWp.projectId;
+      ({ projectId } = upstreamWp);
       dependent = await createTestWorkPackage(user, orgId, projectId, 2, 1, 2);
       await prisma.wBS_Element.update({
         where: { wbsElementId: dependent.wbsElementId },
@@ -927,7 +927,7 @@ describe('Change Request Tests', () => {
         await sendCascadeTimelineChangeNotification(upstreamChange(newStartDate, 4));
 
         expect(sendMessageSpy).toHaveBeenCalledTimes(1);
-        const [channel, message, link] = sendMessageSpy.mock.calls[0];
+        const [[channel, message, link]] = sendMessageSpy.mock.calls;
         expect(channel).toEqual('TEAM_CHANNEL');
         expect(message).toContain('<@LEAD_SLACK_ID> <@MANAGER_SLACK_ID>');
         expect(message).toContain(`changed its timeline from ${timeline(startDate, 4)} to ${timeline(newStartDate, 4)}`);
@@ -998,7 +998,7 @@ describe('Change Request Tests', () => {
         );
 
         expect(cascadeSpy).toHaveBeenCalledTimes(1);
-        const change = cascadeSpy.mock.calls[0][0];
+        const [[change]] = cascadeSpy.mock.calls;
         expect(change.wbsElementId).toEqual(wpWbsElementId);
         expect(change.oldStartDate).toEqual(startDate);
         expect(change.newStartDate).toEqual(newStartDate);
@@ -1010,7 +1010,7 @@ describe('Change Request Tests', () => {
         await ChangeRequestsService.createStageGateChangeRequest(user, 2, 1, 1, true, new Date('2024-01-15'), organization);
 
         expect(cascadeSpy).toHaveBeenCalledTimes(1);
-        const change = cascadeSpy.mock.calls[0][0];
+        const [[change]] = cascadeSpy.mock.calls;
         expect(change.oldDuration).toEqual(4);
         expect(change.newDuration).toEqual(2);
       });
@@ -1052,7 +1052,7 @@ describe('Change Request Tests', () => {
         await ChangeRequestsService.reviewChangeRequest(user, cr.crId, true, organization, 'approved');
 
         expect(cascadeSpy).toHaveBeenCalledTimes(1);
-        const change = cascadeSpy.mock.calls[0][0];
+        const [[change]] = cascadeSpy.mock.calls;
         expect(change.newStartDate).toEqual(new Date('2024-02-01'));
         expect(change.oldDuration).toEqual(4);
         expect(change.newDuration).toEqual(6);
