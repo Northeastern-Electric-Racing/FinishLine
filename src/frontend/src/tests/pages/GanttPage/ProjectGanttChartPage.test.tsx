@@ -35,6 +35,17 @@ vi.mock('../../../pages/GanttPage/ProjectGanttChart/AddGanttTaskModal', () => ({
   default: () => null
 }));
 
+// the real picker won't produce an Invalid Date in jsdom, so this stand-in hands the page's onChange exact values
+vi.mock('@mui/x-date-pickers', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@mui/x-date-pickers')>()),
+  DatePicker: ({ label, onChange }: { label: string; onChange: (date: Date | null) => void }) => (
+    <div aria-label={label}>
+      <button onClick={() => onChange(new Date(NaN))}>pick impossible date</button>
+      <button onClick={() => onChange(new Date(2026, 2, 15))}>pick Mar 15 2026</button>
+    </div>
+  )
+}));
+
 vi.mock('../../../layouts/PageTitle/PageBreadcrumbs', () => ({
   __esModule: true,
   default: () => <div>page-breadcrumbs</div>
@@ -174,5 +185,34 @@ describe('ProjectGanttChartPage retrospective toggle', () => {
     fireEvent.click(screen.getByRole('button', { name: 'cancel edits' }));
 
     expect(screen.getByRole('checkbox', { name: 'Retrospective' })).toBeEnabled();
+  });
+
+  it('shows the error page when the projects fail to load', () => {
+    vi.spyOn(projectHooks, 'useAllProjectsGantt').mockReturnValue(
+      mockUseQueryResult<ProjectGanttItem[]>(false, true, undefined, new Error('projects broke'))
+    );
+
+    renderComponent();
+
+    expect(screen.getByText('projects broke')).toBeInTheDocument();
+  });
+
+  it('ignores an impossible retro start date instead of crashing', () => {
+    sessionStorage.setItem(RETROSPECTIVE_MODE_STORAGE_KEY, 'true');
+    renderComponent();
+
+    fireEvent.click(screen.getByRole('button', { name: 'pick impossible date' }));
+
+    expect(screen.getByRole('heading', { name: 'Retrospective' })).toBeInTheDocument();
+    expect(retrospectiveHooks.useGetRetrospectiveTimelines).toHaveBeenLastCalledWith(undefined, undefined, true);
+  });
+
+  it('uses a valid retro start date', () => {
+    sessionStorage.setItem(RETROSPECTIVE_MODE_STORAGE_KEY, 'true');
+    renderComponent();
+
+    fireEvent.click(screen.getByRole('button', { name: 'pick Mar 15 2026' }));
+
+    expect(retrospectiveHooks.useGetRetrospectiveTimelines).toHaveBeenLastCalledWith(new Date(2026, 2, 15), undefined, true);
   });
 });

@@ -212,15 +212,14 @@ const ProjectGanttChartPage: FC = () => {
     setFilters(newFilters);
   };
 
-  if (projectsIsLoading || teamTypesIsLoading || teamsIsLoading || carFilterLoading || !teams || !projects || !teamTypes)
-    return <LoadingIndicator />;
-  if (isRetro && (retroProjectsIsLoading || !retroProjects)) {
-    if (retroProjectsIsError) return <ErrorPage message={retroProjectsError.message} />;
-    return <LoadingIndicator />;
-  }
+  // errors first: a failed query has no data, so checking for missing data first would leave the page loading forever
   if (projectsIsError) return <ErrorPage message={projectsError.message} />;
   if (teamTypesIsError) return <ErrorPage message={teamTypesError.message} />;
   if (teamsIsError) return <ErrorPage message={teamsError.message} />;
+  if (isRetro && retroProjectsIsError) return <ErrorPage message={retroProjectsError.message} />;
+  if (projectsIsLoading || teamTypesIsLoading || teamsIsLoading || carFilterLoading || !teams || !projects || !teamTypes)
+    return <LoadingIndicator />;
+  if (isRetro && (retroProjectsIsLoading || !retroProjects)) return <LoadingIndicator />;
 
   const carFilterHandler = (car: number) => {
     return (event: ChangeEvent<HTMLInputElement>) => {
@@ -674,7 +673,11 @@ const ProjectGanttChartPage: FC = () => {
         <DatePicker
           value={filters.startDate ?? null}
           label={'Start Date For Retro'}
-          onChange={(date) => handleSetGanttFilters({ ...filters, startDate: date ?? undefined })}
+          onChange={(date) => {
+            // incomplete or impossible dates come through as Invalid Date, which can't go in the URL
+            if (date && isNaN(date.getTime())) return;
+            handleSetGanttFilters({ ...filters, startDate: date ?? undefined });
+          }}
           sx={{ width: 400 }}
         />
       )}
