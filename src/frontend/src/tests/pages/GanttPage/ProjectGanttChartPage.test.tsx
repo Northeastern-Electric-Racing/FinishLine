@@ -127,7 +127,7 @@ describe('ProjectGanttChartPage retrospective toggle', () => {
     expect(screen.getByText('Gantt Chart')).toBeInTheDocument();
     expect(screen.queryByText('Retrospective')).not.toBeInTheDocument();
     expect(screen.getByRole('checkbox', { name: 'Retrospective' })).not.toBeChecked();
-    expect(screen.queryByLabelText('Start Date For Retro')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Retro Start')).not.toBeInTheDocument();
     expect(screen.getByText('editable chart')).toBeInTheDocument();
     // the retrospective data isn't fetched until the toggle is on
     expect(retrospectiveHooks.useGetRetrospectiveTimelines).toHaveBeenLastCalledWith(undefined, undefined, false);
@@ -142,7 +142,7 @@ describe('ProjectGanttChartPage retrospective toggle', () => {
     expect(title).toBeInTheDocument();
     expect(title).toHaveStyle({ color: '#ef4345' });
     expect(screen.queryByText('Gantt Chart')).not.toBeInTheDocument();
-    expect(screen.getByLabelText('Start Date For Retro')).toBeInTheDocument();
+    expect(screen.getByLabelText('Retro Start')).toBeInTheDocument();
     expect(screen.getByText('read-only chart')).toBeInTheDocument();
     expect(retrospectiveHooks.useGetRetrospectiveTimelines).toHaveBeenLastCalledWith(undefined, undefined, true);
   });

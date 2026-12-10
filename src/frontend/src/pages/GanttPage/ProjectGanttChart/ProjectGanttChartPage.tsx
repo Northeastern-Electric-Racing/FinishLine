@@ -672,13 +672,15 @@ const ProjectGanttChartPage: FC = () => {
       {isRetro && (
         <DatePicker
           value={filters.startDate ?? null}
-          label={'Start Date For Retro'}
+          label={'Retro Start'}
           onChange={(date) => {
             // incomplete or impossible dates come through as Invalid Date, which can't go in the URL
             if (date && isNaN(date.getTime())) return;
             handleSetGanttFilters({ ...filters, startDate: date ?? undefined });
           }}
-          sx={{ width: 400 }}
+          // small, like the search bar and view window dropdown, so the header doesn't grow when retro turns on
+          slotProps={{ textField: { size: 'small' } }}
+          sx={{ width: 230 }}
         />
       )}
       <GanttChartFiltersButton
