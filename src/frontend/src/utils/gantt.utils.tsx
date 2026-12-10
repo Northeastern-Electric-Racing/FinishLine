@@ -812,16 +812,21 @@ export const transformProjectToGanttTask = (
   };
 };
 
-// a retrospective project's work package rows are dependency trees starting from its unblocked work packages
+// a retrospective project has the same rows as on the standard chart (every work package, then its tasks), with each
+// work package also carrying its original dates
 export const transformRetrospectiveProjectToGanttTask = (
   project: RetrospectiveProject,
   hideTasks: boolean = false
 ): GanttTask<BaseWbsElement | GanttProjectTask> => {
+  const projectTask = transformProjectToGanttTask(project, hideTasks);
+  const taskList = hideTasks ? [] : project.tasks;
+
   return {
-    ...transformProjectToGanttTask(project, hideTasks),
-    children: project.workPackages
-      .filter((wp) => !wp.isBlocked)
-      .map((wp) => transformRetrospectiveWorkPackageToGanttTask(wp, project.workPackages)),
+    ...projectTask,
+    children: [
+      ...project.workPackages.map((wp) => transformRetrospectiveWorkPackageToGanttTask(wp, project.workPackages)),
+      ...taskList.map((task) => transformTaskToGanttTask(task, projectTask.end))
+    ],
     retro: {
       comparativeEnd: project.originalEndDate,
       comparativeStart: project.originalStartDate

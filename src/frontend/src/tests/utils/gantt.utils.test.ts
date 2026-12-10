@@ -21,9 +21,10 @@ import {
   GanttTimeUnit,
   GanttTimeWindow,
   GANTT_MIN_ELEMENT_PX,
-  getDrawnEnd
+  getDrawnEnd,
+  transformRetrospectiveProjectToGanttTask
 } from '../../utils/gantt.utils';
-import { WbsNumber } from 'shared';
+import { GanttProjectTask, RetrospectiveProject, RetrospectiveWorkPackage, WbsNumber } from 'shared';
 
 const exampleWBS1: WbsNumber = {
   carNumber: 0,
@@ -271,5 +272,85 @@ describe('Gantt drawn end', () => {
 
   it('covers the whole end day when the end is inclusive', () => {
     expect(getDrawnEnd({ end: new Date(2026, 2, 9), endIsInclusive: true })).toEqual(new Date(2026, 2, 10));
+  });
+});
+
+describe('Retrospective project rows', () => {
+  const wbs = (workPackageNumber: number): WbsNumber => ({ carNumber: 1, projectNumber: 1, workPackageNumber });
+
+  // WP 1 blocks WP 2, so WP 2 is waiting on WP 1
+  const wp1 = {
+    id: 'wp-1',
+    name: 'WP 1',
+    wbsNum: wbs(1),
+    startDate: new Date(2026, 2, 2),
+    endDate: new Date(2026, 2, 16),
+    blocking: [wbs(2)],
+    events: [],
+    isBlocked: false,
+    originalStartDate: new Date(2026, 1, 23),
+    originalDuration: 2
+  } as unknown as RetrospectiveWorkPackage;
+  const wp2 = {
+    ...wp1,
+    id: 'wp-2',
+    name: 'WP 2',
+    wbsNum: wbs(2),
+    startDate: new Date(2026, 2, 16),
+    endDate: new Date(2026, 2, 30),
+    blocking: [],
+    isBlocked: true,
+    originalStartDate: new Date(2026, 2, 9)
+  } as unknown as RetrospectiveWorkPackage;
+  const task = {
+    taskId: 'task-1',
+    title: 'Order parts',
+    wbsNum: wbs(0),
+    startDate: new Date(2026, 2, 3),
+    deadline: new Date(2026, 2, 10),
+    createdBy: { userId: 'u', firstName: 'A', lastName: 'B' },
+    assignees: []
+  } as unknown as GanttProjectTask;
+  const project = {
+    id: 'project-1',
+    name: 'Project',
+    wbsNum: wbs(0),
+    teams: [],
+    workPackages: [wp1, wp2],
+    tasks: [task],
+    originalStartDate: new Date(2026, 1, 23),
+    originalEndDate: new Date(2026, 2, 23)
+  } as unknown as RetrospectiveProject;
+
+  it('has a row for every work package, including ones waiting on another, then the tasks', () => {
+    const rows = transformRetrospectiveProjectToGanttTask(project).children;
+
+    expect(rows.map((row) => row.name)).toEqual(['WP 1', 'WP 2', 'Order parts']);
+  });
+
+  it('gives each work package row its original dates', () => {
+    const [wp1Row, wp2Row] = transformRetrospectiveProjectToGanttTask(project).children;
+
+    expect(wp1Row.retro).toEqual({ comparativeStart: new Date(2026, 1, 23), comparativeEnd: new Date(2026, 2, 9) });
+    expect(wp2Row.retro).toEqual({ comparativeStart: new Date(2026, 2, 9), comparativeEnd: new Date(2026, 2, 23) });
+  });
+
+  it('keeps the dependency arrow from a work package to the one waiting on it', () => {
+    const [wp1Row] = transformRetrospectiveProjectToGanttTask(project).children;
+
+    expect(wp1Row.blocking.map((row) => row.id)).toEqual(['wp-2']);
+  });
+
+  it('leaves out tasks when they are hidden', () => {
+    const rows = transformRetrospectiveProjectToGanttTask(project, true).children;
+
+    expect(rows.map((row) => row.name)).toEqual(['WP 1', 'WP 2']);
+  });
+
+  it("gives the project row the project's original dates", () => {
+    expect(transformRetrospectiveProjectToGanttTask(project).retro).toEqual({
+      comparativeStart: new Date(2026, 1, 23),
+      comparativeEnd: new Date(2026, 2, 23)
+    });
   });
 });
