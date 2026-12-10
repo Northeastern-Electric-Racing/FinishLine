@@ -21,9 +21,17 @@ const RetrospectiveToggle = ({ checked, onChange, disabled = false }: Retrospect
         arrow: { sx: { color: theme.palette.primary.main } }
       }}
     >
-      {/* MUI tooltips need a wrapper to show on a disabled element */}
-      <span>
+      {/* MUI tooltips need a wrapper to show on a disabled element; flex so it doesn't add text line spacing. */}
+      <span style={{ display: 'flex', position: 'relative', top: 4 }}>
         <NERSwitch
+          // a bit bigger than the default NERSwitch, to sit level with the large page title
+          sx={{
+            width: 44,
+            height: 24,
+            '& .MuiSwitch-thumb': { width: 20, height: 20 },
+            '& .MuiSwitch-switchBase.Mui-checked': { transform: 'translateX(20px)' },
+            '& .MuiSwitch-track': { borderRadius: 12 }
+          }}
           checked={checked}
           disabled={disabled}
           onChange={(event) => onChange(event.target.checked)}
