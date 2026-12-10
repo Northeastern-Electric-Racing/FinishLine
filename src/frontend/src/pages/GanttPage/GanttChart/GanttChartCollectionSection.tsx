@@ -26,11 +26,13 @@ const GanttChartCollectionSection = <E, T>({
 }: GanttChartCollectionSectionProps<E, T>) => {
   const theme = useTheme();
   const [isEditMode, setIsEditMode] = useState(false);
+  // a read-only chart (e.g. the retrospective view) never shows edit mode, even if this section was editing before
+  const isEditing = isEditMode && !!editability;
 
   const collectionSectionBackgroundStyle = {
     mt: 1,
     py: 1,
-    background: isEditMode ? theme.palette.divider : 'transparent',
+    background: isEditing ? theme.palette.divider : 'transparent',
     borderRadius: '0.25rem',
     width: 'fit-content'
   };
@@ -71,7 +73,7 @@ const GanttChartCollectionSection = <E, T>({
         </Typography>
         {editability && (
           <>
-            {isEditMode ? (
+            {isEditing ? (
               <Box display={'flex'} alignItems="center">
                 <Chip label="Save" onClick={handleSave} sx={{ marginRight: '10px' }} />
                 <Chip label="Cancel" onClick={handleCancel} sx={{ marginRight: '10px' }} />
@@ -88,7 +90,7 @@ const GanttChartCollectionSection = <E, T>({
       <Box key={collection.id} sx={{ my: 0, width: 'fit-content', pl: 2 }}>
         <GanttChartSection
           scale={scale}
-          isEditMode={isEditMode}
+          isEditMode={isEditing}
           createChange={editability?.onCreateChange ?? ignore}
           highlightedChange={editability?.highlightedChange}
           tasks={collection.tasks}
