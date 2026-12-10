@@ -22,12 +22,16 @@ import {
   getGanttDateBounds,
   isProjectPreview,
   reviveProjectGanttItem,
+  reviveRetrospectiveProject,
   RequestEventChange,
+  RetroGanttFilters,
   transformProjectToGanttTask,
+  transformRetrospectiveProjectToGanttTask,
   useGanttFilters
 } from '../../../utils/gantt.utils';
 import { routes } from '../../../utils/routes';
-import { Box } from '@mui/material';
+import { Box, useTheme } from '@mui/material';
+import { DatePicker } from '@mui/x-date-pickers';
 import PageLayout from '../../../components/PageLayout';
 import { SearchBar } from '../../../components/SearchBar';
 import GanttChartColorLegend from './GanttChartColorLegend';
@@ -47,7 +51,8 @@ import {
   wbsPipe,
   GanttWorkPackage,
   WorkPackageStage,
-  WbsNumber
+  WbsNumber,
+  RetrospectiveProject
 } from 'shared';
 import { useAllTeams } from '../../../hooks/teams.hooks';
 import { useAllTeamTypes } from '../../../hooks/team-types.hooks';
@@ -61,6 +66,9 @@ import { useToast } from '../../../hooks/toasts.hooks';
 import { v4 as uuidv4 } from 'uuid';
 import { projectWbsPipe } from '../../../utils/pipes';
 import { useCurrentUser } from '../../../hooks/users.hooks';
+import { useGetRetrospectiveTimelines } from '../../../hooks/retrospective.hooks';
+import { useRetrospectiveMode } from '../../../hooks/gantt.hooks';
+import RetrospectiveToggle from './RetrospectiveToggle';
 
 const getElementId = (element: BaseWbsElement | GanttProjectTask) => {
   return (element as BaseWbsElement).id ?? (element as GanttProjectTask).taskId;
@@ -69,6 +77,8 @@ const getElementId = (element: BaseWbsElement | GanttProjectTask) => {
 const ProjectGanttChartPage: FC = () => {
   const history = useHistory();
   const toast = useToast();
+  const theme = useTheme();
+  const [isRetro, setIsRetro] = useRetrospectiveMode();
 
   const {
     isLoading: projectsIsLoading,
@@ -108,6 +118,14 @@ const ProjectGanttChartPage: FC = () => {
   /******************** Filters ***************************/
   const { filters, setFilters } = useGanttFilters('project-gantt');
 
+  // only fetched while the retrospective view is on
+  const {
+    isLoading: retroProjectsIsLoading,
+    isError: retroProjectsIsError,
+    data: retroProjects,
+    error: retroProjectsError
+  } = useGetRetrospectiveTimelines(filters.startDate, filters.endDate, isRetro);
+
   // Local car filter state — resets to global selection whenever global car filter changes
   const [showCars, setShowCars] = useState<number[]>([]);
   useEffect(() => {
@@ -145,11 +163,38 @@ const ProjectGanttChartPage: FC = () => {
       );
     };
 
-    if (projects && teams) {
-      const hideTasks = (filters.hideTasks ?? false) || !windowShowsTasks;
-      requestRefresh(projects, teams, editedProjects, addedProjects, { ...filters, showCars, hideTasks }, searchText);
+    // the retrospective view is read-only, so it shows the fetched projects without any in-progress edits
+    const requestRetrospectiveRefresh = (
+      retroProjects: RetrospectiveProject[],
+      teams: TeamPreview[],
+      filters: GanttFilters,
+      searchText: string
+    ) => {
+      setCollections(
+        constructCollectionsFromTeamPreviewAndProjects(
+          teams,
+          retroProjects,
+          filters,
+          searchText,
+          transformRetrospectiveProjectToGanttTask,
+          reviveRetrospectiveProject
+        )
+      );
+    };
+
+    // the view window's task rule applies in both views, so retro filters the same way as standard
+    const ganttFilters = { ...filters, showCars, hideTasks: (filters.hideTasks ?? false) || !windowShowsTasks };
+
+    if (isRetro) {
+      if (retroProjects && teams) {
+        requestRetrospectiveRefresh(retroProjects, teams, ganttFilters, searchText);
+      }
+    } else if (projects && teams) {
+      requestRefresh(projects, teams, editedProjects, addedProjects, ganttFilters, searchText);
     }
   }, [
+    isRetro,
+    retroProjects,
     teams,
     projects,
     addedProjects,
@@ -163,15 +208,18 @@ const ProjectGanttChartPage: FC = () => {
     windowShowsTasks
   ]);
 
-  const handleSetGanttFilters = (newFilters: GanttFilters) => {
+  const handleSetGanttFilters = (newFilters: RetroGanttFilters) => {
     setFilters(newFilters);
   };
 
-  if (projectsIsLoading || teamTypesIsLoading || teamsIsLoading || carFilterLoading || !teams || !projects || !teamTypes)
-    return <LoadingIndicator />;
+  // errors first: a failed query has no data, so checking for missing data first would leave the page loading forever
   if (projectsIsError) return <ErrorPage message={projectsError.message} />;
   if (teamTypesIsError) return <ErrorPage message={teamTypesError.message} />;
   if (teamsIsError) return <ErrorPage message={teamsError.message} />;
+  if (isRetro && retroProjectsIsError) return <ErrorPage message={retroProjectsError.message} />;
+  if (projectsIsLoading || teamTypesIsLoading || teamsIsLoading || carFilterLoading || !teams || !projects || !teamTypes)
+    return <LoadingIndicator />;
+  if (isRetro && (retroProjectsIsLoading || !retroProjects)) return <LoadingIndicator />;
 
   const carFilterHandler = (car: number) => {
     return (event: ChangeEvent<HTMLInputElement>) => {
@@ -259,6 +307,7 @@ const ProjectGanttChartPage: FC = () => {
     //TODO Filter by gantt collection
     setAddedProjects([]);
     setEditedProjects([]);
+    setGanttChanges([]);
     setSelectedTeam(undefined);
     setSelectedProject(undefined);
   };
@@ -597,7 +646,14 @@ const ProjectGanttChartPage: FC = () => {
 
   /* **************************************************** */
 
-  const allWorkPackages = projects.concat(addedProjects).flatMap((project) => project.workPackages);
+  // edits that haven't been saved or cancelled yet; switching to the read-only retrospective view would hide them
+  const hasUnsavedEdits =
+    ganttChanges.length > 0 || editedProjects.length > 0 || addedProjects.length > 0 || requestEventChanges.length > 0;
+
+  const allWorkPackages: { startDate: Date; endDate: Date }[] =
+    isRetro && retroProjects
+      ? retroProjects.flatMap((project) => project.workPackages)
+      : projects.concat(addedProjects).flatMap((project) => project.workPackages);
 
   const { start: startDate, end: endDate } = getGanttDateBounds(allWorkPackages);
 
@@ -613,6 +669,20 @@ const ProjectGanttChartPage: FC = () => {
   const headerRight = (
     <Box sx={{ display: 'flex', gap: 1, justifyContent: 'flex-end', alignItems: 'center' }}>
       <GanttChartColorLegend />
+      {isRetro && (
+        <DatePicker
+          value={filters.startDate ?? null}
+          label={'Retro Start'}
+          onChange={(date) => {
+            // incomplete or impossible dates come through as Invalid Date, which can't go in the URL
+            if (date && isNaN(date.getTime())) return;
+            handleSetGanttFilters({ ...filters, startDate: date ?? undefined });
+          }}
+          // small, like the search bar and view window dropdown, so the header doesn't grow when retro turns on
+          slotProps={{ textField: { size: 'small' } }}
+          sx={{ width: 230 }}
+        />
+      )}
       <GanttChartFiltersButton
         carHandlers={carHandlers}
         teamTypeHandlers={teamTypeHandlers}
@@ -639,24 +709,36 @@ const ProjectGanttChartPage: FC = () => {
           originalProjects={projects ?? []}
         />
       ))}
-      <PageLayout title="Gantt Chart" chips={chips} headerRight={headerRight} titleColumns={3}>
+      <PageLayout
+        title={isRetro ? 'Retrospective' : 'Gantt Chart'}
+        titleColor={isRetro ? theme.palette.primary.main : undefined}
+        titleAdornment={<RetrospectiveToggle checked={isRetro} onChange={setIsRetro} disabled={hasUnsavedEdits} />}
+        chips={chips}
+        headerRight={headerRight}
+        titleColumns={3}
+      >
         <GanttChart
           collections={collections}
           timeWindow={timeWindow}
           startDate={startDate}
           endDate={endDate}
-          editability={{
-            onEditPressed: (collection) => setSelectedTeam(collection.element),
-            onCancelChanges: handleCancel,
-            onCreateChange: createChangeHandler,
-            highlightedChange: requestEventChanges[requestEventChanges.length - 1],
-            onNewTaskPressed: onAddNewTask,
-            onNewSubTaskPressed: onAddNewSubtask,
-            createTaskTitle: 'Create New Project',
-            onSavePressed: saveChanges,
-            highlightSubtaskComparator: highlightWorkPackageComparator,
-            highlightTaskComparator: highlightProjectComparator
-          }}
+          // the retrospective view is read-only
+          editability={
+            isRetro
+              ? undefined
+              : {
+                  onEditPressed: (collection) => setSelectedTeam(collection.element),
+                  onCancelChanges: handleCancel,
+                  onCreateChange: createChangeHandler,
+                  highlightedChange: requestEventChanges[requestEventChanges.length - 1],
+                  onNewTaskPressed: onAddNewTask,
+                  onNewSubTaskPressed: onAddNewSubtask,
+                  createTaskTitle: 'Create New Project',
+                  onSavePressed: saveChanges,
+                  highlightSubtaskComparator: highlightWorkPackageComparator,
+                  highlightTaskComparator: highlightProjectComparator
+                }
+          }
         />
       </PageLayout>
     </>
