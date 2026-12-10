@@ -176,7 +176,7 @@ const MbtaTrackerWidgetView: React.FC<MbtaTrackerWidgetViewProps> = ({ trains, e
     return (
       <Stack sx={{ height: '100%', alignItems: 'center', justifyContent: 'center', gap: '1cqw', color: 'white' }}>
         <ErrorOutline sx={{ fontSize: '7cqw', color: '#ef4244' }} />
-        <Typography sx={{ fontSize: '2.6cqw', opacity: 0.8 }}>Couldn't load train times. Trying again soon.</Typography>
+        <Typography sx={{ fontSize: '2.6cqw', opacity: 0.8 }}>Couldn't load train times</Typography>
       </Stack>
     );
   }
@@ -184,7 +184,7 @@ const MbtaTrackerWidgetView: React.FC<MbtaTrackerWidgetViewProps> = ({ trains, e
   if (isLoading || !trains) {
     return (
       <Stack sx={{ height: '100%', alignItems: 'center', justifyContent: 'center' }}>
-        <CircularProgress size="8cqw" sx={{ color: 'white' }} />
+        <CircularProgress size="8cqw" color="primary" />
       </Stack>
     );
   }
