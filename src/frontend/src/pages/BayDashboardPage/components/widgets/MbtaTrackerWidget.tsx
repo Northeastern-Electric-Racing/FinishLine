@@ -8,6 +8,7 @@ import { ErrorOutline, WarningAmber } from '@mui/icons-material';
 import { MbtaLineStatus, PublicBayDashboardMbtaTrains } from 'shared';
 import NERWidget from '../../../../components/NERWidget';
 import { useGetMbtaNextTrains } from '../../../../hooks/bay-dashboard.hooks';
+import { useNow } from '../../../../hooks/utils.hooks';
 import { BayDashboardWidgetProps } from '../../../../utils/bay-dashboard.utils';
 
 interface LineInfo {
@@ -33,6 +34,27 @@ const ORANGE_LINE: LineInfo = {
 
 const TIME_ROW_HEIGHT = '10.5cqw';
 
+const FLASH_SECONDS = 3;
+const flashSx = {
+  animation: 'mbtaMinuteFlash 1s ease-in-out infinite',
+  '@keyframes mbtaMinuteFlash': {
+    '0%, 100%': { opacity: 1 },
+    '50%': { opacity: 0.25 }
+  }
+};
+
+/**
+ * Counts a MBTA line's seconds down by how long ago the response arrived, so the TV ticks between the 10 sec refreshes
+ */
+const countDown = (direction: { seconds: number | null }, elapsedSeconds: number) => ({
+  seconds: direction.seconds === null ? null : Math.max(0, direction.seconds - elapsedSeconds)
+});
+const countDownLine = (status: MbtaLineStatus, elapsedSeconds: number): MbtaLineStatus => ({
+  inbound: countDown(status.inbound, elapsedSeconds),
+  outbound: countDown(status.outbound, elapsedSeconds),
+  alert: status.alert
+});
+
 /**
  * The widget's "T Tracker" title, with the MBTA "T" symbol (a T in a ringed circle) as the T.
  */
@@ -55,31 +77,45 @@ const TrackerTitle: React.FC = () => (
   </Stack>
 );
 
-const DirectionTime: React.FC<{ destination: string; minutes: number | null; color: string }> = ({
+const DirectionTime: React.FC<{ destination: string; seconds: number | null; color: string }> = ({
   destination,
-  minutes,
+  seconds,
   color
-}) => (
-  <Stack sx={{ flex: 1, minWidth: 0 }}>
-    <Typography noWrap sx={{ fontSize: '2.1cqw', lineHeight: 1.2 }}>
-      {destination}
-    </Typography>
-    <Box sx={{ display: 'flex', alignItems: 'baseline', gap: '0.8cqw', height: TIME_ROW_HEIGHT }}>
-      {minutes === null ? (
-        <Typography sx={{ fontSize: '2.8cqw', lineHeight: TIME_ROW_HEIGHT, opacity: 0.6 }}>No trains</Typography>
-      ) : minutes === 0 ? (
-        <Typography sx={{ fontSize: '7cqw', fontWeight: 'bold', lineHeight: TIME_ROW_HEIGHT, color }}>Now</Typography>
-      ) : (
-        <>
-          <Typography sx={{ fontSize: TIME_ROW_HEIGHT, fontWeight: 'bold', lineHeight: TIME_ROW_HEIGHT, color }}>
-            {minutes}
-          </Typography>
-          <Typography sx={{ fontSize: '2.1cqw' }}>{minutes === 1 ? 'Minute' : 'Minutes'}</Typography>
-        </>
-      )}
-    </Box>
-  </Stack>
-);
+}) => {
+  const minutes = seconds === null ? null : Math.floor(seconds / 60);
+  // 4 minutes flashes at 4:02, 4:01 and 4:00, and then shows 3
+  const isAboutToDrop = seconds !== null && minutes !== null && minutes > 0 && seconds % 60 < FLASH_SECONDS;
+
+  return (
+    <Stack sx={{ flex: 1, minWidth: 0 }}>
+      <Typography noWrap sx={{ fontSize: '2.1cqw', lineHeight: 1.2 }}>
+        {destination}
+      </Typography>
+      <Box sx={{ display: 'flex', alignItems: 'baseline', gap: '0.8cqw', height: TIME_ROW_HEIGHT }}>
+        {minutes === null ? (
+          <Typography sx={{ fontSize: '2.8cqw', lineHeight: TIME_ROW_HEIGHT, opacity: 0.6 }}>No trains</Typography>
+        ) : minutes === 0 ? (
+          <Typography sx={{ fontSize: '7cqw', fontWeight: 'bold', lineHeight: TIME_ROW_HEIGHT, color }}>Now</Typography>
+        ) : (
+          <>
+            <Typography
+              sx={{
+                fontSize: TIME_ROW_HEIGHT,
+                fontWeight: 'bold',
+                lineHeight: TIME_ROW_HEIGHT,
+                color,
+                ...(isAboutToDrop && flashSx)
+              }}
+            >
+              {minutes}
+            </Typography>
+            <Typography sx={{ fontSize: '2.1cqw' }}>{minutes === 1 ? 'Minute' : 'Minutes'}</Typography>
+          </>
+        )}
+      </Box>
+    </Stack>
+  );
+};
 
 /**
  * A line's inbound and outbound times, or MBTA's alert in their place when service is disrupted.
@@ -103,8 +139,8 @@ const LineTimes: React.FC<{ line: LineInfo; status: MbtaLineStatus }> = ({ line,
     </Stack>
   ) : (
     <Stack direction="row" sx={{ width: '100%', gap: '3cqw' }}>
-      <DirectionTime destination={line.inboundDestination} minutes={status.inbound.minutes} color={line.color} />
-      <DirectionTime destination={line.outboundDestination} minutes={status.outbound.minutes} color={line.color} />
+      <DirectionTime destination={line.inboundDestination} seconds={status.inbound.seconds} color={line.color} />
+      <DirectionTime destination={line.outboundDestination} seconds={status.outbound.seconds} color={line.color} />
     </Stack>
   );
 
@@ -126,6 +162,7 @@ const LineColumn: React.FC<{ line: LineInfo; status: MbtaLineStatus }> = ({ line
 
 interface MbtaTrackerWidgetViewProps {
   trains?: PublicBayDashboardMbtaTrains;
+  elapsedSeconds: number; // seconds since the trains were fetched
   isLoading?: boolean;
   isError?: boolean;
 }
@@ -134,7 +171,7 @@ interface MbtaTrackerWidgetViewProps {
  * The next Green Line train at Northeastern and Orange Line train at Ruggles, in both directions.
  * A line with a service disruption shows MBTA's alert in place of its times.
  */
-const MbtaTrackerWidgetView: React.FC<MbtaTrackerWidgetViewProps> = ({ trains, isLoading, isError }) => {
+const MbtaTrackerWidgetView: React.FC<MbtaTrackerWidgetViewProps> = ({ trains, elapsedSeconds, isLoading, isError }) => {
   if (isError) {
     return (
       <Stack sx={{ height: '100%', alignItems: 'center', justifyContent: 'center', gap: '1cqw', color: 'white' }}>
@@ -154,8 +191,8 @@ const MbtaTrackerWidgetView: React.FC<MbtaTrackerWidgetViewProps> = ({ trains, i
 
   return (
     <Box sx={{ display: 'grid', gridTemplateColumns: '1fr 1fr', columnGap: '3cqw', height: '100%' }}>
-      <LineColumn line={GREEN_LINE} status={trains.greenLine} />
-      <LineColumn line={ORANGE_LINE} status={trains.orangeLine} />
+      <LineColumn line={GREEN_LINE} status={countDownLine(trains.greenLine, elapsedSeconds)} />
+      <LineColumn line={ORANGE_LINE} status={countDownLine(trains.orangeLine, elapsedSeconds)} />
     </Box>
   );
 };
@@ -164,14 +201,23 @@ const MbtaTrackerWidgetView: React.FC<MbtaTrackerWidgetViewProps> = ({ trains, i
  * MBTA train times on the bay dashboard.
  */
 const MbtaTrackerWidget: React.FC<BayDashboardWidgetProps> = ({ size }) => {
-  const { data: trains, isLoading, isError } = useGetMbtaNextTrains();
+  const { data: trains, dataUpdatedAt, isLoading, isError } = useGetMbtaNextTrains();
+
+  // ticks every second so the minutes count down and flash between refreshes
+  const now = useNow(1000);
+  const elapsedSeconds = Math.max(0, Math.floor((now.getTime() - dataUpdatedAt) / 1000));
 
   return (
     <NERWidget size={size}>
       <Stack sx={{ height: '100%' }}>
         <TrackerTitle />
         <Box sx={{ flex: 1, minHeight: 0, mt: '1.3cqw' }}>
-          <MbtaTrackerWidgetView trains={trains} isLoading={isLoading} isError={isError && trains === undefined} />
+          <MbtaTrackerWidgetView
+            trains={trains}
+            elapsedSeconds={elapsedSeconds}
+            isLoading={isLoading}
+            isError={isError && trains === undefined}
+          />
         </Box>
       </Stack>
     </NERWidget>

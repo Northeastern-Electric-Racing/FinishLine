@@ -3,7 +3,7 @@ import MbtaService from '../services/mbta.services.js';
 
 export default class MbtaController {
   /**
-   * Returns minutes until the next Green and Orange Line trains for the TV's MBTA widget.
+   * Returns seconds until the next Green and Orange Line trains for the TV's MBTA widget.
    */
   static async getNextTrains(_req: Request, res: Response, next: NextFunction) {
     try {

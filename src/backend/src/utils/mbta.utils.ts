@@ -184,30 +184,30 @@ const mbtaCache = new LRUCache<string, MbtaSnapshot>({
   fetchMethod: fetchMbtaSnapshot
 });
 
-const minutesUntilNext = (departures: number[], now: number): number | null => {
+const secondsUntilNext = (departures: number[], now: number): number | null => {
   const next = departures.find((timestamp) => timestamp > now);
-  return next === undefined ? null : Math.floor((next - now) / 60000);
+  return next === undefined ? null : Math.floor((next - now) / 1000);
 };
 
 /**
- * Turns a cached snapshot into minutes until the next train, relative to now.
+ * Turns a cached snapshot into seconds until the next train, relative to now.
  */
 const snapshotToTrains = (snapshot: MbtaSnapshot, now: Date): PublicBayDashboardMbtaTrains => {
   const toLineStatus = (route: MbtaRoute): MbtaLineStatus => ({
-    inbound: { minutes: minutesUntilNext(snapshot.departures[route].inbound, now.getTime()) },
-    outbound: { minutes: minutesUntilNext(snapshot.departures[route].outbound, now.getTime()) },
+    inbound: { seconds: secondsUntilNext(snapshot.departures[route].inbound, now.getTime()) },
+    outbound: { seconds: secondsUntilNext(snapshot.departures[route].outbound, now.getTime()) },
     alert: snapshot.alerts[route]
   });
 
   return { greenLine: toLineStatus(GREEN_E_ROUTE), orangeLine: toLineStatus(ORANGE_ROUTE) };
 };
 
-const EMPTY_LINE_STATUS: MbtaLineStatus = { inbound: { minutes: null }, outbound: { minutes: null }, alert: null };
+const EMPTY_LINE_STATUS: MbtaLineStatus = { inbound: { seconds: null }, outbound: { seconds: null }, alert: null };
 const NO_TRAINS: PublicBayDashboardMbtaTrains = { greenLine: EMPTY_LINE_STATUS, orangeLine: EMPTY_LINE_STATUS };
 
 /**
- * Minutes until the next Green Line (E) train at Northeastern and Orange Line train at Ruggles, in both directions.
- * If MBTA_API_KEY isn't set or MBTA can't be reached, every line comes back with null minutes.
+ * Seconds until the next Green Line (E) train at Northeastern and Orange Line train at Ruggles, in both directions.
+ * If MBTA_API_KEY isn't set or MBTA can't be reached, every line comes back with null seconds.
  */
 export const getMbtaTrains = async (): Promise<PublicBayDashboardMbtaTrains> => {
   if (!MBTA_API_KEY) return NO_TRAINS;

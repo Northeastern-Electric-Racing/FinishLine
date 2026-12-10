@@ -146,13 +146,13 @@ export interface MbtaAlert {
 }
 
 /**
- * Minutes until the next train in each direction, or null when there's no upcoming prediction.
+ * Seconds until the next train in each direction, as of when the response was sent, or null when there's no upcoming prediction.
  * Inbound is toward Medford/Tufts (Green-E) or Oak Grove (Orange)
  * Outbound toward Heath Street (Green-E) or Forest Hills (Orange)
  */
 export interface MbtaLineStatus {
-  inbound: { minutes: number | null };
-  outbound: { minutes: number | null };
+  inbound: { seconds: number | null };
+  outbound: { seconds: number | null };
   alert: MbtaAlert | null;
 }
 
