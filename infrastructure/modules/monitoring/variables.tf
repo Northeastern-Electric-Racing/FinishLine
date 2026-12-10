@@ -54,7 +54,7 @@ variable "alb_target_group_arn_suffix" {
 }
 
 variable "rds_vcpu_count" {
-  description = "vCPU count of the RDS instance class, drawn as the saturation line on the DB Load graph (db.t4g.medium = 2)"
+  description = "vCPU count of the RDS instance class, drawn as the saturation line on the DB Load graph (db.t4g.small = 2)"
   type        = number
   default     = 2
 }
