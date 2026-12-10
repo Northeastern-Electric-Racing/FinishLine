@@ -1,7 +1,8 @@
-import { Description_Bullet, Prisma } from '@prisma/client';
+import { Description_Bullet, Prisma, Work_Package } from '@prisma/client';
 import workPackageQueryArgs from '../prisma-query-args/work-packages.query-args';
 import prisma from '../prisma/prisma';
 import { NotFoundException } from './errors.utils';
+import { sendMessage } from '../integrations/slack';
 
 export const calculateWorkPackageProgress = (
   deliverables: Description_Bullet[],
@@ -53,4 +54,44 @@ export const getBlockingWorkPackages = async (
   }
 
   return blockingWorkPackages;
+};
+
+export const getWorkPackagesBlocked = async (wp: Work_Package) => {
+  const wbsElement = await prisma.wBS_Element.findFirst({
+    where: {
+      workPackage: wp
+    },
+    include: {
+      blocking: true
+    }
+  });
+
+  if (!wbsElement) return;
+
+  const foundWPs: Work_Package[] = [];
+  for (const block of wbsElement.blocking) {
+    const foundWP = await prisma.work_Package.findFirst({
+      where: {
+        workPackageId: block.workPackageId
+      }
+    });
+
+    const organization = await prisma.organization.findFirst({
+      where: {
+        organizationId: wbsElement.organizationId
+      }
+    });
+
+    organization?.slackWorkspaceId;
+
+    if (foundWP) foundWPs.push(foundWP);
+    const message =
+      wbsElement.managerId +
+      ' ' +
+      wbsElement.leadId +
+      `The WP#${wp.workPackageId} has its timeline change, so WP#${block.workPackageId} needs to be changed accordingly`;
+    sendMessage(organization?.slackWorkspaceId, message, 'link', 'linkButtonText');
+  }
+
+  return foundWPs;
 };
