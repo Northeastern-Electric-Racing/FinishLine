@@ -19,8 +19,11 @@ import {
 import prisma from '../../src/prisma/prisma.js';
 import { AccessDeniedException, AccessDeniedMemberException } from '../../src/utils/errors.utils.js';
 import WorkPackagesService from '../../src/services/work-packages.services.js';
-import { WorkPackageProposedChangesCreateArgs } from 'shared';
+import { calculateEndDate, formatDateOnly, WorkPackageProposedChangesCreateArgs } from 'shared';
 import { vi } from 'vitest';
+import * as slackModule from '../../src/integrations/slack.js';
+import * as slackUtils from '../../src/utils/slack.utils.js';
+import { sendCascadeTimelineChangeNotification, WorkPackageTimelineChange } from '../../src/utils/slack.utils.js';
 
 describe('Change Request Tests', () => {
   let orgId: string;
@@ -838,6 +841,242 @@ describe('Change Request Tests', () => {
 
       const wbs = await prisma.wBS_Element.findUnique({ where: { wbsElementId: wpWbsElementId } });
       expect(wbs?.name).toEqual('Renamed Work Package');
+    });
+  });
+
+  describe('Cascade Timeline Change Notifications', () => {
+    let lead: User;
+    let manager: User;
+    let projectId: string;
+    // 2.1.2 is blocked by 2.1.1, the work package whose timeline changes
+    let dependent: Awaited<ReturnType<typeof createTestWorkPackage>>;
+
+    // makes a work package wait on another one
+    const block = async (blockedWorkPackageId: string, blockerWbsElementId: string) =>
+      prisma.work_Package.update({
+        where: { workPackageId: blockedWorkPackageId },
+        data: { blockedBy: { connect: { wbsElementId: blockerWbsElementId } } }
+      });
+
+    // a team with the given channel on the given project
+    const addTeam = async (teamName: string, slackId: string, toProjectId: string) => {
+      const team = await prisma.team.create({
+        data: {
+          teamName,
+          organizationId: orgId,
+          slackId,
+          description: 'Test',
+          financeTeam: false,
+          operationsTeam: false,
+          headId: user.userId
+        }
+      });
+      await prisma.project.update({
+        where: { projectId: toProjectId },
+        data: { teams: { connect: { teamId: team.teamId } } }
+      });
+    };
+
+    // 2.1.1 moving from its current timeline (starts 2024-01-01, 4 weeks) to a new one
+    const upstreamChange = (newStartDate: Date, newDuration: number): WorkPackageTimelineChange => ({
+      wbsElementId: wpWbsElementId,
+      organizationId: orgId,
+      name: 'WP 2.1.1',
+      wbsNum: { carNumber: 2, projectNumber: 1, workPackageNumber: 1 },
+      oldStartDate: startDate,
+      oldDuration: 4,
+      newStartDate,
+      newDuration
+    });
+
+    const timeline = (start: Date, duration: number) =>
+      `${formatDateOnly(start)} - ${formatDateOnly(calculateEndDate(start, duration))}`;
+
+    beforeEach(async () => {
+      lead = await createTestUser(aquamanLeadership, orgId);
+      manager = await createTestUser(flashAdmin, orgId);
+      await prisma.user_Settings.create({ data: { userId: lead.userId, slackId: 'LEAD_SLACK_ID' } });
+      await prisma.user_Settings.create({ data: { userId: manager.userId, slackId: 'MANAGER_SLACK_ID' } });
+
+      const upstreamWp = await prisma.work_Package.findUniqueOrThrow({ where: { workPackageId } });
+      projectId = upstreamWp.projectId;
+      dependent = await createTestWorkPackage(user, orgId, projectId, 2, 1, 2);
+      await prisma.wBS_Element.update({
+        where: { wbsElementId: dependent.wbsElementId },
+        data: { leadId: lead.userId, managerId: manager.userId }
+      });
+      await addTeam('Cascade Team', 'TEAM_CHANNEL', projectId);
+    });
+
+    afterEach(() => {
+      vi.restoreAllMocks();
+      vi.unstubAllEnvs();
+    });
+
+    describe('sendCascadeTimelineChangeNotification', () => {
+      beforeEach(() => {
+        // the helper only sends in production
+        vi.stubEnv('NODE_ENV', 'production');
+      });
+
+      it('pings the lead and manager of a dependent work package in its team channel', async () => {
+        await block(dependent.workPackageId, wpWbsElementId);
+        const sendMessageSpy = vi.spyOn(slackModule, 'sendMessage').mockResolvedValue(undefined);
+        const newStartDate = new Date('2024-01-15');
+
+        await sendCascadeTimelineChangeNotification(upstreamChange(newStartDate, 4));
+
+        expect(sendMessageSpy).toHaveBeenCalledTimes(1);
+        const [channel, message, link] = sendMessageSpy.mock.calls[0];
+        expect(channel).toEqual('TEAM_CHANNEL');
+        expect(message).toContain('<@LEAD_SLACK_ID> <@MANAGER_SLACK_ID>');
+        expect(message).toContain(`changed its timeline from ${timeline(startDate, 4)} to ${timeline(newStartDate, 4)}`);
+        expect(link).toEqual('https://finishlinebyner.com/projects/2.1.2');
+      });
+
+      it('notifies work packages further down the chain', async () => {
+        // 2.1.1 -> 2.1.2 -> 2.1.3
+        const furtherDependent = await createTestWorkPackage(user, orgId, projectId, 2, 1, 3);
+        await block(dependent.workPackageId, wpWbsElementId);
+        await block(furtherDependent.workPackageId, dependent.wbsElementId);
+        const sendMessageSpy = vi.spyOn(slackModule, 'sendMessage').mockResolvedValue(undefined);
+
+        await sendCascadeTimelineChangeNotification(upstreamChange(startDate, 6));
+
+        const links = sendMessageSpy.mock.calls.map((call) => call[2]);
+        expect(links).toHaveLength(2);
+        expect(links).toContain('https://finishlinebyner.com/projects/2.1.2');
+        expect(links).toContain('https://finishlinebyner.com/projects/2.1.3');
+      });
+
+      it('pings someone who is both lead and manager once', async () => {
+        await prisma.wBS_Element.update({
+          where: { wbsElementId: dependent.wbsElementId },
+          data: { managerId: lead.userId }
+        });
+        await block(dependent.workPackageId, wpWbsElementId);
+        const sendMessageSpy = vi.spyOn(slackModule, 'sendMessage').mockResolvedValue(undefined);
+
+        await sendCascadeTimelineChangeNotification(upstreamChange(startDate, 5));
+
+        expect(sendMessageSpy.mock.calls[0][1].match(/<@LEAD_SLACK_ID>/g)).toHaveLength(1);
+      });
+
+      it('does not send anything when the timeline did not change', async () => {
+        await block(dependent.workPackageId, wpWbsElementId);
+        const sendMessageSpy = vi.spyOn(slackModule, 'sendMessage').mockResolvedValue(undefined);
+
+        await sendCascadeTimelineChangeNotification(upstreamChange(startDate, 4));
+
+        expect(sendMessageSpy).toHaveBeenCalledTimes(0);
+      });
+
+      it('does not send anything when nothing depends on the work package', async () => {
+        const sendMessageSpy = vi.spyOn(slackModule, 'sendMessage').mockResolvedValue(undefined);
+
+        await sendCascadeTimelineChangeNotification(upstreamChange(startDate, 5));
+
+        expect(sendMessageSpy).toHaveBeenCalledTimes(0);
+      });
+    });
+
+    describe('change request reviews', () => {
+      it('hands the new start date to the cascade notification when an activation is approved', async () => {
+        const cascadeSpy = vi.spyOn(slackUtils, 'sendCascadeTimelineChangeNotification').mockResolvedValue();
+        const newStartDate = new Date('2024-01-15');
+
+        await ChangeRequestsService.createActivationChangeRequest(
+          user,
+          2,
+          1,
+          1,
+          user.userId,
+          user.userId,
+          newStartDate,
+          true,
+          organization
+        );
+
+        expect(cascadeSpy).toHaveBeenCalledTimes(1);
+        const change = cascadeSpy.mock.calls[0][0];
+        expect(change.wbsElementId).toEqual(wpWbsElementId);
+        expect(change.oldStartDate).toEqual(startDate);
+        expect(change.newStartDate).toEqual(newStartDate);
+      });
+
+      it('hands the new duration to the cascade notification when a stage gate is approved', async () => {
+        const cascadeSpy = vi.spyOn(slackUtils, 'sendCascadeTimelineChangeNotification').mockResolvedValue();
+        // two weeks after the 2024-01-01 start, so the 4 week duration becomes 2
+        await ChangeRequestsService.createStageGateChangeRequest(user, 2, 1, 1, true, new Date('2024-01-15'), organization);
+
+        expect(cascadeSpy).toHaveBeenCalledTimes(1);
+        const change = cascadeSpy.mock.calls[0][0];
+        expect(change.oldDuration).toEqual(4);
+        expect(change.newDuration).toEqual(2);
+      });
+
+      // proposes a new timeline for 2.1.1 and keeps everything else the same
+      const timelineProposal = async (): Promise<WorkPackageProposedChangesCreateArgs> => {
+        const wp = await prisma.work_Package.findUniqueOrThrow({
+          where: { workPackageId },
+          include: { wbsElement: true }
+        });
+        return {
+          name: wp.wbsElement.name,
+          leadId: wp.wbsElement.leadId ?? undefined,
+          managerId: wp.wbsElement.managerId ?? undefined,
+          startDate: '2024-02-01',
+          duration: 6,
+          stage: undefined,
+          descriptionBullets: [],
+          blockedBy: [],
+          links: []
+        };
+      };
+
+      it('hands the new timeline to the cascade notification when a standard CR is approved', async () => {
+        await prisma.work_Package.update({ where: { workPackageId }, data: { stage: null } });
+        const cr = await ChangeRequestsService.createStandardChangeRequest(
+          user,
+          2,
+          1,
+          1,
+          'pushing it back',
+          organization,
+          undefined,
+          undefined,
+          await timelineProposal()
+        );
+        const cascadeSpy = vi.spyOn(slackUtils, 'sendCascadeTimelineChangeNotification').mockResolvedValue();
+
+        await ChangeRequestsService.reviewChangeRequest(user, cr.crId, true, organization, 'approved');
+
+        expect(cascadeSpy).toHaveBeenCalledTimes(1);
+        const change = cascadeSpy.mock.calls[0][0];
+        expect(change.newStartDate).toEqual(new Date('2024-02-01'));
+        expect(change.oldDuration).toEqual(4);
+        expect(change.newDuration).toEqual(6);
+      }, 15000);
+
+      it('does not notify anyone when a standard CR is denied', async () => {
+        await prisma.work_Package.update({ where: { workPackageId }, data: { stage: null } });
+        const cr = await ChangeRequestsService.createStandardChangeRequest(
+          user,
+          2,
+          1,
+          1,
+          'pushing it back',
+          organization,
+          undefined,
+          undefined,
+          await timelineProposal()
+        );
+        const cascadeSpy = vi.spyOn(slackUtils, 'sendCascadeTimelineChangeNotification').mockResolvedValue();
+
+        await ChangeRequestsService.reviewChangeRequest(user, cr.crId, false, organization, 'denied');
+
+        expect(cascadeSpy).toHaveBeenCalledTimes(0);
+      });
     });
   });
 });

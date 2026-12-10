@@ -10,7 +10,8 @@ import {
   formatForSlack,
   SlackMentionType,
   Team as SharedTeam,
-  TeamJoinRequest
+  TeamJoinRequest,
+  formatDateOnly
 } from 'shared';
 import { Account_Code, Organization, Reimbursement_Product_Other_Reason, Sponsor_Task } from '@prisma/client';
 import {
@@ -31,6 +32,7 @@ import { UserWithSettings } from './auth.utils.js';
 import { usersToSlackPings, userToSlackPing } from './notifications.utils.js';
 import { SlackRichTextBlock } from '../services/slack.services.js';
 import UsersService from '../services/users.services.js';
+import { getBlockingWorkPackages } from './work-packages.utils.js';
 
 interface SlackMessageThread {
   messageInfoId: string;
@@ -1087,3 +1089,80 @@ export const sendActivationStartDateChangedNotification = async (
  */
 export const getDevNotificationChannelId = (): string | undefined =>
   process.env.NODE_ENV === 'development' ? process.env.SLACK_DEV_CHANNEL_ID : undefined;
+
+/**
+ * A work package whose timeline changed: what it was and what it is now
+ */
+export interface WorkPackageTimelineChange {
+  wbsElementId: string;
+  organizationId: string;
+  name: string;
+  wbsNum: { carNumber: number; projectNumber: number; workPackageNumber: number };
+  oldStartDate: Date;
+  oldDuration: number;
+  newStartDate: Date;
+  newDuration: number;
+}
+
+const timelineString = (startDate: Date, duration: number) =>
+  `${formatDateOnly(startDate)} - ${formatDateOnly(calculateEndDate(startDate, duration))}`;
+
+/**
+ * Tells the work packages that are blocked by a work package (directly or further down the chain) that its timeline
+ * changed. Each affected work package gets a message in its project's team channels, pinging its lead and manager.
+ * @param change the work package whose timeline changed, with its old and new timeline
+ */
+export const sendCascadeTimelineChangeNotification = async (change: WorkPackageTimelineChange): Promise<void> => {
+  if (process.env.NODE_ENV !== 'production' && !DEV_TESTING_OVERRIDE) return; // don't send msgs unless in prod
+
+  const timelineChanged =
+    change.oldStartDate.getTime() !== change.newStartDate.getTime() || change.oldDuration !== change.newDuration;
+  if (!timelineChanged) return;
+
+  const affectedIds = await getBlockingWorkPackages(change.wbsElementId, change.organizationId);
+  if (affectedIds.length === 0) return;
+
+  const affectedWorkPackages = await prisma.work_Package.findMany({
+    where: { wbsElementId: { in: affectedIds }, wbsElement: { dateDeleted: null } },
+    select: {
+      wbsElement: {
+        select: {
+          carNumber: true,
+          projectNumber: true,
+          workPackageNumber: true,
+          name: true,
+          lead: { select: { userSettings: { select: { slackId: true } } } },
+          manager: { select: { userSettings: { select: { slackId: true } } } }
+        }
+      },
+      project: { select: { teams: { where: { dateArchived: null }, select: { slackId: true } } } }
+    }
+  });
+
+  const changedWbs = wbsPipe(change.wbsNum);
+  const oldTimeline = timelineString(change.oldStartDate, change.oldDuration);
+  const newTimeline = timelineString(change.newStartDate, change.newDuration);
+
+  await Promise.all(
+    affectedWorkPackages.map(async ({ wbsElement, project }) => {
+      // the lead and manager can be the same person, and either may not have a slack id
+      const slackIds = [
+        ...new Set(
+          [wbsElement.lead?.userSettings?.slackId, wbsElement.manager?.userSettings?.slackId].filter(
+            (id): id is string => !!id
+          )
+        )
+      ];
+      const mentions = slackIds.map((id) => `<@${id}>`).join(' ');
+
+      const affectedWbs = wbsPipe(wbsElement);
+      const message =
+        `${mentions ? mentions + ' ' : ''}:warning: *${change.name}* (${changedWbs}) changed its timeline from ` +
+        `${oldTimeline} to ${newTimeline}. *${wbsElement.name}* (${affectedWbs}) depends on it, ` +
+        `so check whether its timeline needs to change too.`;
+      const link = `https://finishlinebyner.com/projects/${affectedWbs}`;
+
+      await Promise.all(project.teams.map((team) => sendMessage(team.slackId, message, link, `View WP#${affectedWbs}`)));
+    })
+  );
+};
