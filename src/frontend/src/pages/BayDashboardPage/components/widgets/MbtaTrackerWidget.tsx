@@ -7,7 +7,7 @@ import { Box, CircularProgress, Stack, Typography } from '@mui/material';
 import { ErrorOutline, WarningAmber } from '@mui/icons-material';
 import { MbtaLineStatus, PublicBayDashboardMbtaTrains } from 'shared';
 import NERWidget from '../../../../components/NERWidget';
-import { useGetBayDashboardMbtaTrains } from '../../../../hooks/bay-dashboard.hooks';
+import { useGetMbtaNextTrains } from '../../../../hooks/bay-dashboard.hooks';
 import { BayDashboardWidgetProps } from '../../../../utils/bay-dashboard.utils';
 
 interface LineInfo {
@@ -174,15 +174,15 @@ const MbtaTrackerWidgetView: React.FC<MbtaTrackerWidgetViewProps> = ({ trains, i
 /**
  * MBTA train times on the bay dashboard.
  */
-const MbtaTrackerWidget: React.FC<BayDashboardWidgetProps> = ({ size, slug }) => {
-  const { data: trains, isLoading, isError } = useGetBayDashboardMbtaTrains(slug);
+const MbtaTrackerWidget: React.FC<BayDashboardWidgetProps> = ({ size }) => {
+  const { data: trains, isLoading, isError } = useGetMbtaNextTrains();
 
   return (
     <NERWidget size={size}>
       <Stack sx={{ height: '100%' }}>
         <TrackerTitle />
         <Box sx={{ flex: 1, minHeight: 0, mt: '1.3cqw' }}>
-          {slug && <MbtaTrackerWidgetView trains={trains} isLoading={isLoading} isError={isError && trains === undefined} />}
+          <MbtaTrackerWidgetView trains={trains} isLoading={isLoading} isError={isError && trains === undefined} />
         </Box>
       </Stack>
     </NERWidget>

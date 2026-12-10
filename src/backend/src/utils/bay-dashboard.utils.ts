@@ -16,7 +16,7 @@ export const widgetDetails: Record<Bay_Dashboard_Widget_Type, { displayName: str
       sizes: [Bay_Dashboard_Widget_Size.MEDIUM, Bay_Dashboard_Widget_Size.SMALL]
     },
     TIER_LIST: { displayName: 'Tier List', sizes: [] },
-    MBTA_TRACKER: { displayName: 'MBTA Tracker', sizes: [] },
+    MBTA_TRACKER: { displayName: 'MBTA Tracker', sizes: [Bay_Dashboard_Widget_Size.MEDIUM] },
     SLACK_APPRECIATIONS: { displayName: 'Appreciations', sizes: [] },
     SLACK_MENTIONS: { displayName: '@bay-dashboard', sizes: [] }
   };
