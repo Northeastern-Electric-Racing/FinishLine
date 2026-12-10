@@ -14,6 +14,7 @@ import {
   dateToMidnightUTC,
   PublicBayDashboardCalendarEvent,
   PublicBayDashboardConfig,
+  PublicBayDashboardMbtaTrains,
   PublicBayDashboardOverdueWorkPackage
 } from 'shared';
 import {
@@ -62,6 +63,16 @@ export const getBayDashboardCalendarEvents = (slug: string) => {
 export const getBayDashboardOverdueWorkPackages = (slug: string) => {
   return axios.get<PublicBayDashboardOverdueWorkPackage[]>(apiUrls.bayDashboardOverdueWorkPackages(slug), {
     transformResponse: (data) => JSON.parse(data).map(publicBayDashboardOverdueWorkPackageTransformer)
+  });
+};
+
+/**
+ * Fetches minutes until the next Green Line train at Northeastern and Orange Line train at Ruggles, 
+ * for the TV's MBTA widget. Consistent data for every organization.
+ */
+export const getMbtaNextTrains = () => {
+  return axios.get<PublicBayDashboardMbtaTrains>(apiUrls.mbtaNextTrains(), {
+    transformResponse: (data) => JSON.parse(data)
   });
 };
 

@@ -137,3 +137,29 @@ export interface PublicBayDashboardOverdueWorkPackage {
   daysOverdue: number;
   blockedBy: { wbsNum: WbsNumber; name: string }[];
 }
+
+/**
+ * An MBTA service alert (suspension, shuttle, etc.) affecting a line at our stop.
+ */
+export interface MbtaAlert {
+  message: string;
+}
+
+/**
+ * Minutes until the next train in each direction, or null when there's no upcoming prediction.
+ * Inbound is toward Medford/Tufts (Green-E) or Oak Grove (Orange)
+ * Outbound toward Heath St (Green-E) or Forest Hills (Orange)
+ */
+export interface MbtaLineStatus {
+  inbound: { minutes: number | null };
+  outbound: { minutes: number | null };
+  alert: MbtaAlert | null;
+}
+
+/**
+ * Next Green Line train at Northeastern and next Orange Line train at Ruggles, for the bay dashboard MBTA widget.
+ */
+export interface PublicBayDashboardMbtaTrains {
+  greenLine: MbtaLineStatus;
+  orangeLine: MbtaLineStatus;
+}
