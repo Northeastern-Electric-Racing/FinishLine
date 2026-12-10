@@ -199,7 +199,10 @@ export const validateProposedChangesFields = async <T>(
 
   const resolvedChanges = await Promise.all(promises);
 
-  const validatedBlockedBys = await validateBlockedBys(blockedBy, organizationId, carNumber ? carNumber : 0);
+  // blockers have to be on the same car, so the car is needed to check them
+  if (blockedBy.length > 0 && carNumber === undefined)
+    throw new HttpException(400, 'A car number is required to validate blockers');
+  const validatedBlockedBys = carNumber === undefined ? [] : await validateBlockedBys(blockedBy, organizationId, carNumber);
 
   return {
     originalElement,
