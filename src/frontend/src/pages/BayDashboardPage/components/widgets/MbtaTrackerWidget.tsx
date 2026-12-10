@@ -18,10 +18,10 @@ interface LineInfo {
 }
 
 const GREEN_LINE: LineInfo = {
-  station: 'Northeastern',
+  station: 'Northeastern University',
   color: '#1FA153',
   inboundDestination: 'Medford/Tufts',
-  outboundDestination: 'Heath St'
+  outboundDestination: 'Heath Street'
 };
 
 const ORANGE_LINE: LineInfo = {
@@ -55,15 +55,14 @@ const TrackerTitle: React.FC = () => (
   </Stack>
 );
 
-const DirectionTime: React.FC<{ direction: string; destination: string; minutes: number | null; color: string }> = ({
-  direction,
+const DirectionTime: React.FC<{ destination: string; minutes: number | null; color: string }> = ({
   destination,
   minutes,
   color
 }) => (
-  <Stack sx={{ minWidth: 0 }}>
+  <Stack sx={{ flex: 1, minWidth: 0 }}>
     <Typography noWrap sx={{ fontSize: '2.1cqw', lineHeight: 1.2 }}>
-      {direction} · {destination}
+      {destination}
     </Typography>
     <Box sx={{ display: 'flex', alignItems: 'baseline', gap: '0.8cqw', height: TIME_ROW_HEIGHT }}>
       {minutes === null ? (
@@ -103,19 +102,9 @@ const LineTimes: React.FC<{ line: LineInfo; status: MbtaLineStatus }> = ({ line,
       </Typography>
     </Stack>
   ) : (
-    <Stack direction="row" sx={{ gap: '1.5cqw' }}>
-      <DirectionTime
-        direction="Inbound"
-        destination={line.inboundDestination}
-        minutes={status.inbound.minutes}
-        color={line.color}
-      />
-      <DirectionTime
-        direction="Outbound"
-        destination={line.outboundDestination}
-        minutes={status.outbound.minutes}
-        color={line.color}
-      />
+    <Stack direction="row" sx={{ width: '100%', gap: '3cqw' }}>
+      <DirectionTime destination={line.inboundDestination} minutes={status.inbound.minutes} color={line.color} />
+      <DirectionTime destination={line.outboundDestination} minutes={status.outbound.minutes} color={line.color} />
     </Stack>
   );
 
@@ -125,7 +114,7 @@ const LineTimes: React.FC<{ line: LineInfo; status: MbtaLineStatus }> = ({ line,
  */
 const LineColumn: React.FC<{ line: LineInfo; status: MbtaLineStatus }> = ({ line, status }) => (
   <Stack sx={{ height: '100%', color: 'white', minWidth: 0 }}>
-    <Typography noWrap sx={{ fontSize: '3.4cqw', fontWeight: 'bold', lineHeight: 1.2, color: line.color, mb: '0.8cqw' }}>
+    <Typography noWrap sx={{ fontSize: '3.4cqw', fontWeight: 'bold', lineHeight: 1.2, color: line.color, mb: '1.2cqw' }}>
       {line.station}
     </Typography>
 

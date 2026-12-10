@@ -15,7 +15,7 @@ const GREEN_E_ROUTE = 'Green-E';
 const ORANGE_ROUTE = 'Orange';
 
 const INBOUND_DIRECTION = 1; // toward Medford/Tufts (Green-E) or Oak Grove (Orange)
-const OUTBOUND_DIRECTION = 0; // toward Heath St (Green-E) or Forest Hills (Orange)
+const OUTBOUND_DIRECTION = 0; // toward Heath Street (Green-E) or Forest Hills (Orange)
 
 const DISRUPTIVE_EFFECTS = new Set(['SUSPENSION', 'SHUTTLE', 'NO_SERVICE', 'STATION_CLOSURE']);
 const SKIPPED_SCHEDULE_RELATIONSHIPS = new Set(['CANCELLED', 'SKIPPED']);
