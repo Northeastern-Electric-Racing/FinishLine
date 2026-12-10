@@ -3,6 +3,8 @@ import workPackageQueryArgs from '../prisma-query-args/work-packages.query-args'
 import prisma from '../prisma/prisma';
 import { NotFoundException } from './errors.utils';
 import { sendMessage } from '../integrations/slack';
+import { wbsNumOf } from './utils';
+import { CONNREFUSED } from 'node:dns';
 
 export const calculateWorkPackageProgress = (
   deliverables: Description_Bullet[],
@@ -56,6 +58,13 @@ export const getBlockingWorkPackages = async (
   return blockingWorkPackages;
 };
 
+/**
+ * Returns a list of work packages that a given work package blocks.
+ * Each work package is set out to its respective organization.
+ *
+ * @param wp The work package that had its time line changed
+ * @returns A list of the blockedBy work packages is returned
+ */
 export const getWorkPackagesBlocked = async (wp: Work_Package) => {
   const wbsElement = await prisma.wBS_Element.findFirst({
     where: {
@@ -76,21 +85,33 @@ export const getWorkPackagesBlocked = async (wp: Work_Package) => {
       }
     });
 
-    const organization = await prisma.organization.findFirst({
+    if (foundWP) foundWPs.push(foundWP);
+
+    const foundWbsElement = await prisma.wBS_Element.findFirst({
       where: {
-        organizationId: wbsElement.organizationId
+        wbsElementId: foundWP?.wbsElementId
       }
     });
 
-    organization?.slackWorkspaceId;
+    if (!foundWbsElement) continue;
 
-    if (foundWP) foundWPs.push(foundWP);
+    const organization = await prisma.organization.findFirst({
+      where: {
+        organizationId: foundWbsElement.organizationId
+      }
+    });
+
+    if (!organization) continue;
+    if (!organization.slackWorkspaceId) continue;
+
+    const wbsString = `<https://finishlinebyner.com/projects/${wbsNumOf(foundWbsElement)}|${wbsNumOf(foundWbsElement)}>`;
+
     const message =
       wbsElement.managerId +
       ' ' +
       wbsElement.leadId +
       `The WP#${wp.workPackageId} has its timeline change, so WP#${block.workPackageId} needs to be changed accordingly`;
-    sendMessage(organization?.slackWorkspaceId, message, 'link', 'linkButtonText');
+    sendMessage(organization.slackWorkspaceId, message, wbsString, `View WP#${block.workPackageId}`);
   }
 
   return foundWPs;
