@@ -1,4 +1,5 @@
-import { Box, useTheme } from '@mui/material';
+import { Box, Typography, useTheme } from '@mui/material';
+import { BaseDateMarker } from 'shared';
 import {
   GanttChange,
   GanttCollection,
@@ -32,6 +33,7 @@ interface GanttChartProps<E, T> {
   collections: GanttCollection<E, T>[];
   editability?: GanttEditability<E, T>;
   timeWindow?: GanttTimeWindow;
+  dateMarkers?: BaseDateMarker[];
 }
 
 const GanttChart = <E, T>({
@@ -39,7 +41,8 @@ const GanttChart = <E, T>({
   endDate,
   collections,
   editability,
-  timeWindow = GanttTimeWindow.HalfYear // closest to the chart's original layout, for pages without a view selector
+  timeWindow = GanttTimeWindow.HalfYear, // closest to the chart's original layout, for pages without a view selector
+  dateMarkers = []
 }: GanttChartProps<E, T>) => {
   const theme = useTheme();
   // keyed on the timestamps so new Date objects for the same dates don't rebuild the scale
@@ -54,6 +57,14 @@ const GanttChart = <E, T>({
   const isTodayOnChart = today >= scale.start && today < scale.end;
   // centered on today's date
   const todayOffsetPx = getDateOffsetPx(today, scale.start, scale.pixelsPerDay) + scale.pixelsPerDay / 2;
+
+  // one line per day, so markers on the same date share a line and stack their labels
+  const markersByDay = new Map<number, BaseDateMarker[]>();
+  dateMarkers.forEach((marker) => {
+    const day = startOfDay(marker.date);
+    if (day < scale.start || day >= scale.end) return;
+    markersByDay.set(day.getTime(), [...(markersByDay.get(day.getTime()) ?? []), marker]);
+  });
 
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
   const toggleExpanded = useCallback((id: string) => {
@@ -110,6 +121,54 @@ const GanttChart = <E, T>({
             }}
           />
         )}
+
+        {[...markersByDay.entries()].map(([dayTime, markers]) => (
+          <Box
+            key={dayTime}
+            sx={{
+              position: 'absolute',
+              // collection rows are indented by spacing(2); centered on the marker's date like the today line
+              left: `calc(${theme.spacing(2)} + ${
+                getDateOffsetPx(new Date(dayTime), scale.start, scale.pixelsPerDay) + scale.pixelsPerDay / 2
+              }px)`,
+              top: 0,
+              bottom: 0,
+              width: '1px',
+              backgroundColor: theme.palette.warning.main,
+              zIndex: 3,
+              pointerEvents: 'none'
+            }}
+          >
+            <Box
+              sx={{
+                // sticks just under the timeline header (2rem + 1.75rem rows + spacing(1) bottom padding)
+                // so labels stay visible while scrolling down
+                position: 'sticky',
+                top: `calc(3.75rem + ${theme.spacing(1)})`,
+                ml: '4px',
+                width: 'max-content',
+                display: 'flex',
+                flexDirection: 'column'
+              }}
+            >
+              {markers.map((marker) => (
+                <Typography
+                  key={marker.dateMarkerId}
+                  variant="caption"
+                  noWrap
+                  sx={{
+                    color: theme.palette.warning.main,
+                    fontWeight: 'bold',
+                    backgroundColor: theme.palette.background.default,
+                    px: 0.5
+                  }}
+                >
+                  {marker.name}
+                </Typography>
+              ))}
+            </Box>
+          </Box>
+        ))}
       </Box>
     </Box>
   );
