@@ -7,16 +7,19 @@ import React, { ChangeEvent, FC, useEffect, useState } from 'react';
 import LoadingIndicator from '../../../components/LoadingIndicator';
 import { useAllProjectsGantt } from '../../../hooks/projects.hooks';
 import ErrorPage from '../../ErrorPage';
-import { add, sub } from 'date-fns';
 import { useHistory } from 'react-router-dom';
 import {
   applyChangesToWBSElement,
   constructCollectionsFromTeamPreviewAndProjects,
   constructFinalizedChanges,
+  DEFAULT_GANTT_TIME_WINDOW,
   GanttChange,
   GanttCollection,
   GanttFilters,
   GanttTask,
+  GanttTimeWindow,
+  GANTT_TIME_WINDOWS,
+  getGanttDateBounds,
   isProjectPreview,
   reviveProjectGanttItem,
   reviveRetrospectiveProject,
@@ -33,6 +36,7 @@ import PageLayout from '../../../components/PageLayout';
 import { SearchBar } from '../../../components/SearchBar';
 import GanttChartColorLegend from './GanttChartColorLegend';
 import GanttChartFiltersButton from './GanttChartFiltersButton';
+import GanttTimeWindowDropdown from './GanttTimeWindowDropdown';
 import GanttChart from '../GanttChart/GanttChart';
 import {
   ProjectGanttItem,
@@ -93,6 +97,9 @@ const ProjectGanttChartPage: FC = () => {
   const { selectedCar, allCars, isLoading: carFilterLoading } = useGlobalCarFilter();
   const { isLoading: teamsIsLoading, isError: teamsIsError, data: teams, error: teamsError } = useAllTeams();
   const [searchText, setSearchText] = useState<string>('');
+  const [timeWindow, setTimeWindow] = useState<GanttTimeWindow>(DEFAULT_GANTT_TIME_WINDOW);
+  // some view windows (Year) never show tasks, regardless of the filter
+  const windowShowsTasks = GANTT_TIME_WINDOWS[timeWindow].showTasks;
   const [addedProjects, setAddedProjects] = useState<ProjectGanttItem[]>([]);
   const [showAddProjectModal, setShowAddProjectModal] = useState(false);
   const [showAddWorkPackageModal, setShowAddWorkPackageModal] = useState(false);
@@ -175,12 +182,15 @@ const ProjectGanttChartPage: FC = () => {
       );
     };
 
+    // the view window's task rule applies in both views, so retro filters the same way as standard
+    const ganttFilters = { ...filters, showCars, hideTasks: (filters.hideTasks ?? false) || !windowShowsTasks };
+
     if (isRetro) {
       if (retroProjects && teams) {
-        requestRetrospectiveRefresh(retroProjects, teams, { ...filters, showCars }, searchText);
+        requestRetrospectiveRefresh(retroProjects, teams, ganttFilters, searchText);
       }
     } else if (projects && teams) {
-      requestRefresh(projects, teams, editedProjects, addedProjects, { ...filters, showCars }, searchText);
+      requestRefresh(projects, teams, editedProjects, addedProjects, ganttFilters, searchText);
     }
   }, [
     isRetro,
@@ -194,7 +204,8 @@ const ProjectGanttChartPage: FC = () => {
     filters,
     showCars,
     searchText,
-    history
+    history,
+    windowShowsTasks
   ]);
 
   const handleSetGanttFilters = (newFilters: RetroGanttFilters) => {
@@ -640,31 +651,16 @@ const ProjectGanttChartPage: FC = () => {
       ? retroProjects.flatMap((project) => project.workPackages)
       : projects.concat(addedProjects).flatMap((project) => project.workPackages);
 
-  // find the earliest start date and subtract 2 weeks to use as the first date on calendar
-  const startDate =
-    allWorkPackages.length !== 0
-      ? sub(
-          allWorkPackages
-            .map((wp) => wp.startDate)
-            .reduce((previous, current) => {
-              return previous < current ? previous : current;
-            }, new Date(8.64e15)),
-          { weeks: 2 }
-        )
-      : sub(Date.now(), { weeks: 15 });
+  const { start: startDate, end: endDate } = getGanttDateBounds(allWorkPackages);
 
-  // find the latest end date and add 6 months to use as the last date on calendar
-  const endDate =
-    allWorkPackages.length !== 0
-      ? add(
-          allWorkPackages
-            .map((wp) => wp.endDate)
-            .reduce((previous, current) => {
-              return previous > current ? previous : current;
-            }, new Date(-8.64e15)),
-          { months: 6 }
-        )
-      : add(Date.now(), { weeks: 15 });
+  const chips = (
+    <Box sx={{ display: 'flex', alignItems: 'center', width: '100%', gap: 2, mr: 2 }}>
+      <Box sx={{ flexGrow: 1, '& > div': { width: 'auto', mr: 0 } }}>
+        <SearchBar placeholder="Search Project by Name" searchText={searchText} setSearchText={setSearchText} />
+      </Box>
+      <GanttTimeWindowDropdown timeWindow={timeWindow} onChange={setTimeWindow} />
+    </Box>
+  );
 
   const headerRight = (
     <Box sx={{ display: 'flex', gap: 1, justifyContent: 'flex-end', alignItems: 'center' }}>
@@ -681,7 +677,8 @@ const ProjectGanttChartPage: FC = () => {
         carHandlers={carHandlers}
         teamTypeHandlers={teamTypeHandlers}
         teamHandlers={teamHandlers}
-        showTasks={!(filters.hideTasks ?? false)}
+        showTasks={windowShowsTasks && !(filters.hideTasks ?? false)}
+        showTasksDisabled={!windowShowsTasks}
         showTasksHandler={showTasksHandler}
         resetHandler={resetHandler}
       />
@@ -706,11 +703,13 @@ const ProjectGanttChartPage: FC = () => {
         title={isRetro ? 'Retrospective' : 'Gantt Chart'}
         titleColor={isRetro ? theme.palette.primary.main : undefined}
         titleAdornment={<RetrospectiveToggle checked={isRetro} onChange={setIsRetro} />}
-        chips={<SearchBar placeholder="Search Project by Name" searchText={searchText} setSearchText={setSearchText} />}
+        chips={chips}
         headerRight={headerRight}
+        titleColumns={3}
       >
         <GanttChart
           collections={collections}
+          timeWindow={timeWindow}
           startDate={startDate}
           endDate={endDate}
           // the retrospective view is read-only

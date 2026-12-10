@@ -38,6 +38,8 @@ import dashboardsRouter from './src/routes/dashboards.routes.js';
 import execSummaryRouter from './src/routes/exec-summaries.routes.js';
 import { withRequestContext } from './src/utils/request-context.utils.js';
 import { logRequests } from './src/utils/request-logger.utils.js';
+import bayDashboardRouter from './src/routes/bay-dashboard.routes.js';
+import bayDashboardAdminRouter from './src/routes/bay-dashboard-admin.routes.js';
 
 const app = express();
 
@@ -101,16 +103,21 @@ app.use(cors(options));
 // Public ICS feed routes — mounted before JWT middleware so calendar apps can subscribe without auth
 app.use('/ics', icsRouter);
 
+// Bay TV can display the dashboard read-only with no one logged in
+app.use('/bay-dashboard', bayDashboardRouter);
+
 // API token routes — mounted before the JWT middleware so that per-user API tokens authenticate here
 // and ONLY here. Keeping this above the cookie middleware is what stops a token from reaching the
 // rest of the API.
 app.use('/agent', agentRouter);
 
 // The MCP endpoint, authenticated with the same per-user API tokens. JSON-RPC requires POST, so it
-// cannot sit behind the readOnlyGuard the /agent router uses and is mounted separately; registering
-// every tool through registerReadOnlyTool in src/mcp/tools.ts is what keeps it read only instead.
+// cannot sit behind the readOnlyGuard the /agent router uses and is mounted separately. Its tools are
+// registered per domain in src/mcp; tools that change data use registerWriteTool, and the services
+// they call do the permission checks. getCurrentCar runs after requireApiToken, since it needs the
+// organization, and scopes car specific tools to the carid header the same way the app does.
 // The handler is async, so its rejections are forwarded to the error handler rather than dropped.
-app.all('/mcp', requireApiToken, attachAuthInfo, (req, res, next) => {
+app.all('/mcp', requireApiToken, getCurrentCar, attachAuthInfo, (req, res, next) => {
   mcpNodeHandler(req, res, req.body).catch(next);
 });
 
@@ -150,6 +157,7 @@ app.use('/prospective-sponsors', prospectiveSponsorRouter);
 app.use('/attendance', attendanceRouter);
 app.use('/dashboards', dashboardsRouter);
 app.use('/executive-summaries', execSummaryRouter);
+app.use('/bay-dashboard', bayDashboardAdminRouter);
 app.use('/', (_req, res) => {
   res.status(200).json('Welcome to FinishLine');
 });

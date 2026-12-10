@@ -64,6 +64,11 @@ export interface SeedConfig {
   task: {
     countForProject: WeightedCount[];
   };
+  event: {
+    // how many of its project's work packages an event is linked to, when its event type allows work packages
+    // (capped at how many the project has)
+    workPackageLinkWeights: WeightedValue<number>[];
+  };
 }
 
 export const seedConfig: SeedConfig = JSON.parse(

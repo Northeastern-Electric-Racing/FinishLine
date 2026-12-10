@@ -58,17 +58,15 @@ const renderComponent = () => {
 };
 
 describe('ProjectGanttChartPage retrospective toggle', () => {
-  let retroSpy: ReturnType<typeof vi.spyOn>;
-
   beforeEach(() => {
     sessionStorage.clear();
     vi.spyOn(userHooks, 'useCurrentUser').mockReturnValue(exampleAuthenticatedAdminUser);
     vi.spyOn(projectHooks, 'useAllProjectsGantt').mockReturnValue(mockUseQueryResult<ProjectGanttItem[]>(false, false, []));
     vi.spyOn(teamHooks, 'useAllTeams').mockReturnValue(mockUseQueryResult<TeamPreview[]>(false, false, []));
     vi.spyOn(teamTypeHooks, 'useAllTeamTypes').mockReturnValue(mockUseQueryResult<TeamType[]>(false, false, []));
-    retroSpy = vi
-      .spyOn(retrospectiveHooks, 'useGetRetrospectiveTimelines')
-      .mockReturnValue(mockUseQueryResult<RetrospectiveProject[]>(false, false, []));
+    vi.spyOn(retrospectiveHooks, 'useGetRetrospectiveTimelines').mockReturnValue(
+      mockUseQueryResult<RetrospectiveProject[]>(false, false, [])
+    );
   });
 
   afterEach(() => {
@@ -84,7 +82,7 @@ describe('ProjectGanttChartPage retrospective toggle', () => {
     expect(screen.queryByLabelText('Start Date For Retro')).not.toBeInTheDocument();
     expect(screen.getByText('editable chart')).toBeInTheDocument();
     // the retrospective data isn't fetched until the toggle is on
-    expect(retroSpy).toHaveBeenLastCalledWith(undefined, undefined, false);
+    expect(retrospectiveHooks.useGetRetrospectiveTimelines).toHaveBeenLastCalledWith(undefined, undefined, false);
   });
 
   it('switches to the read-only retrospective view when toggled on', () => {
@@ -98,7 +96,7 @@ describe('ProjectGanttChartPage retrospective toggle', () => {
     expect(screen.queryByText('Gantt Chart')).not.toBeInTheDocument();
     expect(screen.getByLabelText('Start Date For Retro')).toBeInTheDocument();
     expect(screen.getByText('read-only chart')).toBeInTheDocument();
-    expect(retroSpy).toHaveBeenLastCalledWith(undefined, undefined, true);
+    expect(retrospectiveHooks.useGetRetrospectiveTimelines).toHaveBeenLastCalledWith(undefined, undefined, true);
   });
 
   it('keeps the setting for the session', () => {
