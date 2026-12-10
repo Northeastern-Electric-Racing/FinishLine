@@ -13,7 +13,7 @@ database_name      = "finishline"
 db_master_username = "postgres"
 
 # RDS Configuration
-rds_instance_class      = "db.t4g.medium"
+rds_instance_class      = "db.t4g.small"
 rds_allocated_storage   = 20
 rds_publicly_accessible = false  # Always false for production 
 rds_multi_az            = false  # Set to true for high availability (costs 2x)

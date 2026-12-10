@@ -155,7 +155,6 @@ export const resetUsers = async () => {
   await prisma.activation_CR.deleteMany();
   await prisma.change.deleteMany();
   await prisma.budget_CR.deleteMany();
-  await prisma.leadership_CR.deleteMany();
   await prisma.change_Request.deleteMany();
   await prisma.link.deleteMany();
   await prisma.link_Type.deleteMany();
@@ -199,6 +198,8 @@ export const resetUsers = async () => {
   await prisma.description_Bullet_Type.deleteMany();
   await prisma.unit.deleteMany();
   await prisma.dashboard.deleteMany();
+  await prisma.bay_Dashboard_Config.deleteMany();
+  await prisma.bay_Dashboard_Countdown.deleteMany();
   await prisma.organization.deleteMany();
   await prisma.user.deleteMany();
 };
@@ -284,6 +285,7 @@ export const createTestOrganization = async () => {
   return await prisma.organization.create({
     data: {
       name: 'Joe mama',
+      slug: 'joe-mama',
       description: 'Joe mama`s organization',
       applicationLink: '',
       userCreated: {
@@ -569,7 +571,7 @@ export const createTestReimbursementRequest = async () => {
     organization
   );
 
-  const rr = await ReimbursementRequestService.createReimbursementRequest(
+  const { reimbursementRequestId } = await ReimbursementRequestService.createReimbursementRequest(
     user,
     vendor.vendorId,
     indexCode.indexCodeId,
@@ -597,7 +599,7 @@ export const createTestReimbursementRequest = async () => {
     new Date()
   );
 
-  if (!rr) throw new Error('Failed to create reimbursement request');
+  const rr = await ReimbursementRequestService.getSingleReimbursementRequest(user, reimbursementRequestId, organization);
 
   return { rr, organization, vendor, indexCode, accountCode, project, user };
 };
