@@ -14,7 +14,14 @@ import * as userHooks from '../../../hooks/users.hooks';
 import * as retrospectiveHooks from '../../../hooks/retrospective.hooks';
 import { RETROSPECTIVE_MODE_STORAGE_KEY } from '../../../hooks/gantt.hooks';
 import ProjectGanttChartPage from '../../../pages/GanttPage/ProjectGanttChart/ProjectGanttChartPage';
-import { ProjectGanttItem, RetrospectiveProject, TeamPreview, TeamType, WbsElementStatus } from 'shared';
+import {
+  ProjectGanttItem,
+  RetrospectiveProject,
+  RetrospectiveWorkPackage,
+  TeamPreview,
+  TeamType,
+  WbsElementStatus
+} from 'shared';
 import { ToastContext } from '../../../components/Toast/ToastProvider';
 
 // a stable value, like the real context provides; a new object every render would loop the page's car filter effect
@@ -66,6 +73,8 @@ const testProject: ProjectGanttItem = {
 };
 
 interface MockGanttChartProps {
+  startDate: Date;
+  endDate: Date;
   editability?: { onCreateChange: (change: unknown) => void; onCancelChanges: (collection?: unknown) => void };
 }
 
@@ -73,9 +82,10 @@ interface MockGanttChartProps {
 // own edit callbacks. testProject is read on click, after this file has finished loading
 vi.mock('../../../pages/GanttPage/GanttChart/GanttChart', () => ({
   __esModule: true,
-  default: ({ editability }: MockGanttChartProps) => (
+  default: ({ startDate, endDate, editability }: MockGanttChartProps) => (
     <div>
       {editability ? 'editable chart' : 'read-only chart'}
+      <span>{`chart range ${startDate.toISOString().slice(0, 10)} to ${endDate.toISOString().slice(0, 10)}`}</span>
       {editability && (
         <>
           <button
@@ -214,5 +224,30 @@ describe('ProjectGanttChartPage retrospective toggle', () => {
     fireEvent.click(screen.getByRole('button', { name: 'pick Mar 15 2026' }));
 
     expect(retrospectiveHooks.useGetRetrospectiveTimelines).toHaveBeenLastCalledWith(new Date(2026, 2, 15), undefined, true);
+  });
+
+  it('stretches the retro chart to fit original dates outside the actual ones', () => {
+    // actually ran 03/02 – 03/16, but was originally planned for 02/02 – 04/13
+    const workPackage = {
+      id: 'wp-1',
+      name: 'Bodywork',
+      wbsNum: { carNumber: 1, projectNumber: 1, workPackageNumber: 1 },
+      startDate: new Date('2026-03-02T00:00:00Z'),
+      endDate: new Date('2026-03-16T00:00:00Z'),
+      duration: 2,
+      originalStartDate: new Date('2026-02-02T00:00:00Z'),
+      originalDuration: 10,
+      isBlocked: false,
+      blockedBy: [],
+      events: []
+    } as unknown as RetrospectiveWorkPackage;
+    vi.spyOn(retrospectiveHooks, 'useGetRetrospectiveTimelines').mockReturnValue(
+      mockUseQueryResult<RetrospectiveProject[]>(false, false, [{ ...testProject, workPackages: [workPackage] }])
+    );
+    sessionStorage.setItem(RETROSPECTIVE_MODE_STORAGE_KEY, 'true');
+
+    renderComponent();
+
+    expect(screen.getByText('chart range 2026-02-02 to 2026-04-13')).toBeInTheDocument();
   });
 });

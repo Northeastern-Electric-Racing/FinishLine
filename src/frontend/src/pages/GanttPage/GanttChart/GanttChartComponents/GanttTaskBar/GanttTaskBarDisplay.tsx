@@ -12,11 +12,14 @@ import {
   getDrawnEnd,
   getElementPositionPx
 } from '../../../../../utils/gantt.utils';
-import { addDaysToDate } from 'shared';
+import { addDaysToDate, formatDateOnly } from 'shared';
 import {
   ganttElementPositionStyles,
   ganttTaskBarBackgroundStyles,
   ganttTaskBarContainerStyles,
+  RETRO_BRACKET_HEIGHT,
+  retroActualDatesStyles,
+  retroBracketLabelStyles,
   taskNameContainerStyles,
   webKitBoxContainerStyles,
   webKitBoxStyles
@@ -115,30 +118,37 @@ const GanttTaskBarDisplay = <T,>({
     };
   };
 
-  const retroOverlayBoxStyles = (retro: { comparativeStart?: Date; comparativeEnd?: Date }): CSSProperties => {
-    if (!retro.comparativeStart || !retro.comparativeEnd) {
-      return {};
-    }
+  const hasRetroBracket = !!task.retro?.comparativeStart && !!task.retro?.comparativeEnd;
 
+  // a dotted bracket, open at the bottom, over the span the element was originally scheduled for; it's only a
+  // marker, so the mouse passes through it to the bars underneath
+  const retroBracketStyles = (comparativeStart: Date, comparativeEnd: Date): CSSProperties => {
     return {
-      paddingTop: '2px',
-      paddingLeft: '5px',
-      ...ganttElementPositionStyles(getElementPositionPx(retro.comparativeStart, retro.comparativeEnd, scale)),
-      height: '2rem',
-      border: `1px solid ${theme.palette.text.primary}`,
-      borderRadius: '0.25rem',
-      backgroundImage: `
-        repeating-linear-gradient(-45deg, #000 0, #000 1px, transparent 1px, transparent 10px)
-      `,
-      backgroundColor: grey[100],
-      opacity: 0.3,
-      cursor: 'pointer',
-      zIndex: 1
+      ...ganttElementPositionStyles(getElementPositionPx(comparativeStart, comparativeEnd, scale)),
+      height: RETRO_BRACKET_HEIGHT,
+      boxSizing: 'border-box',
+      borderTop: `2px dotted ${theme.palette.warning.main}`,
+      borderLeft: `2px dotted ${theme.palette.warning.main}`,
+      borderRight: `2px dotted ${theme.palette.warning.main}`,
+      borderRadius: '0.25rem 0.25rem 0 0',
+      pointerEvents: 'none'
     };
   };
 
   return (
     <div style={ganttTaskBarContainerStyles()}>
+      {hasRetroBracket && (
+        <Box sx={ganttTaskBarBackgroundStyles(scale.widthPx)}>
+          <div
+            data-testid="retro-bracket"
+            style={retroBracketStyles(task.retro!.comparativeStart!, task.retro!.comparativeEnd!)}
+          >
+            <Typography sx={retroBracketLabelStyles(theme.palette.warning.main)}>
+              Original: {formatDateOnly(task.retro!.comparativeStart!)} – {formatDateOnly(task.retro!.comparativeEnd!)}
+            </Typography>
+          </div>
+        </Box>
+      )}
       <Box sx={ganttTaskBarBackgroundStyles(scale.widthPx)}>
         <ArcherElement
           id={task.id}
@@ -182,6 +192,11 @@ const GanttTaskBarDisplay = <T,>({
                 <Typography variant="body1" sx={taskNameContainerStyles(task)} onClick={onShowChildrenToggle}>
                   {task.name}
                 </Typography>
+                {task.retro && (
+                  <Typography sx={retroActualDatesStyles(task)} onClick={onShowChildrenToggle}>
+                    {formatDateOnly(task.start)} – {formatDateOnly(task.end)}
+                  </Typography>
+                )}
               </div>
               {hasOverlays &&
                 task.children.map((childTask) => {
@@ -234,21 +249,6 @@ const GanttTaskBarDisplay = <T,>({
               </Typography>
             </div>
           )}
-        {task.retro && (
-          <div
-            id="retro"
-            onMouseEnter={(e) =>
-              handleOnMouseOver(e, {
-                ...task,
-                name: 'Original ' + task.name,
-                start: task.retro?.comparativeStart,
-                end: task.retro?.comparativeEnd
-              })
-            }
-            onMouseLeave={handleOnMouseLeave}
-            style={retroOverlayBoxStyles(task.retro)}
-          ></div>
-        )}
       </Box>
     </div>
   );

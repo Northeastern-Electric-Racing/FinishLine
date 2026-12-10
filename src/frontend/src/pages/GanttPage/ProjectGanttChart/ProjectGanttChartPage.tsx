@@ -27,6 +27,7 @@ import {
   RetroGanttFilters,
   transformProjectToGanttTask,
   transformRetrospectiveProjectToGanttTask,
+  getWorkPackageOriginalEnd,
   useGanttFilters
 } from '../../../utils/gantt.utils';
 import { routes } from '../../../utils/routes';
@@ -650,9 +651,15 @@ const ProjectGanttChartPage: FC = () => {
   const hasUnsavedEdits =
     ganttChanges.length > 0 || editedProjects.length > 0 || addedProjects.length > 0 || requestEventChanges.length > 0;
 
+  // in the retrospective view the chart also has to reach each work package's original dates, so its bracket isn't cut off
   const allWorkPackages: { startDate: Date; endDate: Date }[] =
     isRetro && retroProjects
-      ? retroProjects.flatMap((project) => project.workPackages)
+      ? retroProjects.flatMap((project) =>
+          project.workPackages.flatMap((wp) => [
+            wp,
+            { startDate: wp.originalStartDate, endDate: getWorkPackageOriginalEnd(wp) }
+          ])
+        )
       : projects.concat(addedProjects).flatMap((project) => project.workPackages);
 
   const { start: startDate, end: endDate } = getGanttDateBounds(allWorkPackages);

@@ -61,3 +61,28 @@ export const taskNameContainerStyles = <T>(task: GanttTask<T>): CSSProperties =>
     padding: '0.25rem'
   };
 };
+
+// room above a bar for its original-dates bracket in the retrospective view
+export const RETRO_BRACKET_HEIGHT = '1.5rem';
+
+// the label sits inside the top of the bracket, and runs past its right edge rather than being cut off when the
+// original span is short
+export const retroBracketLabelStyles = (color: string): CSSProperties => {
+  return {
+    color,
+    fontSize: '0.75rem',
+    lineHeight: 1,
+    whiteSpace: 'nowrap',
+    padding: '0.2rem 0.3rem'
+  };
+};
+
+// the actual dates after the name on a retrospective bar; on a short bar they're cut off before the name is
+export const retroActualDatesStyles = <T>(task: GanttTask<T>): CSSProperties => {
+  return {
+    ...taskNameContainerStyles(task),
+    fontSize: '0.75rem',
+    flexShrink: 10,
+    minWidth: 0
+  };
+};
