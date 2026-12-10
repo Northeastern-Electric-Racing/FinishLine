@@ -8,6 +8,7 @@ import { RetrospectiveProjectPreview, Task, TeamPreview, TeamType, WbsElementPre
 import {
   constructCollectionsFromTeamPreviewAndProjects,
   GanttCollection,
+  isGanttChartEmpty,
   RetroGanttFilters,
   transformRetrospectiveProjectToGanttTask,
   useGanttFilters
@@ -238,12 +239,11 @@ const RetrospectivePage = () => {
         chips={<SearchBar placeholder="Search Project by Name" searchText={searchText} setSearchText={setSearchText} />}
         headerRight={headerRight}
       >
-        <GanttChart
-          collections={collections}
-          startDate={startDate}
-          endDate={endDate}
-          emptyState={<GanttChartEmptyState activeFilters={activeFilters} onReset={resetAllFilters} />}
-        />
+        {isGanttChartEmpty(collections) ? (
+          <GanttChartEmptyState activeFilters={activeFilters} onReset={resetAllFilters} />
+        ) : (
+          <GanttChart collections={collections} startDate={startDate} endDate={endDate} />
+        )}
       </PageLayout>
     </>
   );

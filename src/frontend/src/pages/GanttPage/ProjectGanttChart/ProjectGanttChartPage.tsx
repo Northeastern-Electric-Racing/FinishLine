@@ -17,6 +17,7 @@ import {
   GanttCollection,
   GanttFilters,
   GanttTask,
+  isGanttChartEmpty,
   isProjectPreview,
   RequestEventChange,
   transformProjectToGanttTask,
@@ -673,24 +674,27 @@ const ProjectGanttChartPage: FC = () => {
         chips={<SearchBar placeholder="Search Project by Name" searchText={searchText} setSearchText={setSearchText} />}
         headerRight={headerRight}
       >
-        <GanttChart
-          collections={collections}
-          startDate={startDate}
-          endDate={endDate}
-          editability={{
-            onEditPressed: (collection) => setSelectedTeam(collection.element),
-            onCancelChanges: handleCancel,
-            onCreateChange: createChangeHandler,
-            highlightedChange: requestEventChanges[requestEventChanges.length - 1],
-            onNewTaskPressed: onAddNewTask,
-            onNewSubTaskPressed: onAddNewSubtask,
-            createTaskTitle: 'Create New Project',
-            onSavePressed: saveChanges,
-            highlightSubtaskComparator: highlightWorkPackageComparator,
-            highlightTaskComparator: highlightProjectComparator
-          }}
-          emptyState={<GanttChartEmptyState activeFilters={activeFilters} onReset={resetAllFilters} />}
-        />
+        {isGanttChartEmpty(collections) ? (
+          <GanttChartEmptyState activeFilters={activeFilters} onReset={resetAllFilters} />
+        ) : (
+          <GanttChart
+            collections={collections}
+            startDate={startDate}
+            endDate={endDate}
+            editability={{
+              onEditPressed: (collection) => setSelectedTeam(collection.element),
+              onCancelChanges: handleCancel,
+              onCreateChange: createChangeHandler,
+              highlightedChange: requestEventChanges[requestEventChanges.length - 1],
+              onNewTaskPressed: onAddNewTask,
+              onNewSubTaskPressed: onAddNewSubtask,
+              createTaskTitle: 'Create New Project',
+              onSavePressed: saveChanges,
+              highlightSubtaskComparator: highlightWorkPackageComparator,
+              highlightTaskComparator: highlightProjectComparator
+            }}
+          />
+        )}
       </PageLayout>
     </>
   );

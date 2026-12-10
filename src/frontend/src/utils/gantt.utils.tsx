@@ -557,6 +557,14 @@ export const constructCollectionsFromTeamPreviewAndProjects = <T extends Project
 };
 
 /**
+ * Whether there are teams to show but none of them has a project, e.g. after filtering.
+ * Collections start out empty until the data loads, so that case doesn't count as empty.
+ * @param collections The collections passed to the Gantt chart
+ */
+export const isGanttChartEmpty = <E, T>(collections: GanttCollection<E, T>[]) =>
+  collections.length > 0 && collections.every((collection) => collection.tasks.length === 0);
+
+/**
  * Comparator to sort WBS Numbers in ascending order.
  * @param a WBS Number 1
  * @param b WBS Number 2
