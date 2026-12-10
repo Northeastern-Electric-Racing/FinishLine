@@ -3,9 +3,23 @@
  * See the LICENSE file in the repository root folder for details.
  */
 
-import { ProjectGantt, WbsNumber } from './project-types.js';
+import { ProjectListItem, WbsNumber } from './project-types.js';
 import { User, UserPreview } from './user-types.js';
 
+/** The minimum every consumer of a team needs. Extend it, don't grow it */
+export interface BaseTeam {
+  teamId: string;
+  teamName: string;
+  slackId: string;
+  description: string;
+  dateArchived?: Date;
+  financeTeam: boolean;
+  operationsTeam: boolean;
+  teamTypeId?: string;
+  headId: string;
+}
+
+/** @deprecated Use BaseTeam. Still used by teams.services.ts (getAllTeamPreviews), TeamPreview, TeamNamePreview, and exec-summary-shared-types.ts until teams is refactored */
 export interface TeamBase {
   teamId: string;
   teamName: string;
@@ -43,7 +57,7 @@ export interface TeamWithProjects {
 }
 
 export interface Team extends TeamPreview {
-  projects: ProjectGantt[];
+  projects: ProjectListItem[];
 }
 
 export type TeamJoinRequestStatus = 'PENDING' | 'APPROVED' | 'DENIED';

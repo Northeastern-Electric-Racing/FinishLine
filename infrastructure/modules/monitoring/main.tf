@@ -287,6 +287,81 @@ resource "aws_cloudwatch_dashboard" "main" {
               }
             }
           }
+        },
+        # RDS Memory: freeable memory should stay well above the low-memory alarm line;
+        # swap should stay flat (~24 MB normally). Rising swap means the instance is short on memory.
+        {
+          type   = "metric"
+          x      = 0
+          y      = 22
+          width  = 12
+          height = 6
+          properties = {
+            metrics = [
+              ["AWS/RDS", "FreeableMemory", "DBInstanceIdentifier", var.rds_instance_id, { stat = "Minimum", label = "Freeable memory" }],
+              [".", "SwapUsage", ".", ".", { stat = "Maximum", label = "Swap used", yAxis = "right" }]
+            ]
+            period = 300
+            region = var.aws_region
+            title  = "RDS Memory (bytes)"
+            annotations = {
+              horizontal = [
+                {
+                  value = 268435456
+                  label = "Low-memory alarm (256 MB)"
+                }
+              ]
+            }
+            yAxis = {
+              left = {
+                min = 0
+              }
+              right = {
+                min = 0
+              }
+            }
+          }
+        },
+        # RDS Disk Reads: every buffer cache miss becomes a disk read, so sustained ReadIOPS
+        # above the normal ~0.3/s means the data no longer fits in the cache.
+        {
+          type   = "metric"
+          x      = 12
+          y      = 22
+          width  = 12
+          height = 6
+          properties = {
+            metrics = [
+              ["AWS/RDS", "ReadIOPS", "DBInstanceIdentifier", var.rds_instance_id, { stat = "Average", label = "Read IOPS" }],
+              [".", "ReadLatency", ".", ".", { stat = "Average", label = "Read latency (s)", yAxis = "right" }]
+            ]
+            period = 300
+            region = var.aws_region
+            title  = "RDS Disk Reads (cache misses)"
+            yAxis = {
+              left = {
+                min = 0
+              }
+              right = {
+                min = 0
+              }
+            }
+          }
+        },
+        # Slowest endpoints, from the per-request JSON logs written by request-logger.utils.ts.
+        # Follows the dashboard time picker.
+        {
+          type   = "log"
+          x      = 0
+          y      = 28
+          width  = 24
+          height = 8
+          properties = {
+            query  = "SOURCE '/aws/elasticbeanstalk/${var.eb_environment_name}/var/log/eb-docker/containers/eb-current-app/stdouterr.log' | filter msg = \"request\" and ispresent(durationMs) | stats count(*) as n, pct(durationMs, 50) as p50, pct(durationMs, 95) as p95 by route | filter n >= 20 | sort p95 desc | limit 15"
+            region = var.aws_region
+            title  = "Slowest endpoints (ms)"
+            view   = "table"
+          }
         }
       ],
       local.app_health_widget,
