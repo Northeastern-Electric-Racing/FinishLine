@@ -459,7 +459,7 @@ describe('Change Request Tests', () => {
         undefined,
         wpChanges('Original name')
       );
-      crId = cr.crId;
+      ({ crId } = cr);
     });
 
     afterEach(() => {
