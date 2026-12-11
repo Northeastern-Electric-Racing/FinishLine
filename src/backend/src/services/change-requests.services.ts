@@ -14,7 +14,8 @@ import {
   WorkPackageProposedChangesCreateArgs,
   User,
   isHead,
-  isWithinBuffer
+  isWithinBuffer,
+  isSameDayUTC
 } from 'shared';
 import prisma, { PrismaTransactionClient } from '../prisma/prisma.js';
 import {
@@ -1157,6 +1158,11 @@ export default class ChangeRequestsService {
 
           const isCreatingNewWorkPackage = workPackageNumber === 0;
 
+          const timelineChanged =
+            !!wbsElement.workPackage &&
+            (!isSameDayUTC(new Date(startDate), wbsElement.workPackage.startDate) ||
+              duration !== wbsElement.workPackage.duration);
+
           const changes = await tx.wbs_Proposed_Changes.create({
             data: {
               changeRequest: { connect: { crId: cr.crId } },
@@ -1182,6 +1188,8 @@ export default class ChangeRequestsService {
                   duration,
                   startDate: new Date(startDate),
                   stage,
+                  timelineChangeFromUnmarkedBlocker:
+                    timelineChanged && (workPackageProposedChanges.timelineChangeFromUnmarkedBlocker ?? false),
                   blockedBy: {
                     connect: validationResult.validatedBlockedBys.map((wbsNumber) => ({
                       wbsNumber: {

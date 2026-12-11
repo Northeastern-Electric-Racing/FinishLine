@@ -30,6 +30,7 @@ const getWorkPackageProposedChangesQueryArgs = (organizationId: string) =>
       startDate: true,
       duration: true,
       stage: true,
+      timelineChangeFromUnmarkedBlocker: true,
       wbsProposedChanges: {
         select: {
           name: true,
