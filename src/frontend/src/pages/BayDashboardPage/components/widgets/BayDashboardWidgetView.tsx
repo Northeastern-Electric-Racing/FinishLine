@@ -6,13 +6,15 @@
 import { BayDashboardWidgetType, PublicBayDashboardWidget } from 'shared';
 import { BayDashboardWidgetProps } from '../../../../utils/bay-dashboard.utils';
 import CalendarWidget from './CalendarWidget';
+import MbtaTrackerWidget from './MbtaTrackerWidget';
 import OverdueWorkPackagesWidget from './OverdueWorkPackagesWidget';
 import TextFieldWidget from './TextFieldWidget';
 
 const widgetComponents: Partial<Record<BayDashboardWidgetType, React.FC<BayDashboardWidgetProps>>> = {
   [BayDashboardWidgetType.CALENDAR]: CalendarWidget,
   [BayDashboardWidgetType.OVERDUE_WORK_PACKAGES]: OverdueWorkPackagesWidget,
-  [BayDashboardWidgetType.TEXT_FIELD]: TextFieldWidget
+  [BayDashboardWidgetType.TEXT_FIELD]: TextFieldWidget,
+  [BayDashboardWidgetType.MBTA_TRACKER]: MbtaTrackerWidget
 };
 
 interface BayDashboardWidgetViewProps extends BayDashboardWidgetProps {
