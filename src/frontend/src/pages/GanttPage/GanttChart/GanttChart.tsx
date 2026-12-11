@@ -42,15 +42,16 @@ const GanttChart = <E, T>({
   timeWindow = GanttTimeWindow.HalfYear // closest to the chart's original layout, for pages without a view selector
 }: GanttChartProps<E, T>) => {
   const theme = useTheme();
+  const today = startOfDay(new Date());
+  // today is always on the chart so the timeline has something to scroll to, even when all the data is in the past or future.
   // keyed on the timestamps so new Date objects for the same dates don't rebuild the scale
-  const startTime = startDate.getTime();
-  const endTime = endDate.getTime();
+  const startTime = Math.min(startDate.getTime(), today.getTime());
+  const endTime = Math.max(endDate.getTime(), today.getTime());
   const scale = useMemo(
     () => getGanttScale(new Date(startTime), new Date(endTime), timeWindow),
     [startTime, endTime, timeWindow]
   );
 
-  const today = startOfDay(new Date());
   const isTodayOnChart = today >= scale.start && today < scale.end;
   // centered on today's date
   const todayOffsetPx = getDateOffsetPx(today, scale.start, scale.pixelsPerDay) + scale.pixelsPerDay / 2;
