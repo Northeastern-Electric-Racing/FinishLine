@@ -24,14 +24,14 @@ const RotationTable: React.FC = () => {
               Widget Size
             </TableCell>
             <TableCell align="center" sx={{ ...headerCellSx, borderRadius: '0px 10px 0px 0px' }}>
-              Time Rotation
+              Rotation Time
             </TableCell>
           </TableRow>
         </TableHead>
         <TableBody>
           {rotations.map((rotation) => (
             <TableRow key={rotation.size}>
-              <TableCell align="center">{rotation.size}</TableCell>
+              <TableCell align="center">{rotation.size.charAt(0) + rotation.size.slice(1).toLowerCase()}</TableCell>
               <TableCell align="center">{rotation.rotationSeconds}s</TableCell>
             </TableRow>
           ))}

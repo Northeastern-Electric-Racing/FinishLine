@@ -101,8 +101,8 @@ export const useGetBayDashboardCountdowns = (slug: string) => {
     return data;
   });
 };
+
 /**
- * /**
  * Custom React Hook to get the rotation time for each widget size, for the Admin Tools rotation table (not the TV).
  * Sizes the organization hasn't set yet come back with the default rotation time.
  */

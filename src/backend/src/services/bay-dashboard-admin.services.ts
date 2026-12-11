@@ -7,7 +7,6 @@ import {
   BayDashboardSlotCreateArgs,
   BayDashboardWidgetSize,
   BayDashboardWidgetType,
-  DEFAULT_ROTATION_SECONDS,
   isHead,
   TEXT_FIELD_MAX_LENGTH,
   User
@@ -21,7 +20,8 @@ import {
   bayDashboardConfigTransformer,
   bayDashboardCountdownTransformer,
   bayDashboardWidgetSizeTransformer,
-  bayDashboardWidgetTypeTransformer
+  bayDashboardWidgetTypeTransformer,
+  rotationSecondsFor
 } from '../transformers/bay-dashboard.transformer.js';
 import { getRotationSecondsBySize } from './bay-dashboard.services.js';
 import { widgetDetails } from '../utils/bay-dashboard.utils.js';
@@ -86,7 +86,7 @@ export default class BayDashboardAdminService {
     const rotations = await getRotationSecondsBySize(organization.organizationId);
     return Object.values(BayDashboardWidgetSize).map((size) => ({
       size,
-      rotationSeconds: rotations[size] ?? DEFAULT_ROTATION_SECONDS
+      rotationSeconds: rotationSecondsFor(size, rotations)
     }));
   }
 
