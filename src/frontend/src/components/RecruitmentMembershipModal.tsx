@@ -3,11 +3,11 @@ import Box from '@mui/material/Box';
 import MenuItem from '@mui/material/MenuItem';
 import Select from '@mui/material/Select';
 import Typography from '@mui/material/Typography';
-import { ExecutiveSummary, MembershipSummary, Term } from 'shared';
+import { MembershipSummary } from 'shared';
 import Dialog from '@mui/material/Dialog';
 import IconButton from '@mui/material/IconButton';
 import CloseIcon from '@mui/icons-material/Close';
-import { EXEC_SUMMARY_BACKGROUND } from '../utils/exec-summary.utils';
+import { EXEC_SUMMARY_BACKGROUND, seasonLabel } from '../utils/exec-summary.utils';
 import { useGetAllExecutiveSummaries, useMembershipSummary } from '../hooks/exec-summaries.hooks';
 import { useAllTeamTypes } from '../hooks/team-types.hooks';
 import ErrorPage from '../pages/ErrorPage';
@@ -16,7 +16,6 @@ import LoadingIndicator from './LoadingIndicator';
 const OVERALL = 'overall';
 const RED = '#ef4345';
 const BODY_FONT = 'Lato, sans-serif';
-const TERMS: Term[] = [Term.FALL, Term.SPRING];
 
 const dropdownSx = {
   backgroundColor: RED,
@@ -36,21 +35,6 @@ interface RecruitmentMembershipModalProps {
   // the executive summary that is selected when the modal opens
   initialExecutiveSummaryId: string;
 }
-
-/** Label for a season, e.g. "2025-2026", falling back to the car name when the season dates aren't set. */
-/** Label for a term of a season, e.g. "Fall 2025". Fall uses the season's start year, Spring its end year. */
-export const termLabel = (summary: ExecutiveSummary, term: Term): string => {
-  const date = term === Term.FALL ? summary.seasonStartDate : summary.seasonEndDate;
-  const termName = term === Term.FALL ? 'Fall' : 'Spring';
-  return date ? `${termName} ${new Date(date).getUTCFullYear()}` : `${termName} ${summary.car.name}`;
-};
-
-export const seasonLabel = (summary: ExecutiveSummary): string => {
-  if (!summary.seasonStartDate || !summary.seasonEndDate) return summary.car.name;
-  const startYear = new Date(summary.seasonStartDate).getUTCFullYear();
-  const endYear = new Date(summary.seasonEndDate).getUTCFullYear();
-  return startYear === endYear ? `${startYear}` : `${startYear}-${endYear}`;
-};
 
 const formatStat = (value?: number): string => (value === undefined ? 'N/A' : `${value}`);
 
@@ -153,47 +137,48 @@ const RecruitmentMembershipModal: React.FC<RecruitmentMembershipModalProps> = ({
   initialExecutiveSummaryId
 }) => {
   const [executiveSummaryId, setExecutiveSummaryId] = useState<string>(initialExecutiveSummaryId);
-  const [term, setTerm] = useState<Term>(Term.FALL);
   const [teamTypeId, setTeamTypeId] = useState<string | undefined>(undefined);
 
-  const summariesQuery = useGetAllExecutiveSummaries();
-  const teamTypesQuery = useAllTeamTypes();
-  const metricsQuery = useMembershipSummary(executiveSummaryId, teamTypeId);
+  const {
+    data: allSummaries,
+    isLoading: summariesLoading,
+    isError: summariesIsError,
+    error: summariesError
+  } = useGetAllExecutiveSummaries();
+  const {
+    data: teamTypes = [],
+    isLoading: teamTypesLoading,
+    isError: teamTypesIsError,
+    error: teamTypesError
+  } = useAllTeamTypes();
+  const {
+    data: metrics,
+    isLoading: metricsLoading,
+    isError: metricsIsError,
+    error: metricsError
+  } = useMembershipSummary(executiveSummaryId, teamTypeId);
 
-  const summaries = (summariesQuery.data ?? []).filter((summary) => !summary.dateDeleted);
-  const teamTypes = teamTypesQuery.data ?? [];
+  const summaries = (allSummaries ?? []).filter((summary) => !summary.dateDeleted);
   const selectedSummary = summaries.find((s) => s.executiveSummaryId === executiveSummaryId);
   const selectedTeamType = teamTypes.find((t) => t.teamTypeId === teamTypeId);
 
-  // overall shows the whole season ("2025-2026"), a team type narrows it to a term ("Fall 2025")
   const title = !selectedSummary
     ? ''
     : selectedTeamType
-      ? `${termLabel(selectedSummary, term)} ${selectedTeamType.name} Membership`
+      ? `${seasonLabel(selectedSummary)} ${selectedTeamType.name} Membership`
       : `NER ${seasonLabel(selectedSummary)} Recruitment & Membership`;
 
-  const seasonOptions = selectedTeamType
-    ? summaries.flatMap((summary) =>
-        TERMS.map((t) => ({
-          value: `${summary.executiveSummaryId}:${t}`,
-          label: termLabel(summary, t)
-        }))
-      )
-    : summaries.map((summary) => ({ value: summary.executiveSummaryId, label: seasonLabel(summary) }));
-  const seasonValue = selectedTeamType ? `${executiveSummaryId}:${term}` : executiveSummaryId;
-
-  const onSeasonChange = (value: string) => {
-    const [id, newTerm] = value.split(':');
-    setExecutiveSummaryId(id);
-    if (newTerm) setTerm(newTerm as Term);
-  };
+  const seasonOptions = summaries.map((summary) => ({
+    value: summary.executiveSummaryId,
+    label: seasonLabel(summary)
+  }));
 
   const dropdowns = (
     <Box display="flex" gap={1} alignItems="flex-start" flexShrink={0}>
       <Select
         size="small"
-        value={selectedSummary ? seasonValue : ''}
-        onChange={(e) => onSeasonChange(e.target.value)}
+        value={selectedSummary ? executiveSummaryId : ''}
+        onChange={(e) => setExecutiveSummaryId(e.target.value)}
         inputProps={{ 'aria-label': 'Season' }}
         sx={dropdownSx}
       >
@@ -224,11 +209,10 @@ const RecruitmentMembershipModal: React.FC<RecruitmentMembershipModalProps> = ({
   );
 
   const renderBody = () => {
-    if (summariesQuery.isError) return <ErrorPage message={summariesQuery.error?.message} />;
-    if (teamTypesQuery.isError) return <ErrorPage message={teamTypesQuery.error?.message} />;
-    if (metricsQuery.isError) return <ErrorPage message={metricsQuery.error?.message} />;
-    if (summariesQuery.isLoading || teamTypesQuery.isLoading || metricsQuery.isLoading || !metricsQuery.data)
-      return <LoadingIndicator />;
+    if (summariesIsError) return <ErrorPage message={summariesError?.message} />;
+    if (teamTypesIsError) return <ErrorPage message={teamTypesError?.message} />;
+    if (metricsIsError) return <ErrorPage message={metricsError?.message} />;
+    if (summariesLoading || teamTypesLoading || metricsLoading || !metrics) return <LoadingIndicator />;
 
     return (
       <Box display="flex" flexWrap="wrap" gap={6}>
@@ -236,7 +220,7 @@ const RecruitmentMembershipModal: React.FC<RecruitmentMembershipModalProps> = ({
           <Typography variant="h4" sx={{ ...headingSx, mb: 3 }}>
             Key Metrics
           </Typography>
-          <MetricsGrid metrics={metricsQuery.data} isOverall={!teamTypeId} />
+          <MetricsGrid metrics={metrics} isOverall={!teamTypeId} />
           <Typography variant="h4" sx={{ ...headingSx, mt: 5, mb: 2 }}>
             Notes
           </Typography>

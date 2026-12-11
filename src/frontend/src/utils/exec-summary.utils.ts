@@ -248,3 +248,11 @@ export const buildRecruitmentYoyMetrics = (
     activeMemberGrowth: yoyGrowth(activeWindow, activeMemberTotals, (p) => p.total)
   };
 };
+
+/** Label for a season, e.g. "2025-2026", falling back to the car name when the season dates aren't set. */
+export const seasonLabel = (summary: ExecutiveSummary): string => {
+  if (!summary.seasonStartDate || !summary.seasonEndDate) return summary.car.name;
+  const startYear = new Date(summary.seasonStartDate).getUTCFullYear();
+  const endYear = new Date(summary.seasonEndDate).getUTCFullYear();
+  return startYear === endYear ? `${startYear}` : `${startYear}-${endYear}`;
+};
