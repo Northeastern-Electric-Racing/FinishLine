@@ -1,7 +1,8 @@
-import { Description_Bullet, WBS_Element, Work_Package_Template } from '@prisma/client';
+import { Description_Bullet, Prisma, WBS_Element, Work_Package_Template } from '@prisma/client';
 import prisma from '../prisma/prisma.js';
 import { HttpException, NotFoundException } from './errors.utils.js';
 import { WbsNumber, User } from 'shared';
+import { wbsNumOf } from './utils.js';
 
 export const calculateWorkPackageProgress = (
   deliverables: Description_Bullet[],
@@ -48,6 +49,121 @@ export const getBlockingWorkPackages = async (initialWbsElementId: string, organ
   }
 
   return blockingWbsElementIds;
+};
+
+/** A user to notify, with the settings that hold their Slack id */
+export type BlockedWorkPackageRecipient = Prisma.UserGetPayload<{ include: { userSettings: true } }>;
+
+/** A work package directly blocked by a work package whose timeline changed, and who to notify about it */
+export interface BlockedWorkPackage {
+  wbsElementId: string;
+  wbsNum: WbsNumber;
+  name: string;
+  projectName: string;
+  /** the work package's lead and manager, and its teams' heads and leads, each user once */
+  recipients: BlockedWorkPackageRecipient[];
+  /** the Slack channels of the work package's teams, each channel once */
+  slackChannelIds: string[];
+}
+
+/** The work packages blocked by a changed work package, and everyone to notify about them */
+export interface BlockedWorkPackagesResult {
+  workPackages: BlockedWorkPackage[];
+  /** everyone to notify across all the blocked work packages, each user once */
+  recipients: BlockedWorkPackageRecipient[];
+  /** every Slack channel across all the blocked work packages, each channel once */
+  slackChannelIds: string[];
+}
+
+/**
+ * Finds the work packages directly blocked by the given work package, including ones in other projects,
+ * along with who to notify about each one: its lead and manager, its teams' heads and leads, and its teams' Slack channels.
+ * Deleted work packages and archived teams are skipped.
+ * @param wbsElementId the wbs element id of the work package whose timeline changed
+ * @param organizationId the organization the work package belongs to
+ * @returns the blocked work packages and their deduplicated recipients and channels, all empty if it blocks nothing
+ */
+export const getWorkPackagesBlockedBy = async (
+  wbsElementId: string,
+  organizationId: string
+): Promise<BlockedWorkPackagesResult> => {
+  const changedElement = await prisma.wBS_Element.findUnique({
+    where: { wbsElementId },
+    select: {
+      organizationId: true,
+      blocking: {
+        where: { wbsElement: { dateDeleted: null } },
+        select: {
+          wbsElement: {
+            select: {
+              wbsElementId: true,
+              carNumber: true,
+              projectNumber: true,
+              workPackageNumber: true,
+              name: true,
+              lead: { include: { userSettings: true } },
+              manager: { include: { userSettings: true } }
+            }
+          },
+          project: {
+            select: {
+              wbsElement: { select: { name: true } },
+              teams: {
+                where: { dateArchived: null },
+                select: {
+                  slackId: true,
+                  head: { include: { userSettings: true } },
+                  leads: { include: { userSettings: true } }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  });
+
+  if (!changedElement || changedElement.organizationId !== organizationId) {
+    return { workPackages: [], recipients: [], slackChannelIds: [] };
+  }
+
+  // keyed by id so a user or channel shared by several work packages or teams is only returned once
+  const allRecipients = new Map<string, BlockedWorkPackageRecipient>();
+  const allSlackChannelIds = new Set<string>();
+
+  const workPackages = changedElement.blocking.map(({ wbsElement, project }) => {
+    const recipients = new Map<string, BlockedWorkPackageRecipient>();
+    const slackChannelIds = new Set<string>();
+
+    const people = [wbsElement.lead, wbsElement.manager];
+    for (const team of project.teams) {
+      people.push(team.head, ...team.leads);
+      if (team.slackId) {
+        slackChannelIds.add(team.slackId);
+        allSlackChannelIds.add(team.slackId);
+      }
+    }
+    for (const person of people) {
+      if (!person) continue;
+      recipients.set(person.userId, person);
+      allRecipients.set(person.userId, person);
+    }
+
+    return {
+      wbsElementId: wbsElement.wbsElementId,
+      wbsNum: wbsNumOf(wbsElement),
+      name: wbsElement.name,
+      projectName: project.wbsElement.name,
+      recipients: Array.from(recipients.values()),
+      slackChannelIds: Array.from(slackChannelIds)
+    };
+  });
+
+  return {
+    workPackages,
+    recipients: Array.from(allRecipients.values()),
+    slackChannelIds: Array.from(allSlackChannelIds)
+  };
 };
 
 interface WorkPackageTemplateWithBlocking extends Work_Package_Template {
