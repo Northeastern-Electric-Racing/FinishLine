@@ -89,9 +89,13 @@ const baseClient = new PrismaClient({
 const prisma = baseClient.$extends(queryLoggerExtension);
 
 /**
- * The client passed into a `prisma.$transaction` callback. `prisma` itself also satisfies this type,
- * so helpers that take one can run either inside or outside a transaction.
+ * The client available inside prisma.$transaction(async (tx) => ...).
+ * The regular prisma client also fits this type, so functions that take it
+ * can be called either inside or outside a transaction.
  */
-export type PrismaTransactionClient = Parameters<Parameters<typeof prisma.$transaction>[0]>[0];
+export type PrismaTransactionClient = Omit<
+  typeof prisma,
+  '$connect' | '$disconnect' | '$on' | '$transaction' | '$use' | '$extends'
+>;
 
 export default prisma;

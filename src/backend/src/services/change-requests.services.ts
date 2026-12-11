@@ -306,42 +306,45 @@ export default class ChangeRequestsService {
 
     const oldProposedChangesId = foundCR.wbsProposedChangesId;
 
-    const updated = await prisma.$transaction(async (tx) => {
-      if (projectProposedChanges || workPackageProposedChanges) {
-        // Creating the new proposed changes repoints the CR at them
-        await ChangeRequestsService.createWbsProposedChanges(
-          tx,
-          crId,
-          submitter,
-          organization,
-          wbsElement.status,
-          wbsElement.projectNumber,
-          wbsElement.workPackageNumber,
-          projectProposedChanges,
-          workPackageProposedChanges
-        );
+    const updated = await prisma.$transaction(
+      async (tx) => {
+        if (projectProposedChanges || workPackageProposedChanges) {
+          // Creating the new proposed changes repoints the CR at them
+          await ChangeRequestsService.createWbsProposedChanges(
+            tx,
+            crId,
+            submitter,
+            organization,
+            wbsElement.status,
+            wbsElement.projectNumber,
+            wbsElement.workPackageNumber,
+            projectProposedChanges,
+            workPackageProposedChanges
+          );
 
-        // Soft-delete the old proposed changes, which are no longer linked to the CR
-        if (oldProposedChangesId) {
-          await tx.wbs_Proposed_Changes.update({
-            where: { wbsProposedChangesId: oldProposedChangesId },
-            data: { dateDeleted: new Date() }
-          });
+          // Soft-delete the old proposed changes, which are no longer linked to the CR
+          if (oldProposedChangesId) {
+            await tx.wbs_Proposed_Changes.update({
+              where: { wbsProposedChangesId: oldProposedChangesId },
+              data: { dateDeleted: new Date() }
+            });
+          }
         }
-      }
 
-      return tx.change_Request.update({
-        where: { crId },
-        data: {
-          why,
-          reviewer: { disconnect: true },
-          accepted: null,
-          dateReviewed: null,
-          reviewNotes: null
-        },
-        include: { notificationSlackThreads: true }
-      });
-    });
+        return tx.change_Request.update({
+          where: { crId },
+          data: {
+            why,
+            reviewer: { disconnect: true },
+            accepted: null,
+            dateReviewed: null,
+            reviewNotes: null
+          },
+          include: { notificationSlackThreads: true }
+        });
+      },
+      { timeout: 20000 }
+    );
 
     // Notifications only after the transaction commits
     const reviewers = await getUsersWithSettings(foundCR.requestedReviewers.map((reviewer) => reviewer.userId));

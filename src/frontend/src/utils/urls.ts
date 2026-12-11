@@ -150,7 +150,6 @@ const changeRequestsCreate = () => `${changeRequests()}/new`;
 const changeRequestsCreateActivation = () => `${changeRequestsCreate()}/activation`;
 const changeRequestsCreateStageGate = () => `${changeRequestsCreate()}/stage-gate`;
 const changeRequestsCreateBudget = () => `${changeRequestsCreate()}/budget`;
-const changeRequestsCreateLeadership = () => `${changeRequestsCreate()}/leadership`;
 const changeRequestsCreateStandard = () => `${changeRequestsCreate()}/standard`;
 const changeRequestCreateProposeSolution = () => `${changeRequestsCreate()}/proposed-solution`;
 const changeRequestRequestReviewer = (id: string) => changeRequestsById(id) + '/request-review';
@@ -217,6 +216,10 @@ const financeDenyReimbursementRequest = (id: string) => `${financeEndpoints()}/$
 const financeMarkPending = (id: string) => `${financeEndpoints()}/${id}/pending-finance`;
 const financeRequestChanges = (id: string) => `${financeEndpoints()}/${id}/request-changes`;
 const financeGetPendingAdvisorList = () => `${financeEndpoints()}/pending-advisor/list`;
+const financeProjectSpending = (wbsNum: string) => `${financeEndpoints()}/project/${wbsNum}`;
+const financeSpendingByIndexCode = () => `${financeEndpoints()}/spending-by-index-code`;
+const financeReceiptFiles = () => `${financeEndpoints()}/receipt-files`;
+const financeExport = () => `${financeEndpoints()}/export`;
 const financeSendPendingAdvisorList = () => `${financeEndpoints()}/pending-advisor/send`;
 const financeEditAccountCode = (accountCodeId: string) => `${getAllAccountCodes()}/${accountCodeId}/edit`;
 const financeDeleteAccountCode = (accountCodeId: string) => `${financeEndpoints()}/account-codes/${accountCodeId}/delete`;
@@ -320,7 +323,6 @@ const getAllSpendingBarData = (startDate?: Date, endDate?: Date): string => {
 const getAllSponsorTiers = () => `${financeRoutesEndpoints()}/sponsorTiers`;
 const editSponsor = (sponsorId: string) => `${financeRoutesEndpoints()}/sponsor/${sponsorId}/edit`;
 const uploadSponsorLogo = (sponsorId: string) => `${financeRoutesEndpoints()}/sponsor/${sponsorId}/uploadLogo`;
-const financeGetUsersTeamsReimbursementRequests = () => `${financeEndpoints()}/reimbursements/current-user-team`;
 const deleteSponsorTier = (sponsorTierId: string) => `${financeRoutesEndpoints()}/sponsorTier/${sponsorTierId}`;
 const editSponsorTier = (sponsorTierId: string) => `${financeRoutesEndpoints()}/sponsorTier/${sponsorTierId}/edit`;
 const toggleSponsorTaskDone = (sponsorTaskId: string) =>
@@ -382,6 +384,8 @@ const projectTemplatesCreate = () => `${projectTemplates()}/create`;
 /******************* Organizations Endpoints ********************/
 const organizations = () => `${API_URL}/organizations`;
 const currentOrganization = () => `${organizations()}/current`;
+const organizationApiToken = () => `${organizations()}/api-token`;
+const generateOrganizationApiToken = () => `${organizationApiToken()}/generate`;
 const organizationsUsefulLinks = () => `${organizations()}/useful-links`;
 const organizationsSetUsefulLinks = () => `${organizationsUsefulLinks()}/set`;
 const organizationsUpdateContacts = () => `${organizations()}/contacts/set`;
@@ -596,6 +600,20 @@ const executiveSummaryVehicleDevelopment = (id: string) => `${executiveSummaryBy
 const executiveSummaryBudget = (id: string) => `${executiveSummaryById(id)}/budget`;
 const executiveSummaryEdit = (id: string) => `${executiveSummaries()}/${id}/edit`;
 
+/**************** Bay Dashboard Endpoints ****************/
+const bayDashboard = () => `${API_URL}/bay-dashboard`;
+const bayDashboardEvents = (slug: string) => `${bayDashboard()}/${slug}/events`;
+const bayDashboardConfig = (slug: string) => `${bayDashboard()}/${slug}/config`;
+const bayDashboardCountdowns = (slug: string) => `${bayDashboard()}/${slug}/countdowns`;
+const bayDashboardCalendar = (slug: string) => `${bayDashboard()}/${slug}/calendar`;
+const bayDashboardOverdueWorkPackages = (slug: string) => `${bayDashboard()}/${slug}/overdue-work-packages`;
+const bayDashboardAdmin = () => `${bayDashboard()}/admin`;
+const bayDashboardAdminWidgets = () => `${bayDashboardAdmin()}/widgets`;
+const bayDashboardAdminSave = () => `${bayDashboardAdmin()}/save`;
+const bayDashboardAdminCountdownCreate = () => `${bayDashboardAdmin()}/countdown/create`;
+const bayDashboardAdminCountdownDelete = (countdownId: string) => `${bayDashboardAdmin()}/countdown/${countdownId}/delete`;
+const bayDashboardCountdownEdit = (countdownId: string) => `${bayDashboardAdmin()}/countdown/${countdownId}/edit`;
+
 /**************** Other Endpoints ****************/
 const version = () => `https://api.github.com/repos/Northeastern-Electric-Racing/FinishLine/releases/latest`;
 
@@ -715,7 +733,6 @@ export const apiUrls = {
   changeRequestsCreateActivation,
   changeRequestsCreateStageGate,
   changeRequestsCreateBudget,
-  changeRequestsCreateLeadership,
   changeRequestsCreateStandard,
   changeRequestCreateProposeSolution,
   changeRequestRequestReviewer,
@@ -762,6 +779,10 @@ export const apiUrls = {
   getAllAccountCodes,
   getAllVendors,
   financeEndpoints,
+  financeProjectSpending,
+  financeSpendingByIndexCode,
+  financeReceiptFiles,
+  financeExport,
   financeUploadReceipt,
   financeGetUserReimbursementRequest,
   financeGetUserAssignedReimbursementRequest,
@@ -816,7 +837,6 @@ export const apiUrls = {
   getAllSponsorTiers,
   editSponsor,
   uploadSponsorLogo,
-  financeGetUsersTeamsReimbursementRequests,
   deleteSponsorTier,
   editSponsorTier,
   toggleSponsorTaskDone,
@@ -869,6 +889,8 @@ export const apiUrls = {
   projectTemplatesCreate,
 
   currentOrganization,
+  organizationApiToken,
+  generateOrganizationApiToken,
   organizationsUsefulLinks,
   organizationsSetUsefulLinks,
   organizationsUpdateContacts,
@@ -1039,6 +1061,18 @@ export const apiUrls = {
   executiveSummaryVehicleDevelopment,
   executiveSummaryBudget,
   executiveSummaryEdit,
+
+  bayDashboardEvents,
+  bayDashboardConfig,
+  bayDashboardCountdowns,
+  bayDashboardCalendar,
+  bayDashboardOverdueWorkPackages,
+  bayDashboardAdmin,
+  bayDashboardCountdownEdit,
+  bayDashboardAdminWidgets,
+  bayDashboardAdminSave,
+  bayDashboardAdminCountdownCreate,
+  bayDashboardAdminCountdownDelete,
 
   version
 };
