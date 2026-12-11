@@ -8,17 +8,18 @@ import { ArcherContainer } from 'react-archer';
 import GanttTaskBarDisplay from '../../../pages/GanttPage/GanttChart/GanttChartComponents/GanttTaskBar/GanttTaskBarDisplay';
 import { GanttTask, GanttTimeWindow, getElementPositionPx, getGanttScale } from '../../../utils/gantt.utils';
 
-const scale = getGanttScale(new Date('2026-01-05T00:00:00Z'), new Date('2026-04-06T00:00:00Z'), GanttTimeWindow.Month);
+// dates arrive on the page as local midnight
+const scale = getGanttScale(new Date(2026, 0, 5), new Date(2026, 3, 6), GanttTimeWindow.Month);
 
-const originalStart = new Date('2026-02-02T00:00:00Z');
-const originalEnd = new Date('2026-02-16T00:00:00Z');
+const originalStart = new Date(2026, 1, 2);
+const originalEnd = new Date(2026, 1, 16);
 
 const buildTask = (overrides: Partial<GanttTask<unknown>> = {}): GanttTask<unknown> => ({
   id: 'wp-1',
   element: {},
   name: 'Bodywork',
-  start: new Date('2026-02-09T00:00:00Z'),
-  end: new Date('2026-03-02T00:00:00Z'),
+  start: new Date(2026, 1, 9),
+  end: new Date(2026, 2, 2),
   blocking: [],
   children: [],
   overlays: [],

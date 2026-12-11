@@ -4,6 +4,7 @@
  */
 
 import {
+  addWeeksToDate,
   BaseProject,
   BaseUser,
   BaseWbsElement,
@@ -222,17 +223,6 @@ export const getPixelsPerDay = (timeWindow: GanttTimeWindow, viewportWidthPx: nu
  */
 export const getDateOffsetPx = (date: Date, chartStart: Date, pixelsPerDay: number) =>
   differenceInCalendarDays(date, chartStart) * pixelsPerDay;
-
-/**
- * The day a work package was originally scheduled to end, from its original start and duration in weeks.
- * TODO: shared's addWeeksToDate adds days in local time, which lands a day early on date-only values when the span
- * crosses the spring daylight saving change; this adds them in UTC instead. Switch to shared once that's fixed there.
- */
-export const getWorkPackageOriginalEnd = (workPackage: { originalStartDate: Date; originalDuration: number }): Date => {
-  const end = new Date(workPackage.originalStartDate);
-  end.setUTCDate(end.getUTCDate() + workPackage.originalDuration * 7);
-  return end;
-};
 
 /**
  * Returns the date an element's bar stops at, which is the day after its end when the end day itself is covered
@@ -852,7 +842,7 @@ export const transformRetrospectiveWorkPackageToGanttTask = (
     ...transformWorkPackageToGanttTask(workPackage, allWorkPackages),
     blocking: getBlockingGanttTasks(workPackage, allWorkPackages, transformRetrospectiveWorkPackageToGanttTask),
     retro: {
-      comparativeEnd: getWorkPackageOriginalEnd(workPackage),
+      comparativeEnd: addWeeksToDate(workPackage.originalStartDate, workPackage.originalDuration),
       comparativeStart: workPackage.originalStartDate
     }
   };

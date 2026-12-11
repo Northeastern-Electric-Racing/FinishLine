@@ -221,6 +221,20 @@ describe('Project models', () => {
       expect(retro.workPackages[0].isBlocked).toBe(false);
     });
 
+    test("skips changes it can't read instead of making the dates invalid", async () => {
+      const project = await createTestProject(user, orgId, undefined, carId, 1, 1);
+      const wp = await createTestWorkPackage(user, orgId, project.projectId, 1, 1, 1);
+      await addChange(wp.wbsElementId, 'Changed start date', new Date('2024-02-01'));
+      await addChange(wp.wbsElementId, 'Changed duration', new Date('2024-02-01'));
+
+      const [retro] = await RetrospectiveService.getRetrospectiveTimelines(orgId, new Date('2024-01-15'));
+
+      const [retroWp] = retro.workPackages;
+      expect(retroWp.originalStartDate).toEqual(retroWp.startDate);
+      expect(retroWp.originalDuration).toEqual(retroWp.duration);
+      expect(retro.originalStartDate).toEqual(retro.startDate);
+    });
+
     test('leaves out complete and deleted projects', async () => {
       const complete = await createTestProject(user, orgId, undefined, carId, 1, 1);
       const completeWp = await createTestWorkPackage(user, orgId, complete.projectId, 1, 1, 1);

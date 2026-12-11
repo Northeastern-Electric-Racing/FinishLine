@@ -12,7 +12,8 @@ import {
   getDrawnEnd,
   getElementPositionPx
 } from '../../../../../utils/gantt.utils';
-import { addDaysToDate, formatDateOnly } from 'shared';
+import { addDaysToDate } from 'shared';
+import { datePipe } from '../../../../../utils/pipes';
 import {
   ganttElementPositionStyles,
   ganttTaskBarBackgroundStyles,
@@ -144,7 +145,7 @@ const GanttTaskBarDisplay = <T,>({
             style={retroBracketStyles(task.retro!.comparativeStart!, task.retro!.comparativeEnd!)}
           >
             <Typography sx={retroBracketLabelStyles(theme.palette.warning.main)}>
-              Original: {formatDateOnly(task.retro!.comparativeStart!)} – {formatDateOnly(task.retro!.comparativeEnd!)}
+              Original: {datePipe(task.retro!.comparativeStart!)} – {datePipe(task.retro!.comparativeEnd!)}
             </Typography>
           </div>
         </Box>
@@ -194,7 +195,7 @@ const GanttTaskBarDisplay = <T,>({
                 </Typography>
                 {task.retro && (
                   <Typography sx={retroActualDatesStyles(task)} onClick={onShowChildrenToggle}>
-                    {formatDateOnly(task.start)} – {formatDateOnly(task.end)}
+                    {datePipe(task.start)} – {datePipe(task.end)}
                   </Typography>
                 )}
               </div>

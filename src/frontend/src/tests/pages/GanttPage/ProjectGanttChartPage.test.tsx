@@ -23,6 +23,7 @@ import {
   WbsElementStatus
 } from 'shared';
 import { ToastContext } from '../../../components/Toast/ToastProvider';
+import { datePipe } from '../../../utils/pipes';
 
 // a stable value, like the real context provides; a new object every render would loop the page's car filter effect
 vi.mock('../../../app/AppGlobalCarFilterContext', () => {
@@ -85,7 +86,7 @@ vi.mock('../../../pages/GanttPage/GanttChart/GanttChart', () => ({
   default: ({ startDate, endDate, editability }: MockGanttChartProps) => (
     <div>
       {editability ? 'editable chart' : 'read-only chart'}
-      <span>{`chart range ${startDate.toISOString().slice(0, 10)} to ${endDate.toISOString().slice(0, 10)}`}</span>
+      <span>{`chart range ${datePipe(startDate)} to ${datePipe(endDate)}`}</span>
       {editability && (
         <>
           <button
@@ -232,10 +233,10 @@ describe('ProjectGanttChartPage retrospective toggle', () => {
       id: 'wp-1',
       name: 'Bodywork',
       wbsNum: { carNumber: 1, projectNumber: 1, workPackageNumber: 1 },
-      startDate: new Date('2026-03-02T00:00:00Z'),
-      endDate: new Date('2026-03-16T00:00:00Z'),
+      startDate: new Date(2026, 2, 2),
+      endDate: new Date(2026, 2, 16),
       duration: 2,
-      originalStartDate: new Date('2026-02-02T00:00:00Z'),
+      originalStartDate: new Date(2026, 1, 2),
       originalDuration: 10,
       isBlocked: false,
       blockedBy: [],
@@ -248,6 +249,6 @@ describe('ProjectGanttChartPage retrospective toggle', () => {
 
     renderComponent();
 
-    expect(screen.getByText('chart range 2026-02-02 to 2026-04-13')).toBeInTheDocument();
+    expect(screen.getByText('chart range 02/02/2026 to 04/13/2026')).toBeInTheDocument();
   });
 });

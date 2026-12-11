@@ -27,7 +27,6 @@ import {
   RetroGanttFilters,
   transformProjectToGanttTask,
   transformRetrospectiveProjectToGanttTask,
-  getWorkPackageOriginalEnd,
   useGanttFilters
 } from '../../../utils/gantt.utils';
 import { routes } from '../../../utils/routes';
@@ -53,7 +52,8 @@ import {
   GanttWorkPackage,
   WorkPackageStage,
   WbsNumber,
-  RetrospectiveProject
+  RetrospectiveProject,
+  addWeeksToDate
 } from 'shared';
 import { useAllTeams } from '../../../hooks/teams.hooks';
 import { useAllTeamTypes } from '../../../hooks/team-types.hooks';
@@ -657,7 +657,7 @@ const ProjectGanttChartPage: FC = () => {
       ? retroProjects.flatMap((project) =>
           project.workPackages.flatMap((wp) => [
             wp,
-            { startDate: wp.originalStartDate, endDate: getWorkPackageOriginalEnd(wp) }
+            { startDate: wp.originalStartDate, endDate: addWeeksToDate(wp.originalStartDate, wp.originalDuration) }
           ])
         )
       : projects.concat(addedProjects).flatMap((project) => project.workPackages);

@@ -16,7 +16,6 @@ import {
   getElementPositionPx,
   getHeaderGroups,
   getGanttDateBounds,
-  getWorkPackageOriginalEnd,
   formatColumnLabel,
   formatGroupLabel,
   GanttTimeUnit,
@@ -284,12 +283,12 @@ describe('Retrospective project rows', () => {
     id: 'wp-1',
     name: 'WP 1',
     wbsNum: wbs(1),
-    startDate: new Date(Date.UTC(2026, 2, 2)),
-    endDate: new Date(Date.UTC(2026, 2, 16)),
+    startDate: new Date(2026, 2, 2),
+    endDate: new Date(2026, 2, 16),
     blocking: [wbs(2)],
     events: [],
     isBlocked: false,
-    originalStartDate: new Date(Date.UTC(2026, 1, 23)),
+    originalStartDate: new Date(2026, 1, 23),
     originalDuration: 2
   } as unknown as RetrospectiveWorkPackage;
   const wp2 = {
@@ -297,18 +296,18 @@ describe('Retrospective project rows', () => {
     id: 'wp-2',
     name: 'WP 2',
     wbsNum: wbs(2),
-    startDate: new Date(Date.UTC(2026, 2, 16)),
-    endDate: new Date(Date.UTC(2026, 2, 30)),
+    startDate: new Date(2026, 2, 16),
+    endDate: new Date(2026, 2, 30),
     blocking: [],
     isBlocked: true,
-    originalStartDate: new Date(Date.UTC(2026, 2, 9))
+    originalStartDate: new Date(2026, 2, 9)
   } as unknown as RetrospectiveWorkPackage;
   const task = {
     taskId: 'task-1',
     title: 'Order parts',
     wbsNum: wbs(0),
-    startDate: new Date(Date.UTC(2026, 2, 3)),
-    deadline: new Date(Date.UTC(2026, 2, 10)),
+    startDate: new Date(2026, 2, 3),
+    deadline: new Date(2026, 2, 10),
     createdBy: { userId: 'u', firstName: 'A', lastName: 'B' },
     assignees: []
   } as unknown as GanttProjectTask;
@@ -319,8 +318,8 @@ describe('Retrospective project rows', () => {
     teams: [],
     workPackages: [wp1, wp2],
     tasks: [task],
-    originalStartDate: new Date(Date.UTC(2026, 1, 23)),
-    originalEndDate: new Date(Date.UTC(2026, 2, 23))
+    originalStartDate: new Date(2026, 1, 23),
+    originalEndDate: new Date(2026, 2, 23)
   } as unknown as RetrospectiveProject;
 
   it('has a row for every work package, including ones waiting on another, then the tasks', () => {
@@ -333,12 +332,12 @@ describe('Retrospective project rows', () => {
     const [wp1Row, wp2Row] = transformRetrospectiveProjectToGanttTask(project).children;
 
     expect(wp1Row.retro).toEqual({
-      comparativeStart: new Date(Date.UTC(2026, 1, 23)),
-      comparativeEnd: new Date(Date.UTC(2026, 2, 9))
+      comparativeStart: new Date(2026, 1, 23),
+      comparativeEnd: new Date(2026, 2, 9)
     });
     expect(wp2Row.retro).toEqual({
-      comparativeStart: new Date(Date.UTC(2026, 2, 9)),
-      comparativeEnd: new Date(Date.UTC(2026, 2, 23))
+      comparativeStart: new Date(2026, 2, 9),
+      comparativeEnd: new Date(2026, 2, 23)
     });
   });
 
@@ -356,20 +355,8 @@ describe('Retrospective project rows', () => {
 
   it("gives the project row the project's original dates", () => {
     expect(transformRetrospectiveProjectToGanttTask(project).retro).toEqual({
-      comparativeStart: new Date(Date.UTC(2026, 1, 23)),
-      comparativeEnd: new Date(Date.UTC(2026, 2, 23))
+      comparativeStart: new Date(2026, 1, 23),
+      comparativeEnd: new Date(2026, 2, 23)
     });
-  });
-});
-
-describe('getWorkPackageOriginalEnd', () => {
-  it('adds the original duration in weeks to the original start', () => {
-    const end = getWorkPackageOriginalEnd({ originalStartDate: new Date('2026-01-05T00:00:00Z'), originalDuration: 3 });
-    expect(end).toEqual(new Date('2026-01-26T00:00:00Z'));
-  });
-
-  it('lands on the right day when the span crosses the spring daylight saving change', () => {
-    const end = getWorkPackageOriginalEnd({ originalStartDate: new Date('2026-03-02T00:00:00Z'), originalDuration: 2 });
-    expect(end).toEqual(new Date('2026-03-16T00:00:00Z'));
   });
 });
