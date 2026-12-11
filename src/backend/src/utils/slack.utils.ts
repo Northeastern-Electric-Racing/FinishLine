@@ -1143,26 +1143,26 @@ export const sendCascadeTimelineChangeNotification = async (change: WorkPackageT
   const oldTimeline = timelineString(change.oldStartDate, change.oldDuration);
   const newTimeline = timelineString(change.newStartDate, change.newDuration);
 
-  await Promise.all(
-    affectedWorkPackages.map(async ({ wbsElement, project }) => {
-      // the lead and manager can be the same person, and either may not have a slack id
-      const slackIds = [
-        ...new Set(
-          [wbsElement.lead?.userSettings?.slackId, wbsElement.manager?.userSettings?.slackId].filter(
-            (id): id is string => !!id
-          )
+  for (const { wbsElement, project } of affectedWorkPackages) {
+    // the lead and manager can be the same person, and either may not have a slack id
+    const slackIds = [
+      ...new Set(
+        [wbsElement.lead?.userSettings?.slackId, wbsElement.manager?.userSettings?.slackId].filter(
+          (id): id is string => !!id
         )
-      ];
-      const mentions = slackIds.map((id) => `<@${id}>`).join(' ');
+      )
+    ];
+    const mentions = slackIds.map((id) => `<@${id}>`).join(' ');
 
-      const affectedWbs = wbsPipe(wbsElement);
-      const message =
-        `${mentions ? mentions + ' ' : ''}:warning: *${change.name}* (${changedWbs}) changed its timeline from ` +
-        `${oldTimeline} to ${newTimeline}. *${wbsElement.name}* (${affectedWbs}) depends on it, ` +
-        `so check whether its timeline needs to change too.`;
-      const link = `https://finishlinebyner.com/projects/${affectedWbs}`;
+    const affectedWbs = wbsPipe(wbsElement);
+    const message =
+      `${mentions ? mentions + ' ' : ''}:warning: *${change.name}* (${changedWbs}) changed its timeline from ` +
+      `${oldTimeline} to ${newTimeline}. *${wbsElement.name}* (${affectedWbs}) depends on it, ` +
+      `so check whether its timeline needs to change too.`;
+    const link = `https://finishlinebyner.com/projects/${affectedWbs}`;
 
-      await Promise.all(project.teams.map((team) => sendMessage(team.slackId, message, link, `View WP#${affectedWbs}`)));
-    })
-  );
+    for (const team of project.teams) {
+      await sendMessage(team.slackId, message, link, `View WP#${affectedWbs}`);
+    }
+  }
 };

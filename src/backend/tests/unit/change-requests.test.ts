@@ -1004,6 +1004,25 @@ describe('Change Request Tests', () => {
         expect(change.newStartDate).toEqual(newStartDate);
       });
 
+      it('does not notify dependents when an activation moves the start date within the buffer', async () => {
+        const cascadeSpy = vi.spyOn(slackUtils, 'sendCascadeTimelineChangeNotification').mockResolvedValue();
+
+        // two days after the 2024-01-01 start, inside the organization's activation buffer
+        await ChangeRequestsService.createActivationChangeRequest(
+          user,
+          2,
+          1,
+          1,
+          user.userId,
+          user.userId,
+          new Date('2024-01-03'),
+          true,
+          organization
+        );
+
+        expect(cascadeSpy).toHaveBeenCalledTimes(0);
+      });
+
       it('hands the new duration to the cascade notification when a stage gate is approved', async () => {
         const cascadeSpy = vi.spyOn(slackUtils, 'sendCascadeTimelineChangeNotification').mockResolvedValue();
         // two weeks after the 2024-01-01 start, so the 4 week duration becomes 2

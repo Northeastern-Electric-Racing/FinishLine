@@ -756,7 +756,12 @@ export default class ChangeRequestsService {
       }
     }
     // only after the activation is saved, since slack messages can't be rolled back
-    if (timelineChange) await sendCascadeTimelineChangeNotification(timelineChange);
+    if (
+      timelineChange &&
+      !isWithinBuffer(timelineChange.oldStartDate, timelineChange.newStartDate, organization.activationBufferDays)
+    ) {
+      await sendCascadeTimelineChangeNotification(timelineChange);
+    }
 
     return createdCR.crId;
   }
