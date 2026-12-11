@@ -17,7 +17,8 @@ interface AdminHomePageProps {
 // Shared sizing for both bottom-row columns: zero flex-basis so width is split by
 // grow ratio (not content), and minWidth/minHeight 0 so content can't force the column larger.
 const columnSx = {
-  flex: '1 1 0',
+  flex: { xs: 'none', md: '1 1 0' },
+  height: { xs: '70vh', md: 'auto' },
   minWidth: 0,
   minHeight: 0,
   display: 'flex',
@@ -35,7 +36,7 @@ const AdminHomePage = ({ user }: AdminHomePageProps) => {
         sx={{
           display: 'flex',
           flexDirection: 'column',
-          height: `${PAGE_GRID_HEIGHT}vh`,
+          height: { xs: 'auto', md: `${PAGE_GRID_HEIGHT}vh` },
           gap: 2,
           mt: 1
         }}
@@ -46,8 +47,7 @@ const AdminHomePage = ({ user }: AdminHomePageProps) => {
         <Box
           sx={{
             display: 'flex',
-            flexDirection: 'row',
-            flexWrap: 'nowrap',
+            flexDirection: { xs: 'column', md: 'row' },
             gap: 2,
             flex: 1,
             minHeight: 0
