@@ -142,3 +142,32 @@ export interface PublicBayDashboardOverdueWorkPackage {
   daysOverdue: number;
   blockedBy: { wbsNum: WbsNumber; name: string }[];
 }
+
+export enum BayDashboardTier {
+  S = 'S',
+  A = 'A',
+  B = 'B',
+  D = 'D',
+  F = 'F'
+}
+
+/**
+ * The tiers in order from best to worst, each with the most overdue work packages a team can have and still be in it.
+ * A team gets the first tier its overdue count fits in; anything above every tier is F.
+ */
+export const BAY_DASHBOARD_TIER_THRESHOLDS: { tier: BayDashboardTier; maxOverdueCount: number }[] = [
+  { tier: BayDashboardTier.S, maxOverdueCount: 1 },
+  { tier: BayDashboardTier.A, maxOverdueCount: 3 },
+  { tier: BayDashboardTier.B, maxOverdueCount: 5 },
+  { tier: BayDashboardTier.D, maxOverdueCount: 9 }
+];
+
+/**
+ * A team's row on the unauthenticated TV's tier list, ranked by how many overdue work packages the team has.
+ */
+export interface PublicBayDashboardTierListEntry {
+  teamName: string;
+  head: Pick<UserPreview, 'firstName' | 'lastName'>;
+  overdueCount: number;
+  tier: BayDashboardTier;
+}
