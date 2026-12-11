@@ -3,9 +3,8 @@
  * See the LICENSE file in the repository root folder for details.
  */
 
-import { NewMemberSignUpEvent, VehicleDevelopmentProjectSummary } from 'shared';
+import { VehicleDevelopmentProjectSummary } from 'shared';
 import {
-  buildCumulativeSignUps,
   buildRecruitmentYoyMetrics,
   getDaysAxisTicks,
   getElapsedDays,
@@ -124,50 +123,5 @@ describe('buildRecruitmentYoyMetrics', () => {
     const metrics = buildRecruitmentYoyMetrics(journeyPoints.slice(0, 1), activeTotals.slice(0, 1), ['Fall 2023']);
     expect(metrics.recruitmentGrowth).toBeUndefined();
     expect(buildRecruitmentYoyMetrics([], [], []).bestByOnboarded).toBeUndefined();
-  });
-});
-
-describe('buildCumulativeSignUps', () => {
-  const event = (eventId: string, date: Date, signUps: number): NewMemberSignUpEvent => ({
-    eventId,
-    title: eventId,
-    date,
-    signUps
-  });
-  const season = {
-    seasonStartDate: new Date(Date.UTC(2025, 8, 1)),
-    seasonEndDate: new Date(Date.UTC(2026, 4, 31))
-  };
-  const events = [
-    event('late', new Date(2026, 1, 10), 7),
-    event('before', new Date(2025, 7, 20), 100),
-    event('early', new Date(2025, 8, 15), 5),
-    event('after', new Date(2026, 5, 1), 100),
-    event('last-day', new Date(2026, 4, 31, 12), 3)
-  ];
-
-  it('keeps only in-season events, ordered by date, with a running total', () => {
-    const result = buildCumulativeSignUps(events, season);
-    expect(result.map((e) => e.eventId)).toEqual(['early', 'late', 'last-day']);
-    expect(result.map((e) => e.cumulativeSignUps)).toEqual([5, 12, 15]);
-  });
-
-  it('leaves a side open when its season date is missing', () => {
-    expect(buildCumulativeSignUps(events, { seasonStartDate: season.seasonStartDate }).map((e) => e.eventId)).toEqual([
-      'early',
-      'late',
-      'last-day',
-      'after'
-    ]);
-    expect(buildCumulativeSignUps(events, { seasonEndDate: season.seasonEndDate }).map((e) => e.eventId)).toEqual([
-      'before',
-      'early',
-      'late',
-      'last-day'
-    ]);
-  });
-
-  it('returns nothing when there are no events', () => {
-    expect(buildCumulativeSignUps([], season)).toEqual([]);
   });
 });

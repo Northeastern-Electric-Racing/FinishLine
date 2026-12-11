@@ -8,15 +8,10 @@ import Dialog from '@mui/material/Dialog';
 import IconButton from '@mui/material/IconButton';
 import CloseIcon from '@mui/icons-material/Close';
 import { EXEC_SUMMARY_BACKGROUND, seasonLabel } from '../utils/exec-summary.utils';
-import {
-  useGetAllExecutiveSummaries,
-  useGetNewMemberSignUpEvents,
-  useMembershipSummary
-} from '../hooks/exec-summaries.hooks';
+import { useGetAllExecutiveSummaries, useMembershipSummary } from '../hooks/exec-summaries.hooks';
 import { useAllTeamTypes } from '../hooks/team-types.hooks';
 import ErrorPage from '../pages/ErrorPage';
 import LoadingIndicator from './LoadingIndicator';
-import CumulativeSignUpsChart from './CumulativeSignUpsChart';
 
 const OVERALL = 'overall';
 const RED = '#ef4345';
@@ -163,13 +158,6 @@ const RecruitmentMembershipModal: React.FC<RecruitmentMembershipModalProps> = ({
     error: metricsError
   } = useMembershipSummary(executiveSummaryId, teamTypeId);
 
-  const {
-    data: signUpEvents = [],
-    isLoading: eventsLoading,
-    isError: eventsIsError,
-    error: eventsError
-  } = useGetNewMemberSignUpEvents();
-
   const summaries = (allSummaries ?? []).filter((summary) => !summary.dateDeleted);
   const selectedSummary = summaries.find((s) => s.executiveSummaryId === executiveSummaryId);
   const selectedTeamType = teamTypes.find((t) => t.teamTypeId === teamTypeId);
@@ -224,8 +212,7 @@ const RecruitmentMembershipModal: React.FC<RecruitmentMembershipModalProps> = ({
     if (summariesIsError) return <ErrorPage message={summariesError?.message} />;
     if (teamTypesIsError) return <ErrorPage message={teamTypesError?.message} />;
     if (metricsIsError) return <ErrorPage message={metricsError?.message} />;
-    if (eventsIsError) return <ErrorPage message={eventsError?.message} />;
-    if (eventsLoading || summariesLoading || teamTypesLoading || metricsLoading || !metrics) return <LoadingIndicator />;
+    if (summariesLoading || teamTypesLoading || metricsLoading || !metrics) return <LoadingIndicator />;
 
     return (
       <Box display="flex" flexWrap="wrap" gap={6}>
@@ -239,9 +226,8 @@ const RecruitmentMembershipModal: React.FC<RecruitmentMembershipModalProps> = ({
           </Typography>
           <NotesList notes={selectedSummary?.recruitmentNotes} />
         </Box>
-        <Box flex="1.2 1 420px" minWidth={0}>
-          {!teamTypeId && <CumulativeSignUpsChart events={signUpEvents} executiveSummary={selectedSummary} />}
-        </Box>
+        {/* chart area: built in the charts ticket, which takes executiveSummaryId and teamTypeId from this state */}
+        <Box flex="1.2 1 420px" minWidth={0} data-execsummary-id={executiveSummaryId} data-team-type-id={teamTypeId} />
       </Box>
     );
   };

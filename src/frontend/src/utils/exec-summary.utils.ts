@@ -8,7 +8,6 @@ import {
   dbDateToLocalDate,
   ExecutiveSummary,
   NewMemberCalendarEvent,
-  NewMemberSignUpEvent,
   RecruitmentCycle,
   Term,
   VehicleDevelopmentProjectSummary
@@ -256,40 +255,4 @@ export const seasonLabel = (summary: ExecutiveSummary): string => {
   const startYear = new Date(summary.seasonStartDate).getUTCFullYear();
   const endYear = new Date(summary.seasonEndDate).getUTCFullYear();
   return startYear === endYear ? `${startYear}` : `${startYear}-${endYear}`;
-};
-
-export interface CumulativeSignUpPoint extends NewMemberSignUpEvent {
-  // running total of sign ups up to and including this event
-  cumulativeSignUps: number;
-}
-
-/**
- * Builds the cumulative sign-ups chart data: the events inside the executive summary's season, oldest first,
- * each with the running total of sign ups. A missing season start or end leaves that side open.
- *
- * @param events every new member sign up event
- * @param executiveSummary the selected executive summary, whose season bounds the events
- * @returns the in-season events with their running total
- */
-export const buildCumulativeSignUps = (
-  events: NewMemberSignUpEvent[],
-  executiveSummary?: Pick<ExecutiveSummary, 'seasonStartDate' | 'seasonEndDate'>
-): CumulativeSignUpPoint[] => {
-  const start = executiveSummary?.seasonStartDate ? dbDateToLocalDate(executiveSummary.seasonStartDate) : undefined;
-  const end = executiveSummary?.seasonEndDate ? dbDateToLocalDate(executiveSummary.seasonEndDate) : undefined;
-  // the season end is inclusive, so events are excluded from the start of the following day
-  const exclusiveEnd = end ? new Date(end.getFullYear(), end.getMonth(), end.getDate() + 1) : undefined;
-
-  let total = 0;
-  return events
-    .filter(
-      (event) =>
-        (!start || event.date.getTime() >= start.getTime()) &&
-        (!exclusiveEnd || event.date.getTime() < exclusiveEnd.getTime())
-    )
-    .sort((a, b) => a.date.getTime() - b.date.getTime())
-    .map((event) => {
-      total += event.signUps;
-      return { ...event, cumulativeSignUps: total };
-    });
 };
