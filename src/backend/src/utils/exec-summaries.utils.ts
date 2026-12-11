@@ -117,8 +117,8 @@ export const calculateBudgetSummary = async (
         teamBuckets.set(team.teamId, bucket);
       });
 
-      const scaledSpent = spent / divisionCount / Math.max(typeTeams.length, 1);
-      const scaledBudget = project.budget / divisionCount / Math.max(typeTeams.length, 1);
+      const scaledSpent = spent / divisionCount / typeTeams.length;
+      const scaledBudget = project.budget / divisionCount / typeTeams.length;
       const projectOverage = roundToCents(scaledSpent - scaledBudget);
       if (projectOverage > (mostOverbudgetProject?.amount ?? 0)) {
         mostOverbudgetProject = {

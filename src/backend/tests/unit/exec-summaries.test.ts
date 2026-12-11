@@ -1033,6 +1033,31 @@ describe('Executive Summary Tests', () => {
         { label: '0.2.0 - Genesis', amount: 100 }
       ]);
     });
+
+    it("counts a project on teams in two types only once, at the filtered type's share, when filtered by team type", async () => {
+      const { teamTypeId: mechId } = await createTestTeamType('Mechanical', orgId);
+      const { teamTypeId: elecId } = await createTestTeamType('Electrical', orgId);
+      const chassis = await createNamedTeam('Chassis', mechId);
+      const suspension = await createNamedTeam('Suspension', mechId);
+      const battery = await createNamedTeam('Battery', elecId);
+      const summary = await createTestExecutiveSummary(organization, car.carId, superman.userId);
+      const project = await createSpendingProject(chassis.teamId, 1, 0, 1000);
+      await prisma.project.update({
+        where: { projectId: project.projectId },
+        data: { teams: { connect: [{ teamId: suspension.teamId }, { teamId: battery.teamId }] } }
+      });
+
+      const result = await ExecSummaryServices.getBudgetSummary(organization, summary.executiveSummaryId, superman, mechId);
+
+      expect(result.mostExpensiveDivisions).toEqual([
+        { label: 'Chassis', amount: 250 },
+        { label: 'Suspension', amount: 250 }
+      ]);
+
+      expect(result.mostExpensiveProjects).toEqual([{ label: '0.1.0 - Genesis', amount: 250 }]);
+      expect(result.mostOverbudgetProjects).toEqual([{ label: '0.1.0 - Genesis', amount: 250 }]);
+      expect(result.totalSpent).toBe(500);
+    });
   });
 
   describe('Edit Competition Performance', () => {
