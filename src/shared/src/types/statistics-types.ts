@@ -19,7 +19,8 @@ export enum GraphType {
   PROJECT_BUDGET_VS_REIMBURSED_AMOUNT = 'PROJECT_BUDGET_VS_REIMBURSED_AMOUNT',
   CHANGE_REQUESTS_BY_STATUS = 'CHANGE_REQUESTS_BY_STATUS',
   ATTENDANCE_BY_TEAM = 'ATTENDANCE_BY_TEAM',
-  ATTENDANCE_BY_DIVISION = 'ATTENDANCE_BY_DIVISION'
+  ATTENDANCE_BY_DIVISION = 'ATTENDANCE_BY_DIVISION',
+  ATTENDANCE_BY_COUNT = 'ATTENDANCE_BY_COUNT'
 }
 
 export enum SpecialPermission {
@@ -56,6 +57,7 @@ export interface Graph {
   graphData: GraphData[];
   graphCollectionId?: String;
   carIds: string[];
+  teamIds: string[];
   specialPermissions: SpecialPermission[];
 }
 
@@ -80,6 +82,7 @@ export interface CreateGraphArgs {
   graphCollectionId?: string;
   graphDisplayType: GraphDisplayType;
   carIds: String[];
+  teamIds: string[];
 }
 
 export interface GraphFormInput {
@@ -91,6 +94,7 @@ export interface GraphFormInput {
   graphDisplayType: GraphDisplayType;
   graphCollectionId?: string;
   carIds: string[];
+  teamIds: string[];
   specialPermissions: SpecialPermission[];
 }
 

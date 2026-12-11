@@ -13,6 +13,7 @@ export default class StatisticsController {
         graphDisplayType,
         measure,
         carIds,
+        teamIds,
         graphCollectionId,
         specialPermissions
       } = req.body;
@@ -28,7 +29,8 @@ export default class StatisticsController {
         specialPermissions,
         startDate ? new Date(startDate) : undefined,
         endDate ? new Date(endDate) : undefined,
-        graphCollectionId
+        graphCollectionId,
+        teamIds
       );
 
       res.status(200).json(graph);
@@ -69,6 +71,7 @@ export default class StatisticsController {
         graphDisplayType,
         graphCollectionId,
         carIds,
+        teamIds,
         specialPermissions
       } = req.body;
       const { graphId } = req.params as Record<string, string>;
@@ -85,7 +88,8 @@ export default class StatisticsController {
         specialPermissions,
         startDate ? new Date(startDate) : undefined,
         endDate ? new Date(endDate) : undefined,
-        graphCollectionId
+        graphCollectionId,
+        teamIds
       );
 
       res.status(200).json(updatedGraph);
