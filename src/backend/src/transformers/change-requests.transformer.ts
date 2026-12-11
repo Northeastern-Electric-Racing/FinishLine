@@ -68,7 +68,8 @@ const workPackageProposedChangesTransformer = (
     duration: workPackageProposedChanges.duration,
     blockedBy: workPackageProposedChanges.blockedBy.map(wbsNumOf),
     descriptionBullets: wbsProposedChanges.proposedDescriptionBulletChanges.map(descBulletConverter),
-    stage: (workPackageProposedChanges.stage as WorkPackageStage) || undefined
+    stage: (workPackageProposedChanges.stage as WorkPackageStage) || undefined,
+    timelineChangeFromUnmarkedBlocker: workPackageProposedChanges.timelineChangeFromUnmarkedBlocker
   };
 };
 

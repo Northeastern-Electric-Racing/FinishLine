@@ -775,6 +775,83 @@ describe('Change Request Tests', () => {
       const changes = await prisma.change.findMany({ where: { changeRequestId: cr.crId } });
       expect(changes.length).toBeGreaterThan(0);
     }, 15000);
+
+    describe('unmarked blocker flag', () => {
+      // proposes pushing the work package back two weeks, with the unmarked blocker box set as given
+      const timelineProposal = async (
+        timelineChangeFromUnmarkedBlocker?: boolean
+      ): Promise<WorkPackageProposedChangesCreateArgs> => {
+        const proposal = await renameProposal();
+        return { ...proposal, duration: proposal.duration + 2, timelineChangeFromUnmarkedBlocker };
+      };
+
+      it('saves the flag when the timeline changes and it is checked', async () => {
+        const cr = await ChangeRequestsService.createStandardChangeRequest(
+          user,
+          2,
+          1,
+          1,
+          'blocked by a late work package',
+          organization,
+          undefined,
+          undefined,
+          await timelineProposal(true)
+        );
+
+        expect(cr.workPackageProposedChanges?.timelineChangeFromUnmarkedBlocker).toBe(true);
+      });
+
+      it('saves false when the timeline changes and it is not checked', async () => {
+        const cr = await ChangeRequestsService.createStandardChangeRequest(
+          user,
+          2,
+          1,
+          1,
+          'pushing it back',
+          organization,
+          undefined,
+          undefined,
+          await timelineProposal(false)
+        );
+
+        expect(cr.workPackageProposedChanges?.timelineChangeFromUnmarkedBlocker).toBe(false);
+      });
+
+      it('saves false when the flag is left out', async () => {
+        const cr = await ChangeRequestsService.createStandardChangeRequest(
+          user,
+          2,
+          1,
+          1,
+          'pushing it back',
+          organization,
+          undefined,
+          undefined,
+          await timelineProposal()
+        );
+
+        expect(cr.workPackageProposedChanges?.timelineChangeFromUnmarkedBlocker).toBe(false);
+      });
+
+      it('forces the flag to false when the start date and duration do not change', async () => {
+        // same timeline, only the name changes
+        const proposal = { ...(await renameProposal()), timelineChangeFromUnmarkedBlocker: true };
+
+        const cr = await ChangeRequestsService.createStandardChangeRequest(
+          user,
+          2,
+          1,
+          1,
+          'renaming it',
+          organization,
+          undefined,
+          undefined,
+          proposal
+        );
+
+        expect(cr.workPackageProposedChanges?.timelineChangeFromUnmarkedBlocker).toBe(false);
+      });
+    });
   });
 
   describe('Direct Edits', () => {
