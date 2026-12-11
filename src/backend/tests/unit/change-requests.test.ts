@@ -17,7 +17,8 @@ import {
   batmanAppAdmin
 } from '../test-data/users.test-data.js';
 import prisma from '../../src/prisma/prisma.js';
-import { AccessDeniedException, AccessDeniedMemberException } from '../../src/utils/errors.utils.js';
+import { AccessDeniedException, AccessDeniedMemberException, HttpException } from '../../src/utils/errors.utils.js';
+import { WorkPackageProposedChangesCreateArgs } from 'shared';
 
 describe('Change Request Tests', () => {
   let orgId: string;
@@ -370,6 +371,113 @@ describe('Change Request Tests', () => {
       await expect(
         ChangeRequestsService.reviewChangeRequest(memberUser, changeRequestId, false, organization, 'trying to review')
       ).rejects.toThrow(AccessDeniedMemberException);
+    });
+  });
+
+  describe('Resubmit Change Request', () => {
+    let reviewerUser: User;
+    let requestedReviewer: User;
+    let crId: string;
+
+    const wpChanges = (name: string): WorkPackageProposedChangesCreateArgs => ({
+      name,
+      duration: 3,
+      startDate: '2026-01-05',
+      blockedBy: [],
+      descriptionBullets: [],
+      links: []
+    });
+
+    beforeEach(async () => {
+      reviewerUser = await createTestUser(flashAdmin, orgId);
+      requestedReviewer = await createTestUser(aquamanLeadership, orgId, {
+        id: 'aquaman-settings',
+        userId: '',
+        defaultTheme: 'DARK' as any,
+        slackId: 'slack-aquaman'
+      });
+
+      const cr = await ChangeRequestsService.createStandardChangeRequest(
+        user,
+        12,
+        13,
+        14,
+        'Original why',
+        organization,
+        requestedReviewer.userId,
+        undefined,
+        wpChanges('Original name')
+      );
+      crId = cr.crId;
+    });
+
+    it('reopens a declined CR with the edited proposed changes', async () => {
+      await ChangeRequestsService.reviewChangeRequest(reviewerUser, crId, false, organization, 'Needs work');
+      const declined = await prisma.change_Request.findUniqueOrThrow({ where: { crId } });
+
+      await ChangeRequestsService.resubmitChangeRequest(
+        user,
+        crId,
+        'Edited why',
+        organization,
+        undefined,
+        wpChanges('Edited name')
+      );
+
+      const resubmitted = await prisma.change_Request.findUniqueOrThrow({
+        where: { crId },
+        include: { wbsProposedChanges: true, requestedReviewers: true }
+      });
+      expect(resubmitted.accepted).toBeNull();
+      expect(resubmitted.reviewerId).toBeNull();
+      expect(resubmitted.dateReviewed).toBeNull();
+      expect(resubmitted.reviewNotes).toBeNull();
+      expect(resubmitted.why).toBe('Edited why');
+      expect(resubmitted.identifier).toBe(declined.identifier);
+      expect(resubmitted.requestedReviewers.map((reviewer) => reviewer.userId)).toEqual([requestedReviewer.userId]);
+      expect(resubmitted.wbsProposedChanges?.name).toBe('Edited name');
+      expect(resubmitted.wbsProposedChangesId).not.toBe(declined.wbsProposedChangesId);
+
+      const oldProposedChanges = await prisma.wbs_Proposed_Changes.findUniqueOrThrow({
+        where: { wbsProposedChangesId: declined.wbsProposedChangesId! }
+      });
+      expect(oldProposedChanges.dateDeleted).not.toBeNull();
+    });
+
+    it('keeps the existing proposed changes when none are sent', async () => {
+      await ChangeRequestsService.reviewChangeRequest(reviewerUser, crId, false, organization, 'Needs work');
+      const declined = await prisma.change_Request.findUniqueOrThrow({ where: { crId } });
+
+      await ChangeRequestsService.resubmitChangeRequest(user, crId, 'Edited why', organization);
+
+      const resubmitted = await prisma.change_Request.findUniqueOrThrow({ where: { crId } });
+      expect(resubmitted.accepted).toBeNull();
+      expect(resubmitted.wbsProposedChangesId).toBe(declined.wbsProposedChangesId);
+    });
+
+    it('only lets the creator resubmit', async () => {
+      await ChangeRequestsService.reviewChangeRequest(reviewerUser, crId, false, organization, 'Needs work');
+
+      await expect(
+        ChangeRequestsService.resubmitChangeRequest(reviewerUser, crId, 'Edited why', organization)
+      ).rejects.toThrow(AccessDeniedException);
+    });
+
+    it('rejects a CR that has not been reviewed', async () => {
+      await expect(ChangeRequestsService.resubmitChangeRequest(user, crId, 'Edited why', organization)).rejects.toThrow(
+        new HttpException(400, 'Only declined change requests can be resubmitted')
+      );
+    });
+
+    it('rejects an accepted CR', async () => {
+      await prisma.change_Request.update({
+        where: { crId },
+        data: { accepted: true, dateReviewed: new Date(), reviewerId: reviewerUser.userId }
+      });
+
+      await expect(ChangeRequestsService.resubmitChangeRequest(user, crId, 'Edited why', organization)).rejects.toThrow(
+        new HttpException(400, 'Only declined change requests can be resubmitted')
+      );
     });
   });
 

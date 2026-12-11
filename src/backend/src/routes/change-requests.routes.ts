@@ -92,6 +92,15 @@ changeRequestsRouter.post(
 );
 
 changeRequestsRouter.post(
+  '/:crId/resubmit',
+  nonEmptyString(body('why')),
+  ...projectProposedChangesValidators,
+  ...workPackageProposedChangesValidators('workPackageProposedChanges'),
+  validateInputs,
+  ChangeRequestsController.resubmitChangeRequest
+);
+
+changeRequestsRouter.post(
   '/new/leadership',
   intMinZero(body('wbsNum.carNumber')),
   intMinZero(body('wbsNum.projectNumber')),

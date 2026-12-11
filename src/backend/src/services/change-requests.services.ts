@@ -16,7 +16,7 @@ import {
   isHead,
   isWithinBuffer
 } from 'shared';
-import prisma from '../prisma/prisma.js';
+import prisma, { PrismaTransactionClient } from '../prisma/prisma.js';
 import {
   AccessDeniedAdminOnlyException,
   AccessDeniedException,
@@ -51,6 +51,7 @@ import {
   addSlackThreadsToChangeRequest,
   sendActivationStartDateChangedNotification,
   sendAndGetSlackCRNotifications,
+  sendSlackCRResubmittedToThread,
   sendSlackCRStatusToThread,
   sendSlackRequestedReviewNotification,
   sendStandardCRCreatedNotification
@@ -65,6 +66,288 @@ import {
 import { sendCrRequestReviewPopUp, sendCrReviewedPopUp } from '../utils/pop-up.utils.js';
 import { GuestChangeRequest } from '../../../shared/src/types/change-request-types.js';
 export default class ChangeRequestsService {
+  /**
+   * Validates and creates the proposed changes for a standard change request and links them to it
+   * @param db the prisma client or transaction client to write with
+   * @param crId the change request to attach the proposed changes to
+   * @param submitter the user creating the proposed changes
+   * @param organization the organization the user is currently in
+   * @param currentStatus the status of the WBS element the CR is on
+   * @param projectNumber the project number of the WBS element
+   * @param workPackageNumber the work package number of the WBS element
+   * @param projectProposedChanges optional project proposed changes
+   * @param workPackageProposedChanges optional work package proposed changes
+   */
+  static async createWbsProposedChanges(
+    db: PrismaTransactionClient,
+    crId: string,
+    submitter: User,
+    organization: Organization,
+    currentStatus: WBS_Element_Status,
+    projectNumber: number,
+    workPackageNumber: number,
+    projectProposedChanges?: ProjectProposedChangesCreateArgs,
+    workPackageProposedChanges?: WorkPackageProposedChangesCreateArgs
+  ): Promise<void> {
+    if (projectProposedChanges && workPackageProposedChanges) {
+      throw new HttpException(400, "Change Request can't be on both a project and a work package");
+    } else if (projectProposedChanges) {
+      const {
+        name,
+        leadId,
+        managerId,
+        links,
+        budget,
+        summary,
+        teamIds,
+        descriptionBullets,
+        workPackageProposedChanges: wpChanges,
+        carNumber: proposedCarNumber
+      } = projectProposedChanges;
+
+      const validationResult = await validateProposedChangesFields(
+        projectProposedChanges,
+        links,
+        descriptionBullets,
+        [],
+        wpChanges,
+        organization.organizationId,
+        proposedCarNumber,
+        leadId,
+        managerId
+      );
+
+      if (teamIds.length > 0) {
+        for (const teamId of teamIds) {
+          const team = await db.team.findUnique({ where: { teamId } });
+          if (!team) throw new NotFoundException('Team', teamId);
+        }
+      }
+
+      const isCreatingNewProject = projectNumber === 0;
+
+      const changes = await db.wbs_Proposed_Changes.create({
+        data: {
+          changeRequest: { connect: { crId } },
+          name,
+          status: isCreatingNewProject ? WBS_Element_Status.INACTIVE : currentStatus,
+          links: {
+            create: validationResult.links.map((linkInfo) => ({
+              url: linkInfo.url,
+              linkTypeId: linkInfo.linkType.id,
+              creatorId: submitter.userId
+            }))
+          },
+          proposedDescriptionBulletChanges: {
+            create: validationResult.descriptionBullets.map((bullet) => ({
+              detail: bullet.detail,
+              descriptionBulletType: { connect: { id: bullet.descriptionBulletType.id } }
+            }))
+          },
+          projectProposedChanges: {
+            create: {
+              budget,
+              summary,
+              teams: { connect: teamIds.map((teamId) => ({ teamId })) },
+              workPackageProposedChanges: {
+                create: validationResult.workPackageProposedChanges.map((workPackage) => ({
+                  wbsProposedChanges: {
+                    create: {
+                      name: workPackage.originalElement.name,
+                      status: WBS_Element_Status.INACTIVE,
+                      proposedDescriptionBulletChanges: {
+                        create: workPackage.descriptionBullets.map((bullet) => ({
+                          detail: bullet.detail,
+                          descriptionBulletType: { connect: { id: bullet.descriptionBulletType.id } }
+                        }))
+                      },
+                      leadId: workPackage.originalElement.leadId,
+                      managerId: workPackage.originalElement.managerId
+                    }
+                  },
+                  duration: workPackage.originalElement.duration,
+                  startDate: new Date(workPackage.originalElement.startDate),
+                  stage: workPackage.originalElement.stage,
+                  blockedBy: {
+                    connect: workPackage.validatedBlockedBys.map((wbsEl) => ({
+                      wbsNumber: {
+                        carNumber: wbsEl.carNumber,
+                        projectNumber: wbsEl.projectNumber,
+                        workPackageNumber: wbsEl.workPackageNumber,
+                        organizationId: organization.organizationId
+                      }
+                    }))
+                  }
+                }))
+              }
+            }
+          }
+        }
+      });
+
+      await db.wbs_Proposed_Changes.update({
+        where: { wbsProposedChangesId: changes.wbsProposedChangesId },
+        data: {
+          leadId,
+          managerId,
+          projectProposedChanges: { update: { carId: validationResult.carId } }
+        }
+      });
+    } else if (workPackageProposedChanges) {
+      const { name, leadId, managerId, duration, startDate, stage, descriptionBullets, blockedBy } =
+        workPackageProposedChanges;
+
+      const validationResult = await validateProposedChangesFields(
+        workPackageProposedChanges,
+        workPackageProposedChanges.links,
+        descriptionBullets,
+        blockedBy,
+        [],
+        organization.organizationId,
+        undefined,
+        leadId,
+        managerId
+      );
+
+      const isCreatingNewWorkPackage = workPackageNumber === 0;
+
+      const changes = await db.wbs_Proposed_Changes.create({
+        data: {
+          changeRequest: { connect: { crId } },
+          name,
+          status: isCreatingNewWorkPackage ? WBS_Element_Status.INACTIVE : currentStatus,
+          proposedDescriptionBulletChanges: {
+            create: validationResult.descriptionBullets.map((bullet) => ({
+              detail: bullet.detail,
+              descriptionBulletType: { connect: { id: bullet.descriptionBulletType.id } }
+            }))
+          },
+          links: {
+            create: validationResult.links.map((linkInfo) => ({
+              url: linkInfo.url,
+              linkTypeId: linkInfo.linkType.id,
+              creatorId: submitter.userId
+            }))
+          },
+          ...(leadId && { lead: { connect: { userId: leadId } } }),
+          ...(managerId && { manager: { connect: { userId: managerId } } }),
+          workPackageProposedChanges: {
+            create: {
+              duration,
+              startDate: new Date(startDate),
+              stage,
+              blockedBy: {
+                connect: validationResult.validatedBlockedBys.map((wbsNumber) => ({
+                  wbsNumber: {
+                    carNumber: wbsNumber.carNumber,
+                    projectNumber: wbsNumber.projectNumber,
+                    workPackageNumber: wbsNumber.workPackageNumber,
+                    organizationId: organization.organizationId
+                  }
+                }))
+              }
+            }
+          }
+        }
+      });
+
+      await db.wbs_Proposed_Changes.update({
+        where: { wbsProposedChangesId: changes.wbsProposedChangesId },
+        data: { leadId, managerId }
+      });
+    }
+  }
+
+  /**
+   * Lets the creator of a declined standard change request edit it and resubmit it for review.
+   * Reopens the same CR, keeps its identifier and Slack threads, and re-notifies requested reviewers.
+   * @param submitter the user resubmitting (must be the CR's creator)
+   * @param crId the id of the declined change request
+   * @param why the edited reason for the change
+   * @param organization the organization the user is currently in
+   * @param projectProposedChanges optional edited project proposed changes
+   * @param workPackageProposedChanges optional edited work package proposed changes
+   * @throws AccessDeniedException if the submitter is not the CR's creator
+   * @throws HttpException if the CR was not declined or is not a standard CR
+   */
+  static async resubmitChangeRequest(
+    submitter: User,
+    crId: string,
+    why: string,
+    organization: Organization,
+    projectProposedChanges?: ProjectProposedChangesCreateArgs,
+    workPackageProposedChanges?: WorkPackageProposedChangesCreateArgs
+  ): Promise<void> {
+    const foundCR = await prisma.change_Request.findUnique({
+      where: { crId },
+      ...getChangeRequestWithProjectAndWorkPackageQueryArgs(organization.organizationId)
+    });
+
+    if (!foundCR) throw new NotFoundException('Change Request', crId);
+    if (foundCR.dateDeleted) throw new DeletedException('Change Request', crId);
+    if (foundCR.organizationId !== organization.organizationId) throw new InvalidOrganizationException('Change Request');
+    if (foundCR.submitterId !== submitter.userId)
+      throw new AccessDeniedException('Only the creator of this change request can resubmit it');
+    if (foundCR.accepted !== false) throw new HttpException(400, 'Only declined change requests can be resubmitted');
+    if (foundCR.type !== CR_Type.STANDARD) throw new HttpException(400, 'Only standard change requests can be resubmitted');
+
+    const { wbsElement } = foundCR;
+    if (!wbsElement) throw new HttpException(400, 'This change request is not attached to a WBS element');
+    if (wbsElement.dateDeleted) throw new DeletedException('WBS Element', wbsPipe(wbsElement));
+
+    // Same open-CR check as createStandardChangeRequest, since reopening makes this CR unreviewed again
+    if (
+      wbsElement.projectNumber !== 0 &&
+      !(projectProposedChanges && projectProposedChanges.workPackageProposedChanges.length === 0) &&
+      !(isProjectWbs(wbsElement) && workPackageProposedChanges)
+    ) {
+      await validateNoUnreviewedOpenCRs(wbsElement.wbsElementId);
+    }
+
+    const oldProposedChangesId = foundCR.wbsProposedChangesId;
+
+    const updated = await prisma.$transaction(async (tx) => {
+      if (projectProposedChanges || workPackageProposedChanges) {
+        // Creating the new proposed changes repoints the CR at them
+        await ChangeRequestsService.createWbsProposedChanges(
+          tx,
+          crId,
+          submitter,
+          organization,
+          wbsElement.status,
+          wbsElement.projectNumber,
+          wbsElement.workPackageNumber,
+          projectProposedChanges,
+          workPackageProposedChanges
+        );
+
+        // Soft-delete the old proposed changes, which are no longer linked to the CR
+        if (oldProposedChangesId) {
+          await tx.wbs_Proposed_Changes.update({
+            where: { wbsProposedChangesId: oldProposedChangesId },
+            data: { dateDeleted: new Date() }
+          });
+        }
+      }
+
+      return tx.change_Request.update({
+        where: { crId },
+        data: {
+          why,
+          reviewer: { disconnect: true },
+          accepted: null,
+          dateReviewed: null,
+          reviewNotes: null
+        },
+        include: { notificationSlackThreads: true }
+      });
+    });
+
+    // Notifications only after the transaction commits
+    const reviewers = await getUsersWithSettings(foundCR.requestedReviewers.map((reviewer) => reviewer.userId));
+    await sendSlackCRResubmittedToThread(updated.notificationSlackThreads, crId, foundCR.identifier, reviewers);
+    if (reviewers.length > 0) await sendCrRequestReviewPopUp(foundCR, reviewers, organization.organizationId);
+  }
   /**
    * Gets the change request for the given Id
    * @param crId The change request id
@@ -1086,174 +1369,17 @@ export default class ChangeRequestsService {
       }
     });
 
-    if (projectProposedChanges && workPackageProposedChanges) {
-      throw new HttpException(400, "Change Request can't be on both a project and a work package");
-    } else if (projectProposedChanges) {
-      const {
-        name,
-        leadId,
-        managerId,
-        links,
-        budget,
-        summary,
-        teamIds,
-        descriptionBullets,
-        workPackageProposedChanges: wpChanges,
-        carNumber: proposedCarNumber
-      } = projectProposedChanges;
-
-      const validationResult = await validateProposedChangesFields(
-        projectProposedChanges,
-        links,
-        descriptionBullets,
-        [],
-        wpChanges,
-        organization.organizationId,
-        proposedCarNumber,
-        leadId,
-        managerId
-      );
-
-      if (teamIds.length > 0) {
-        for (const teamId of teamIds) {
-          const team = await prisma.team.findUnique({ where: { teamId } });
-          if (!team) throw new NotFoundException('Team', teamId);
-        }
-      }
-
-      const isCreatingNewProject = projectNumber === 0;
-
-      const changes = await prisma.wbs_Proposed_Changes.create({
-        data: {
-          changeRequest: { connect: { crId: createdCR.crId } },
-          name,
-          status: isCreatingNewProject ? WBS_Element_Status.INACTIVE : wbsElement.status,
-          links: {
-            create: validationResult.links.map((linkInfo) => ({
-              url: linkInfo.url,
-              linkTypeId: linkInfo.linkType.id,
-              creatorId: submitter.userId
-            }))
-          },
-          proposedDescriptionBulletChanges: {
-            create: validationResult.descriptionBullets.map((bullet) => ({
-              detail: bullet.detail,
-              descriptionBulletType: { connect: { id: bullet.descriptionBulletType.id } }
-            }))
-          },
-          projectProposedChanges: {
-            create: {
-              budget,
-              summary,
-              teams: { connect: teamIds.map((teamId) => ({ teamId })) },
-              workPackageProposedChanges: {
-                create: validationResult.workPackageProposedChanges.map((workPackage) => ({
-                  wbsProposedChanges: {
-                    create: {
-                      name: workPackage.originalElement.name,
-                      status: WBS_Element_Status.INACTIVE,
-                      proposedDescriptionBulletChanges: {
-                        create: workPackage.descriptionBullets.map((bullet) => ({
-                          detail: bullet.detail,
-                          descriptionBulletType: { connect: { id: bullet.descriptionBulletType.id } }
-                        }))
-                      },
-                      leadId: workPackage.originalElement.leadId,
-                      managerId: workPackage.originalElement.managerId
-                    }
-                  },
-                  duration: workPackage.originalElement.duration,
-                  startDate: new Date(workPackage.originalElement.startDate),
-                  stage: workPackage.originalElement.stage,
-                  blockedBy: {
-                    connect: workPackage.validatedBlockedBys.map((wbsEl) => ({
-                      wbsNumber: {
-                        carNumber: wbsEl.carNumber,
-                        projectNumber: wbsEl.projectNumber,
-                        workPackageNumber: wbsEl.workPackageNumber,
-                        organizationId: organization.organizationId
-                      }
-                    }))
-                  }
-                }))
-              }
-            }
-          }
-        }
-      });
-
-      await prisma.wbs_Proposed_Changes.update({
-        where: { wbsProposedChangesId: changes.wbsProposedChangesId },
-        data: {
-          leadId,
-          managerId,
-          projectProposedChanges: { update: { carId: validationResult.carId } }
-        }
-      });
-    } else if (workPackageProposedChanges) {
-      const { name, leadId, managerId, duration, startDate, stage, descriptionBullets, blockedBy } =
-        workPackageProposedChanges;
-
-      const validationResult = await validateProposedChangesFields(
-        workPackageProposedChanges,
-        workPackageProposedChanges.links,
-        descriptionBullets,
-        blockedBy,
-        [],
-        organization.organizationId,
-        undefined,
-        leadId,
-        managerId
-      );
-
-      const isCreatingNewWorkPackage = workPackageNumber === 0;
-
-      const changes = await prisma.wbs_Proposed_Changes.create({
-        data: {
-          changeRequest: { connect: { crId: createdCR.crId } },
-          name,
-          status: isCreatingNewWorkPackage ? WBS_Element_Status.INACTIVE : wbsElement.status,
-          proposedDescriptionBulletChanges: {
-            create: validationResult.descriptionBullets.map((bullet) => ({
-              detail: bullet.detail,
-              descriptionBulletType: { connect: { id: bullet.descriptionBulletType.id } }
-            }))
-          },
-          links: {
-            create: validationResult.links.map((linkInfo) => ({
-              url: linkInfo.url,
-              linkTypeId: linkInfo.linkType.id,
-              creatorId: submitter.userId
-            }))
-          },
-          ...(leadId && { lead: { connect: { userId: leadId } } }),
-          ...(managerId && { manager: { connect: { userId: managerId } } }),
-          workPackageProposedChanges: {
-            create: {
-              duration,
-              startDate: new Date(startDate),
-              stage,
-              blockedBy: {
-                connect: validationResult.validatedBlockedBys.map((wbsNumber) => ({
-                  wbsNumber: {
-                    carNumber: wbsNumber.carNumber,
-                    projectNumber: wbsNumber.projectNumber,
-                    workPackageNumber: wbsNumber.workPackageNumber,
-                    organizationId: organization.organizationId
-                  }
-                }))
-              }
-            }
-          }
-        }
-      });
-
-      await prisma.wbs_Proposed_Changes.update({
-        where: { wbsProposedChangesId: changes.wbsProposedChangesId },
-        data: { leadId, managerId }
-      });
-    }
-
+    await ChangeRequestsService.createWbsProposedChanges(
+      prisma,
+      createdCR.crId,
+      submitter,
+      organization,
+      wbsElement.status,
+      projectNumber,
+      workPackageNumber,
+      projectProposedChanges,
+      workPackageProposedChanges
+    );
     const project = createdCR.wbsElement?.workPackage?.project || createdCR.wbsElement?.project;
     const teams = project?.teams;
     if (teams && teams.length > 0) {

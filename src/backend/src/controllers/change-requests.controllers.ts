@@ -217,4 +217,26 @@ export default class ChangeRequestsController {
       next(error);
     }
   }
+
+  static async resubmitChangeRequest(req: Request, res: Response, next: NextFunction) {
+    try {
+      const { crId } = req.params as Record<string, string>;
+      const { why, projectProposedChanges, workPackageProposedChanges } = req.body;
+      if (workPackageProposedChanges && workPackageProposedChanges.stage === 'NONE') {
+        workPackageProposedChanges.stage = null;
+      }
+
+      await ChangeRequestsService.resubmitChangeRequest(
+        req.currentUser,
+        crId,
+        why,
+        req.organization,
+        projectProposedChanges,
+        workPackageProposedChanges
+      );
+      res.sendStatus(204);
+    } catch (error: unknown) {
+      next(error);
+    }
+  }
 }
