@@ -934,8 +934,8 @@ describe('Change Request Tests', () => {
         expect(link).toEqual('https://finishlinebyner.com/projects/2.1.2');
       });
 
-      it('notifies work packages further down the chain', async () => {
-        // 2.1.1 -> 2.1.2 -> 2.1.3
+      it('only notifies work packages directly blocked by the changed one', async () => {
+        // 2.1.1 -> 2.1.2 -> 2.1.3, only 2.1.2 waits on 2.1.1 directly
         const furtherDependent = await createTestWorkPackage(user, orgId, projectId, 2, 1, 3);
         await block(dependent.workPackageId, wpWbsElementId);
         await block(furtherDependent.workPackageId, dependent.wbsElementId);
@@ -944,9 +944,20 @@ describe('Change Request Tests', () => {
         await sendCascadeTimelineChangeNotification(upstreamChange(startDate, 6));
 
         const links = sendMessageSpy.mock.calls.map((call) => call[2]);
-        expect(links).toHaveLength(2);
-        expect(links).toContain('https://finishlinebyner.com/projects/2.1.2');
-        expect(links).toContain('https://finishlinebyner.com/projects/2.1.3');
+        expect(links).toEqual(['https://finishlinebyner.com/projects/2.1.2']);
+      });
+
+      it("also pings the heads of the dependent work package's teams", async () => {
+        // user is the head of the cascade team
+        await prisma.user_Settings.create({ data: { userId: user.userId, slackId: 'HEAD_SLACK_ID' } });
+        await block(dependent.workPackageId, wpWbsElementId);
+        const sendMessageSpy = vi.spyOn(slackModule, 'sendMessage').mockResolvedValue(undefined);
+
+        await sendCascadeTimelineChangeNotification(upstreamChange(startDate, 5));
+
+        expect(sendMessageSpy).toHaveBeenCalledTimes(1);
+        const [[, message]] = sendMessageSpy.mock.calls;
+        expect(message).toContain('<@LEAD_SLACK_ID> <@MANAGER_SLACK_ID> <@HEAD_SLACK_ID>');
       });
 
       it('pings someone who is both lead and manager once', async () => {
