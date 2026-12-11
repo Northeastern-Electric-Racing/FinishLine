@@ -1,7 +1,12 @@
 import { Organization } from '@prisma/client';
 import { createTestOrganization, createTestUser, resetUsers } from '../test-utils.js';
 import { greenlanternHead, member } from '../test-data/users.test-data.js';
-import { BayDashboardSlotCreateArgs, BayDashboardWidgetSize, BayDashboardWidgetType } from 'shared';
+import {
+  BayDashboardSlotCreateArgs,
+  BayDashboardWidgetSize,
+  BayDashboardWidgetType,
+  DEFAULT_ROTATION_SECONDS
+} from 'shared';
 import BayDashboardAdminService from '../../src/services/bay-dashboard-admin.services.js';
 import {
   AccessDeniedException,
@@ -744,6 +749,40 @@ describe('Bay Dashboard Admin Tests', () => {
       );
 
       expect(edited.isPrimary).toBe(true);
+    });
+  });
+  describe('Get Bay Dashboard Rotations', () => {
+    it('fails when a member tries to get the rotation settings', async () => {
+      const regularMember = await createTestUser(member, orgId);
+
+      await expect(BayDashboardAdminService.getBayDashboardRotations(regularMember, organization)).rejects.toThrow(
+        new AccessDeniedException('Only heads and above can view the bay dashboard rotation settings.')
+      );
+    });
+
+    it('returns every size at the default rotation time when none are set', async () => {
+      const head = await createTestUser(greenlanternHead, orgId);
+
+      const rotations = await BayDashboardAdminService.getBayDashboardRotations(head, organization);
+
+      expect(rotations.map((rotation) => rotation.size)).toEqual(Object.values(BayDashboardWidgetSize));
+      rotations.forEach((rotation) => {
+        expect(rotation.rotationSeconds).toBe(DEFAULT_ROTATION_SECONDS);
+      });
+    });
+
+    it('uses a saved rotation time instead of the default', async () => {
+      const head = await createTestUser(greenlanternHead, orgId);
+      await prisma.bay_Dashboard_Rotation.create({
+        data: { organizationId: orgId, size: 'LARGE', rotationSeconds: 10, userCreatedId: head.userId }
+      });
+
+      const rotations = await BayDashboardAdminService.getBayDashboardRotations(head, organization);
+
+      const large = rotations.find((rotation) => rotation.size === BayDashboardWidgetSize.LARGE);
+      const small = rotations.find((rotation) => rotation.size === BayDashboardWidgetSize.SMALL);
+      expect(large?.rotationSeconds).toBe(10);
+      expect(small?.rotationSeconds).toBe(DEFAULT_ROTATION_SECONDS);
     });
   });
 });

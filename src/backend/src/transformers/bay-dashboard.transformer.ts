@@ -62,8 +62,8 @@ export const bayDashboardWidgetTransformer = (
   };
 };
 
-const rotationSecondsFor = (size: PrismaBayDashboardWidgetSize, rotations: RotationSecondsBySize): number =>
-  rotations[bayDashboardWidgetSizeTransformer(size)] ?? DEFAULT_ROTATION_SECONDS;
+export const rotationSecondsFor = (size: BayDashboardWidgetSize, rotations: RotationSecondsBySize): number =>
+  rotations[size] ?? DEFAULT_ROTATION_SECONDS;
 
 export const bayDashboardSlotTransformer = (
   slot: Prisma.Bay_Dashboard_SlotGetPayload<BayDashboardSlotQueryArgs>,
@@ -73,7 +73,7 @@ export const bayDashboardSlotTransformer = (
     bayDashboardSlotId: slot.bayDashboardSlotId,
     size: bayDashboardWidgetSizeTransformer(slot.size),
     position: slot.position,
-    rotationSeconds: rotationSecondsFor(slot.size, rotations),
+    rotationSeconds: rotationSecondsFor(bayDashboardWidgetSizeTransformer(slot.size), rotations),
     widgets: slot.widgets.map(bayDashboardWidgetTransformer)
   };
 };
@@ -97,7 +97,7 @@ export const publicBayDashboardConfigTransformer = (
     slots: config.slots.map((slot) => ({
       size: bayDashboardWidgetSizeTransformer(slot.size),
       position: slot.position,
-      rotationSeconds: rotationSecondsFor(slot.size, rotations),
+      rotationSeconds: rotationSecondsFor(bayDashboardWidgetSizeTransformer(slot.size), rotations),
       widgets: slot.widgets.map((widget) => ({
         type: bayDashboardWidgetTypeTransformer(widget.type),
         order: widget.order,

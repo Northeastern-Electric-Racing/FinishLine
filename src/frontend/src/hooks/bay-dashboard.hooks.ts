@@ -9,6 +9,7 @@ import {
   AvailableBayDashboardWidgets,
   BayDashboardConfig,
   BayDashboardCountdown,
+  BayDashboardRotation,
   BayDashboardCountdownCreateArgs,
   BayDashboardSlotCreateArgs,
   PublicBayDashboardCalendarEvent,
@@ -24,6 +25,7 @@ import {
   getBayDashboardCalendarEvents,
   getBayDashboardConfig,
   getBayDashboardCountdowns,
+  getBayDashboardRotations,
   getBayDashboardOverdueWorkPackages,
   getCurrentBayDashboardConfig,
   saveBayDashboardConfig
@@ -96,6 +98,17 @@ export const useGetBayDashboardOverdueWorkPackages = (slug?: string) => {
 export const useGetBayDashboardCountdowns = (slug: string) => {
   return useQuery<BayDashboardCountdown[], Error>(['bay-dashboard', slug, 'countdowns'], async () => {
     const { data } = await getBayDashboardCountdowns(slug);
+    return data;
+  });
+};
+
+/**
+ * Custom React Hook to get the rotation time for each widget size, for the Admin Tools rotation table (not the TV).
+ * Sizes the organization hasn't set yet come back with the default rotation time.
+ */
+export const useGetBayDashboardRotations = () => {
+  return useQuery<BayDashboardRotation[], Error>(['bay-dashboard', 'admin', 'rotations'], async () => {
+    const { data } = await getBayDashboardRotations();
     return data;
   });
 };
