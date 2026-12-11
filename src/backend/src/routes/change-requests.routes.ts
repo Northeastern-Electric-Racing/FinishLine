@@ -91,4 +91,13 @@ changeRequestsRouter.post(
   ChangeRequestsController.requestCRReview
 );
 
+changeRequestsRouter.post(
+  '/:crId/resubmit',
+  nonEmptyString(body('why')),
+  ...projectProposedChangesValidators,
+  ...workPackageProposedChangesValidators('workPackageProposedChanges'),
+  validateInputs,
+  ChangeRequestsController.resubmitChangeRequest
+);
+
 export default changeRequestsRouter;

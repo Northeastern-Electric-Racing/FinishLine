@@ -690,6 +690,31 @@ export const sendSlackCRStatusToThread = async (
 };
 
 /**
+ * Replies in each of a change request's existing Slack threads that it was edited and resubmitted,
+ * pinging the previously requested reviewers so they review it again.
+ * @param threads the Slack threads the CR was originally posted in
+ * @param crId the id of the resubmitted change request
+ * @param identifier the CR's identifier, shown on the button
+ * @param reviewers the requested reviewers to ping again
+ */
+export const sendSlackCRResubmittedToThread = async (
+  threads: SlackMessageThread[],
+  crId: string,
+  identifier: number,
+  reviewers: UserWithSettings[]
+) => {
+  if (process.env.NODE_ENV !== 'production' && !DEV_TESTING_OVERRIDE) return; // don't send msgs unless in prod
+  if (!threads || threads.length === 0) return;
+  const reviewerPings = reviewers.length > 0 ? ` ${usersToSlackPings(reviewers)} your review has been requested again.` : '';
+  const fullMsg = `This Change Request was edited and resubmitted for review! :repeat:${reviewerPings}`;
+  const fullLink = `https://finishlinebyner.com/cr/${crId}`;
+  const btnText = `View CR#${identifier}`;
+  await Promise.all(
+    threads.map((thread) => replyToMessageInThread(thread.channelId, thread.timestamp, fullMsg, fullLink, btnText))
+  );
+};
+
+/**
  * Sends Slack notifications for a newly created standard (manual) CR:
  * 1. Initial message to each project team channel
  * 2. Thread reply with the why text and field diff
