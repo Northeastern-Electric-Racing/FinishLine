@@ -79,7 +79,6 @@ const TeamRow: React.FC<TeamRowProps> = ({ team, backgroundColor, hoverColor, on
  */
 const AssignRulesTab: React.FC = () => {
   const theme = useTheme();
-  const history = useHistory();
   const { rulesetId } = useParams<{ rulesetId: string }>();
   const location = useLocation();
   const toast = useToast();
