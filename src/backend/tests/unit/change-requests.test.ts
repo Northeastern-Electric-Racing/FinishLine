@@ -21,6 +21,8 @@ import { AccessDeniedException, AccessDeniedMemberException, HttpException } fro
 import WorkPackagesService from '../../src/services/work-packages.services.js';
 import { WorkPackageProposedChangesCreateArgs } from 'shared';
 import { vi } from 'vitest';
+import * as slackUtils from '../../src/utils/slack.utils.js';
+import * as popUpUtils from '../../src/utils/pop-up.utils.js';
 
 describe('Change Request Tests', () => {
   let orgId: string;
@@ -460,6 +462,10 @@ describe('Change Request Tests', () => {
       crId = cr.crId;
     });
 
+    afterEach(() => {
+      vi.restoreAllMocks();
+    });
+
     it('reopens a declined CR with the edited proposed changes', async () => {
       await ChangeRequestsService.reviewChangeRequest(reviewerUser, crId, false, organization, 'Needs work');
       const declined = await prisma.change_Request.findUniqueOrThrow({ where: { crId } });
@@ -527,6 +533,33 @@ describe('Change Request Tests', () => {
       await expect(ChangeRequestsService.resubmitChangeRequest(user, crId, 'Edited why', organization)).rejects.toThrow(
         new HttpException(400, 'Only declined change requests can be resubmitted')
       );
+    });
+
+    it('rejects a declined CR that is not a standard CR', async () => {
+      await prisma.change_Request.update({ where: { crId }, data: { accepted: false, type: CR_Type.ACTIVATION } });
+
+      await expect(ChangeRequestsService.resubmitChangeRequest(user, crId, 'Edited why', organization)).rejects.toThrow(
+        new HttpException(400, 'Only standard change requests can be resubmitted')
+      );
+    });
+
+    it('posts in the original Slack threads and re-pings the requested reviewers', async () => {
+      await ChangeRequestsService.reviewChangeRequest(reviewerUser, crId, false, organization, 'Needs work');
+      const declined = await prisma.change_Request.findUniqueOrThrow({ where: { crId } });
+      const slackSpy = vi.spyOn(slackUtils, 'sendSlackCRResubmittedToThread').mockResolvedValue();
+      const popUpSpy = vi.spyOn(popUpUtils, 'sendCrRequestReviewPopUp').mockResolvedValue();
+
+      await ChangeRequestsService.resubmitChangeRequest(user, crId, 'Edited why', organization);
+
+      expect(slackSpy).toHaveBeenCalledTimes(1);
+      const [[, slackCrId, identifier, slackReviewers]] = slackSpy.mock.calls;
+      expect(slackCrId).toBe(crId);
+      expect(identifier).toBe(declined.identifier);
+      expect(slackReviewers.map((reviewer) => reviewer.userId)).toEqual([requestedReviewer.userId]);
+
+      expect(popUpSpy).toHaveBeenCalledTimes(1);
+      const [[, popUpReviewers]] = popUpSpy.mock.calls;
+      expect(popUpReviewers.map((reviewer) => reviewer.userId)).toEqual([requestedReviewer.userId]);
     });
   });
 
