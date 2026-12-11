@@ -439,26 +439,34 @@ export const postMessageToChannel = async (channelId: string, text: string): Pro
   }
 };
 
+interface SlackUserProfile {
+  name?: string;
+  imageUrl?: string;
+}
+
 /**
- * Fetches a user's display name from Slack.
+ * Fetches a user's display name and profile photo url from Slack.
  * @param userId the id of the slack user
- * @returns the name of the user (real name if no display name), undefined if cannot be found
+ * @returns the user's name (real name if no display name) and the url of a 512px square photo, either of which may be undefined
  */
-const fetchUserName = async (userId: string): Promise<string | undefined> => {
+const fetchUserProfile = async (userId: string): Promise<SlackUserProfile> => {
   const client = getSlackClient();
-  if (!client) return undefined;
+  if (!client) return {};
 
   const userRes = await client.users.info({ user: userId });
-  return userRes.user?.profile?.display_name || userRes.user?.real_name;
+  return {
+    name: userRes.user?.profile?.display_name || userRes.user?.real_name,
+    imageUrl: userRes.user?.profile?.image_512
+  };
 };
 
 /**
- * Caches user display names, which change very rarely, keyed by slack user id.
+ * Caches user profiles (name and photo url), which change very rarely, keyed by slack user id.
  */
-const userNameCache = new LRUCache<string, string>({
+const userProfileCache = new LRUCache<string, SlackUserProfile>({
   max: 1000,
   ttl: 1000 * 60 * 60 * 24, // 1 day
-  fetchMethod: fetchUserName
+  fetchMethod: fetchUserProfile
 });
 
 /**
@@ -467,9 +475,22 @@ const userNameCache = new LRUCache<string, string>({
  * @param userId the id of the slack user
  * @returns the name of the user (real name if no display name), undefined if cannot be found
  */
-export const getUserName = async (userId: string) => {
+export const getUserName = async (userId: string): Promise<string | undefined> => {
   try {
-    return await userNameCache.fetch(userId);
+    return (await userProfileCache.fetch(userId))?.name;
+  } catch (error) {
+    return undefined;
+  }
+};
+
+/**
+ * Given a slack user id, produces the url of the user's profile photo.
+ * @param userId the id of the slack user
+ * @returns the url of the user's photo, undefined if it cannot be found
+ */
+export const getUserImageUrl = async (userId: string): Promise<string | undefined> => {
+  try {
+    return (await userProfileCache.fetch(userId))?.imageUrl;
   } catch (error) {
     return undefined;
   }
