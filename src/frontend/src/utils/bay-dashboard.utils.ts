@@ -6,11 +6,15 @@
 import {
   BayDashboardSlot,
   BayDashboardSlotCreateArgs,
+  BayDashboardWeatherCondition,
   BayDashboardWidgetSize,
   BayDashboardWidgetType,
   DEFAULT_ROTATION_SECONDS,
   PublicBayDashboardWidget
 } from 'shared';
+import { AcUnit, Bedtime, Cloud, ElectricBoltOutlined, NightsStay, WbSunny } from '@mui/icons-material';
+import { SvgIconProps } from '@mui/material';
+import { PartlyCloudyDayIcon, RainyIcon } from '../pages/BayDashboardPage/components/WeatherIcons';
 
 export interface BayDashboardWidgetProps {
   size: BayDashboardWidgetSize;
@@ -27,6 +31,21 @@ export const bayDashboardWidgetDisplayNames: Record<BayDashboardWidgetType, stri
   [BayDashboardWidgetType.MBTA_TRACKER]: 'MBTA Tracker',
   [BayDashboardWidgetType.SLACK_APPRECIATIONS]: 'Appreciations',
   [BayDashboardWidgetType.SLACK_MENTIONS]: '@bay-dashboard'
+};
+
+// the icon the TV header displays for the weather conditions and accessibility text
+export const weatherConditionIcons: Record<
+  BayDashboardWeatherCondition,
+  { Icon: React.ComponentType<SvgIconProps>; label: string }
+> = {
+  [BayDashboardWeatherCondition.SUNNY]: { Icon: WbSunny, label: 'Sunny' },
+  [BayDashboardWeatherCondition.CLEAR_NIGHT]: { Icon: Bedtime, label: 'Clear night' },
+  [BayDashboardWeatherCondition.PARTLY_CLOUDY]: { Icon: PartlyCloudyDayIcon, label: 'Partly cloudy' },
+  [BayDashboardWeatherCondition.PARTLY_CLOUDY_NIGHT]: { Icon: NightsStay, label: 'Partly cloudy night' },
+  [BayDashboardWeatherCondition.CLOUDY]: { Icon: Cloud, label: 'Cloudy' },
+  [BayDashboardWeatherCondition.RAIN]: { Icon: RainyIcon, label: 'Rain' },
+  [BayDashboardWeatherCondition.SNOW]: { Icon: AcUnit, label: 'Snow' },
+  [BayDashboardWeatherCondition.THUNDERSTORM]: { Icon: ElectricBoltOutlined, label: 'Thunderstorm' }
 };
 
 // the TV's background, also used in the Admin Tools preview while loading

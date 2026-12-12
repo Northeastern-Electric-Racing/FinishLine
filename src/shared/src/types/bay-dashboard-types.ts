@@ -144,10 +144,25 @@ export interface PublicBayDashboardOverdueWorkPackage {
 }
 
 /**
+ * The weather conditions at the bay, grouped from Open-Meteo's weather codes into TV header icons.
+ */
+export enum BayDashboardWeatherCondition {
+  SUNNY = 'SUNNY',
+  CLEAR_NIGHT = 'CLEAR_NIGHT',
+  PARTLY_CLOUDY = 'PARTLY_CLOUDY',
+  PARTLY_CLOUDY_NIGHT = 'PARTLY_CLOUDY_NIGHT',
+  CLOUDY = 'CLOUDY',
+  RAIN = 'RAIN',
+  SNOW = 'SNOW',
+  THUNDERSTORM = 'THUNDERSTORM'
+}
+
+/**
  * Current weather at the bay, for the TV header.
  * Temperatures are in Fahrenheit, rounded.
  */
 export interface PublicBayDashboardWeather {
   temperature: number;
   feelsLike: number;
+  condition: BayDashboardWeatherCondition;
 }

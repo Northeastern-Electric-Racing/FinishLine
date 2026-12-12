@@ -1,5 +1,5 @@
 import { LRUCache } from 'lru-cache';
-import { PublicBayDashboardWeather } from 'shared';
+import { BayDashboardWeatherCondition, PublicBayDashboardWeather } from 'shared';
 import { HttpException } from './errors.utils.js';
 
 const OPEN_METEO_URL = 'https://api.open-meteo.com/v1/forecast';
@@ -18,8 +18,30 @@ interface OpenMeteoForecast {
   current: {
     temperature_2m: number;
     apparent_temperature: number;
+    weather_code: number; // Open-Meteo weather interpretation codes
+    is_day: number; // daytime is 1, nighttime is 0
   };
 }
+
+/**
+ * Groups a WMO weather code into a TV header icon.
+ * See https://open-meteo.com/en/docs#weather_variable_documentation
+ * @param code the WMO weather interpretation code (WW) Open-Meteo reports
+ * @param isDay whether it's daytime, so clear and partly cloudy skies show a sun or a moon
+ */
+export const toWeatherCondition = (code: number, isDay: boolean): BayDashboardWeatherCondition => {
+  if (code === 0) return isDay ? BayDashboardWeatherCondition.SUNNY : BayDashboardWeatherCondition.CLEAR_NIGHT;
+  if (code === 1 || code === 2) {
+    return isDay ? BayDashboardWeatherCondition.PARTLY_CLOUDY : BayDashboardWeatherCondition.PARTLY_CLOUDY_NIGHT;
+  }
+  // drizzle, rain, and rain showers
+  if ((code >= 51 && code <= 67) || (code >= 80 && code <= 82)) return BayDashboardWeatherCondition.RAIN;
+  // snow, snow grains and snow showers
+  if ((code >= 71 && code <= 77) || code === 85 || code === 86) return BayDashboardWeatherCondition.SNOW;
+  if (code >= 95 && code <= 99) return BayDashboardWeatherCondition.THUNDERSTORM;
+  // overcast (3), fog (45, 48) and any code we don't know
+  return BayDashboardWeatherCondition.CLOUDY;
+};
 
 /**
  * Fetches the current temp and feels-like temp from Open-Meteo.
@@ -28,7 +50,7 @@ const fetchWeather = async (): Promise<PublicBayDashboardWeather> => {
   const params = new URLSearchParams({
     latitude: String(BAY_LATITUDE),
     longitude: String(BAY_LONGITUDE),
-    current: 'temperature_2m,apparent_temperature',
+    current: 'temperature_2m,apparent_temperature,weather_code,is_day',
     temperature_unit: 'fahrenheit'
   });
 
@@ -41,7 +63,8 @@ const fetchWeather = async (): Promise<PublicBayDashboardWeather> => {
   // round to the nearest whole number for display
   return {
     temperature: Math.round(current.temperature_2m),
-    feelsLike: Math.round(current.apparent_temperature)
+    feelsLike: Math.round(current.apparent_temperature),
+    condition: toWeatherCondition(current.weather_code, current.is_day === 1)
   };
 };
 
