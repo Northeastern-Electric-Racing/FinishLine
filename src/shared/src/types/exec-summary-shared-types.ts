@@ -232,6 +232,14 @@ export interface BudgetSummary {
   mostOverbudgetDivision?: BudgetHighlight;
   overbudgetDivisions: BudgetHighlight[];
   mostOverbudgetProject?: BudgetHighlight;
+  /** up to 4 projects with the largest overage, most overbudget first; empty when none are overbudget */
+  mostOverbudgetProjects: BudgetHighlight[];
+  /** up to 4 projects with the most spending, most expensive first; empty when nothing has been spent */
+  mostExpensiveProjects: BudgetHighlight[];
+  /** up to 4 divisions (or a team type's teams when filtered) with the largest overage, most overbudget first */
+  mostOverbudgetDivisions: BudgetHighlight[];
+  /** up to 4 divisions (or a team type's teams when filtered) with the most spending, most expensive first */
+  mostExpensiveDivisions: BudgetHighlight[];
   previousCarName?: string;
   previousTotalSpent?: number;
 }

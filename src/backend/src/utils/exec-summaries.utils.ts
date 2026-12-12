@@ -1,6 +1,6 @@
 /*
- * This file is part of NER's FinishLine and licensed under GNU AGPLv3.
- * See the LICENSE file in the repository root folder for details.
+- This file is part of NER's FinishLine and licensed under GNU AGPLv3.
+- See the LICENSE file in the repository root folder for details.
  */
 
 import { Organization, Prisma } from '@prisma/client';
@@ -21,12 +21,15 @@ import {
 // rounds a dollar amount to the nearest cent so that splitting across divisions doesn't leave floating point noise
 const roundToCents = (amount: number): number => Math.round(amount * 100) / 100;
 
+// how many entries the ranked budget highlight lists hold
+const RANKED_LIST_SIZE = 4;
+
 /**
- * Determines if a user is part of the organization's (non-archived) ops team, as its head, a lead, or a member.
+- Determines if a user is part of the organization's (non-archived) ops team, as its head, a lead, or a member.
  *
- * @param user the user to authenticate
- * @param organizationId the organization id to check if the user is on the ops team
- * @returns whether the user is on the ops team; false if the organization has no ops team
+- @param user the user to authenticate
+- @param organizationId the organization id to check if the user is on the ops team
+- @returns whether the user is on the ops team; false if the organization has no ops team
  */
 export const isUserOnOpsTeam = async (user: User, organizationId: string): Promise<boolean> => {
   const opsTeam = await prisma.team.findFirst({
@@ -46,12 +49,12 @@ export const isUserOnOpsTeam = async (user: User, organizationId: string): Promi
 };
 
 /**
- * Calculates the budget by division for an executive summary's car and season.
- * @param organization the organization the executive summary belongs to
- * @param executiveSummary the (already validated) executive summary to calculate the budget for
- * @param teamTypeId optional id of a team type (division); when given, only projects with an active team of that
- * type are counted and the budget is split up by that division's teams instead of by division
- * @returns the budget by division, totals, and highlights
+- Calculates the budget by division for an executive summary's car and season.
+- @param organization the organization the executive summary belongs to
+- @param executiveSummary the (already validated) executive summary to calculate the budget for
+- @param teamTypeId optional id of a team type (division); when given, only projects with an active team of that
+- type are counted and the budget is split up by that division's teams instead of by division
+- @returns the budget by division, totals, and highlights
  */
 export const calculateBudgetSummary = async (
   organization: Organization,
@@ -92,6 +95,7 @@ export const calculateBudgetSummary = async (
   const unassigned = { label: UNASSIGNED_LABEL, budget: 0, spent: 0 };
   const teamBuckets = new Map<string, { label: string; budget: number; spent: number }>();
   let mostOverbudgetProject: BudgetHighlight | undefined;
+  const projectEntries: { label: string; overage: number; spent: number }[] = [];
   projectsInSeason.forEach((project) => {
     // spending is charged to the project itself or to any of its work packages
     // reimbursement product costs are stored in cents
@@ -100,14 +104,6 @@ export const calculateBudgetSummary = async (
       ...project.workPackages.flatMap((wp) => wp.wbsElement.reimbursementProductReasons)
     ];
     const spent = reasons.reduce((sum, reason) => sum + (reason.reimbursementProduct?.cost ?? 0), 0) / 100;
-
-    const projectOverage = roundToCents(spent - project.budget);
-    if (projectOverage > (mostOverbudgetProject?.amount ?? 0)) {
-      mostOverbudgetProject = {
-        label: `${wbsPipe(project.wbsElement)} - ${project.wbsElement.name}`,
-        amount: projectOverage
-      };
-    }
 
     const divisionIds = new Set<string>();
     project.teams.forEach((team) => {
@@ -127,8 +123,36 @@ export const calculateBudgetSummary = async (
         bucket.spent += spent / divisionCount / typeTeams.length;
         teamBuckets.set(team.teamId, bucket);
       });
+
+      const scaledSpent = spent / divisionCount / typeTeams.length;
+      const scaledBudget = project.budget / divisionCount / typeTeams.length;
+      const projectOverage = roundToCents(scaledSpent - scaledBudget);
+      if (projectOverage > (mostOverbudgetProject?.amount ?? 0)) {
+        mostOverbudgetProject = {
+          label: `${wbsPipe(project.wbsElement)} - ${project.wbsElement.name}`,
+          amount: projectOverage
+        };
+      }
+      projectEntries.push({
+        label: `${wbsPipe(project.wbsElement)} - ${project.wbsElement.name}`,
+        overage: projectOverage,
+        spent: roundToCents(scaledSpent)
+      });
       return;
     }
+
+    const projectOverage = roundToCents(spent - project.budget);
+    if (projectOverage > (mostOverbudgetProject?.amount ?? 0)) {
+      mostOverbudgetProject = {
+        label: `${wbsPipe(project.wbsElement)} - ${project.wbsElement.name}`,
+        amount: projectOverage
+      };
+    }
+    projectEntries.push({
+      label: `${wbsPipe(project.wbsElement)} - ${project.wbsElement.name}`,
+      overage: projectOverage,
+      spent: roundToCents(spent)
+    });
 
     const targets = divisionIds.size === 0 ? [unassigned] : [...divisionIds].map((id) => buckets.get(id)!);
     targets.forEach((bucket) => {
@@ -136,6 +160,18 @@ export const calculateBudgetSummary = async (
       bucket.spent += spent / targets.length;
     });
   });
+
+  // ranked project lists; the sorts are stable so ties keep the project name order
+  const mostOverbudgetProjects: BudgetHighlight[] = projectEntries
+    .filter((p) => p.overage > 0)
+    .sort((a, b) => b.overage - a.overage)
+    .slice(0, RANKED_LIST_SIZE)
+    .map(({ label, overage }) => ({ label, amount: overage }));
+  const mostExpensiveProjects: BudgetHighlight[] = projectEntries
+    .filter((p) => p.spent > 0)
+    .sort((a, b) => b.spent - a.spent)
+    .slice(0, RANKED_LIST_SIZE)
+    .map(({ label, spent }) => ({ label, amount: spent }));
 
   // when filtering to one division, report that division's teams (ordered by name) instead of the divisions
   const allBuckets = teamTypeId
@@ -156,6 +192,7 @@ export const calculateBudgetSummary = async (
   let mostExpensiveDivision: BudgetHighlight | undefined;
   let mostOverbudgetDivision: BudgetHighlight | undefined;
   const overbudgetDivisions: BudgetHighlight[] = [];
+  const expensiveDivisions: BudgetHighlight[] = [];
   allBuckets.forEach(({ label, budget, spent }) => {
     const roundedSpent = roundToCents(spent);
     const overage = roundToCents(spent - budget);
@@ -166,9 +203,13 @@ export const calculateBudgetSummary = async (
       mostOverbudgetDivision = { label, amount: overage };
     }
     if (overage > 0) overbudgetDivisions.push({ label, amount: overage });
+    if (roundedSpent > 0) expensiveDivisions.push({ label, amount: roundedSpent });
   });
-  // most overbudget first; the sort is stable so ties keep the division name order
+  // most overbudget / most expensive first; the sorts are stable so ties keep the division name order
   overbudgetDivisions.sort((a, b) => b.amount - a.amount);
+  expensiveDivisions.sort((a, b) => b.amount - a.amount);
+  const mostOverbudgetDivisions = overbudgetDivisions.slice(0, RANKED_LIST_SIZE);
+  const mostExpensiveDivisions = expensiveDivisions.slice(0, RANKED_LIST_SIZE);
 
   const totalBudget = roundToCents(allBuckets.reduce((sum, { budget }) => sum + budget, 0));
   const totalSpent = roundToCents(allBuckets.reduce((sum, { spent }) => sum + spent, 0));
@@ -182,7 +223,11 @@ export const calculateBudgetSummary = async (
     mostExpensiveDivision,
     mostOverbudgetDivision,
     overbudgetDivisions,
-    mostOverbudgetProject
+    mostOverbudgetProject,
+    mostOverbudgetProjects,
+    mostExpensiveProjects,
+    mostOverbudgetDivisions,
+    mostExpensiveDivisions
   };
 };
 
