@@ -48,13 +48,16 @@ export const projectListItemTransformer = (project: Prisma.ProjectGetPayload<Pro
   project.teams.forEach(({ teamType }) => {
     if (teamType) teamTypes.set(teamType.teamTypeId, teamType);
   });
-  const firstActive = project.workPackages.find((wp) => wp.wbsElement.status === WbsElementStatus.Active);
+  // several work packages can be active at once; show the first one that has a stage, so an unlabeled one doesn't hide it
+  const firstActiveWithStage = project.workPackages.find(
+    (wp) => wp.wbsElement.status === WbsElementStatus.Active && wp.stage
+  );
 
   return {
     ...baseProjectTransformer(project),
     numWorkPackages: project.workPackages.length,
     teamTypes: Array.from(teamTypes.values()),
-    activeStage: (firstActive?.stage as WorkPackageStage | null) ?? undefined
+    activeStage: (firstActiveWithStage?.stage as WorkPackageStage | null) ?? undefined
   };
 };
 
