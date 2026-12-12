@@ -33,6 +33,8 @@ export const getBaseProjectQueryArgs = () =>
       // a project's status, start, end, and duration are all derived from its work packages, at 2 nodes each
       workPackages: {
         where: { wbsElement: { dateDeleted: null } },
+        // a stable order, so the "first active" work package (the project's active stage) is the same every time
+        orderBy: { wbsElement: { workPackageNumber: 'asc' } },
         select: { startDate: true, duration: true, stage: true, wbsElement: { select: { status: true } } }
       }
     }
