@@ -5,8 +5,6 @@ import MenuItem from '@mui/material/MenuItem';
 import TextField from '@mui/material/TextField';
 import Typography from '@mui/material/Typography';
 import { useTheme } from '@mui/material/styles';
-import TrendingDownIcon from '@mui/icons-material/TrendingDown';
-import TrendingUpIcon from '@mui/icons-material/TrendingUp';
 import { useQueries } from 'react-query';
 import { BudgetSummary } from 'shared';
 import { getBudgetSummary } from '../apis/exec-summaries.api';
@@ -14,32 +12,12 @@ import { useGetAllExecutiveSummaries } from '../hooks/exec-summaries.hooks';
 import { useAllTeamTypes } from '../hooks/team-types.hooks';
 import { BUDGET_CHART_COLORS, EXEC_SUMMARY_BACKGROUND, formatDollars } from '../utils/exec-summary.utils';
 import BudgetDonut from './BudgetDonut';
+import BudgetSpendingChange from './BudgetSpendingChange';
 import ErrorPage from '../pages/ErrorPage';
 import LoadingIndicator from './LoadingIndicator';
 
 const ALL_TEAM_TYPES = 'all';
 const CARS_SHOWN = 3;
-
-const SpendingChange: React.FC<{ budgetSummary: BudgetSummary }> = ({ budgetSummary }) => {
-  const { totalSpent, previousTotalSpent, previousCarName } = budgetSummary;
-  if (previousTotalSpent === undefined) return <Typography variant="body2">No previous car to compare to</Typography>;
-
-  const change = totalSpent - previousTotalSpent;
-  const Icon = change >= 0 ? TrendingUpIcon : TrendingDownIcon;
-  const dollars = `${change >= 0 ? '+' : '-'}${formatDollars(Math.abs(change))}`;
-  const percent = previousTotalSpent
-    ? `${((Math.abs(change) / previousTotalSpent) * 100).toFixed(1)}%`
-    : 'no prior spending';
-
-  return (
-    <Box display="flex" alignItems="center" gap={1} border="1px solid white" borderRadius={1} px={2} py={0.75}>
-      <Icon fontSize="small" />
-      <Typography variant="body2">
-        {dollars} ({percent}) from {previousCarName ?? 'previous car'}
-      </Typography>
-    </Box>
-  );
-};
 
 /**
  * Compares the budget of up to three cars side by side, optionally filtered down to a single team type.
@@ -182,7 +160,7 @@ const ExecutiveSummaryBudgetOverlay: React.FC = () => {
                     ? `${formatDollars(-overage)} under budget`
                     : 'Exactly on budget'}
               </Typography>
-              <SpendingChange budgetSummary={budget} />
+              <BudgetSpendingChange budgetSummary={budget} />
               <Box textAlign="center">
                 <Typography sx={{ textDecoration: 'underline' }}>Most Over Budget Teams</Typography>
                 {budget.overbudgetDivisions.length === 0 ? (
