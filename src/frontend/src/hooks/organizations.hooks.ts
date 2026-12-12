@@ -17,6 +17,7 @@ import {
   getPartReviewGuideLink,
   setPartReviewGuideLink,
   setSlackSponsorshipNotificationSlackChannelId,
+  setAppreciationsSlackChannelId,
   getFinanceDelegates,
   setFinanceDelegates,
   setOrganizationPlatformLogoImage,
@@ -269,6 +270,28 @@ export const useSetSlackSponsorshipNotificationChannelId = () => {
     {
       onSuccess: () => {
         queryClient.invalidateQueries(['organizations']);
+      }
+    }
+  );
+};
+
+/**
+ * Custom React Hook to set the Slack channel the bay dashboard's appreciations widget reads.
+ * Errors are left to the caller, which toasts them.
+ */
+export const useSetAppreciationsSlackChannelId = () => {
+  const queryClient = useQueryClient();
+  return useMutation<Organization, Error, string>(
+    ['organizations', 'appreciations-channel'],
+    async (channelId: string) => {
+      const { data } = await setAppreciationsSlackChannelId({ channelId });
+      return data;
+    },
+    {
+      onSuccess: () => {
+        queryClient.invalidateQueries(['organizations']);
+        // the Admin Tools preview's appreciations widget reads the new channel
+        queryClient.invalidateQueries(['bay-dashboard']);
       }
     }
   );

@@ -64,6 +64,22 @@ export default class BayDashboardController {
   }
 
   /**
+   * Returns the newest message in the organization's appreciations Slack channel for the TV's appreciations widget,
+   * or null if there isn't one.
+   */
+  static async getBayDashboardAppreciation(req: Request, res: Response, next: NextFunction) {
+    try {
+      const { slug } = req.params as Record<string, string>;
+
+      const appreciation = await BayDashboardService.getBayDashboardAppreciation(slug);
+
+      res.status(200).json(appreciation);
+    } catch (error: unknown) {
+      next(error);
+    }
+  }
+
+  /**
    * Opens a Server-Sent Events stream that emits an empty update event whenever this
    * org's bay dashboard config changes, so the TV can refetch without manually refreshing.
    */

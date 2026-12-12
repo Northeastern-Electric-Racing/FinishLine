@@ -9,6 +9,7 @@ import { useState } from 'react';
 import { useToast } from '../../hooks/toasts.hooks';
 import {
   useCurrentOrganization,
+  useSetAppreciationsSlackChannelId,
   useSetSlackSponsorshipNotificationChannelId,
   useSetWorkspaceId
 } from '../../hooks/organizations.hooks';
@@ -40,6 +41,9 @@ const AdminToolsSlackIdsView: React.FC<AdminToolsWorkspaceIdViewProps> = ({ orga
   const [sponsorshipChannelId, setSponsorshipChannelId] = useState(
     organization.sponsorshipNotificationsSlackChannelId ?? ''
   );
+  const { mutateAsync: setAppreciationsChannelIdMutateAsync, isLoading: appreciationsChannelIdIsLoading } =
+    useSetAppreciationsSlackChannelId();
+  const [appreciationsChannelId, setAppreciationsChannelId] = useState(organization.appreciationsSlackChannelId ?? '');
   const {
     data: allTeams,
     isLoading: allTeamsIsLoading,
@@ -89,6 +93,17 @@ const AdminToolsSlackIdsView: React.FC<AdminToolsWorkspaceIdViewProps> = ({ orga
     }
   };
 
+  const handleSubmitAppreciationsChannelId = async () => {
+    try {
+      await setAppreciationsChannelIdMutateAsync(appreciationsChannelId);
+      toast.success('Successfully updated the appreciations channel ID. The TV display has been updated.');
+    } catch (error: unknown) {
+      if (error instanceof Error) {
+        toast.error(error.message);
+      }
+    }
+  };
+
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column' }}>
       <Typography variant="h5" gutterBottom color={'#ef4345'} borderBottom={1} borderColor={'white'}>
@@ -97,7 +112,9 @@ const AdminToolsSlackIdsView: React.FC<AdminToolsWorkspaceIdViewProps> = ({ orga
       <Box
         sx={{
           display: 'flex',
-          gap: 30
+          flexWrap: 'wrap',
+          gap: 30,
+          rowGap: 2
         }}
       >
         <Box sx={{ display: 'flex', alignItems: 'center' }}>
@@ -136,6 +153,30 @@ const AdminToolsSlackIdsView: React.FC<AdminToolsWorkspaceIdViewProps> = ({ orga
             sx={{ mr: 2 }}
           />
           <NERButton variant="contained" disabled={isLoading} onClick={handleSubmitSponsorshipChannelId}>
+            Update
+          </NERButton>
+        </Box>
+
+        <Box sx={{ display: 'flex', alignItems: 'center' }}>
+          <Link
+            color={'#ffffff'}
+            href={'https://help.socialintents.com/article/148-how-to-find-your-slack-team-id-and-slack-channel-id'}
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            <HelpIcon sx={{ mr: 2, height: 50 }} />
+          </Link>
+          <TextField
+            label="Appreciations Channel ID"
+            value={appreciationsChannelId}
+            onChange={(e) => setAppreciationsChannelId(e.target.value)}
+            sx={{ mr: 2 }}
+          />
+          <NERButton
+            variant="contained"
+            disabled={appreciationsChannelIdIsLoading}
+            onClick={handleSubmitAppreciationsChannelId}
+          >
             Update
           </NERButton>
         </Box>

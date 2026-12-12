@@ -142,3 +142,12 @@ export interface PublicBayDashboardOverdueWorkPackage {
   daysOverdue: number;
   blockedBy: { wbsNum: WbsNumber; name: string }[];
 }
+
+/**
+ * The newest message in the organization's appreciations Slack channel, which the unauthenticated TV's appreciations widget shows.
+ * The sender's name is their FinishLine name if their Slack account is linked, otherwise their Slack name.
+ */
+export interface PublicBayDashboardAppreciation {
+  message: string;
+  senderName: string;
+}

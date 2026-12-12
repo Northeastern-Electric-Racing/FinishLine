@@ -1,8 +1,10 @@
 import { Event_Status, Organization, WBS_Element_Status } from '@prisma/client';
 import dayjs from 'dayjs';
+import { LRUCache } from 'lru-cache';
 import {
   BAY_DASHBOARD_CALENDAR_DAYS_AHEAD,
   BayDashboardCountdown,
+  PublicBayDashboardAppreciation,
   PublicBayDashboardCalendarEvent,
   PublicBayDashboardConfig,
   PublicBayDashboardOverdueWorkPackage,
@@ -23,6 +25,8 @@ import {
   publicBayDashboardOverdueWorkPackageTransformer
 } from '../transformers/bay-dashboard.transformer.js';
 import { DeletedException, NotFoundException } from '../utils/errors.utils.js';
+import { getRecentChannelMessages, getUserName, SlackChannelHistoryMessage } from '../integrations/slack.js';
+import { slackMarkupToString, slackRichTextToString } from '../utils/slack.utils.js';
 
 /**
  * Gets how long each widget size rotates for an organization.
@@ -40,6 +44,93 @@ export const getRotationSecondsBySize = async (organizationId: string): Promise<
     rotations.map((rotation) => [bayDashboardWidgetSizeTransformer(rotation.size), rotation.rotationSeconds])
   );
 };
+
+// message subtypes that are still a person posting in the channel; joins, bot posts, edits and the like are not
+const APPRECIATION_MESSAGE_SUBTYPES = new Set(['thread_broadcast', 'file_share']);
+
+/**
+ * Turns a message in an appreciations channel into what the TV shows, if it's one a person posted to the channel.
+ * Thread replies don't count unless they were also sent to the channel, and messages with no text, like a lone image, are skipped.
+ * @param message the Slack message, from the channel's history or a message event
+ * @param organizationId the organization the channel belongs to, whose members' FinishLine names are preferred
+ * @returns the appreciation to show, or undefined if the message isn't one
+ */
+export const slackMessageToAppreciation = async (
+  message: SlackChannelHistoryMessage,
+  organizationId: string
+): Promise<PublicBayDashboardAppreciation | undefined> => {
+  const { user: slackUserId } = message;
+  if (!slackUserId || message.bot_id) return undefined;
+  if (message.subtype !== undefined && !APPRECIATION_MESSAGE_SUBTYPES.has(message.subtype)) return undefined;
+  const isThreadReply = message.thread_ts !== undefined && message.thread_ts !== message.ts;
+  if (isThreadReply && message.subtype !== 'thread_broadcast') return undefined;
+
+  // some clients send blocks that aren't rich_text, which have no text of their own, so fall back to the raw text
+  const richText = message.blocks?.length ? await slackRichTextToString(message.blocks) : '';
+  const text = richText.trim() ? richText : slackMarkupToString(message.text ?? '');
+  const messageText = text.replace(/\s+/g, ' ').trim();
+  if (!messageText) return undefined;
+
+  const member = await prisma.user.findFirst({
+    where: { userSettings: { slackId: slackUserId }, organizations: { some: { organizationId } } },
+    select: { firstName: true, lastName: true }
+  });
+  const senderName = member
+    ? `${member.firstName} ${member.lastName}`
+    : ((await getUserName(slackUserId)) ?? 'Unknown member');
+
+  return { message: messageText, senderName };
+};
+
+// how many of the channel's newest messages are looked through for one a person posted, past joins and bot posts
+const APPRECIATION_HISTORY_LIMIT = 20;
+
+// the cached appreciation, with the Slack timestamp of its message so an older message never replaces a newer one
+type CachedAppreciation = { appreciation: PublicBayDashboardAppreciation | null; ts?: string };
+
+/**
+ * Whether one Slack message timestamp is later than another.
+ * Slack timestamps are fixed-width epoch seconds with microseconds, so they compare correctly as strings.
+ */
+const isLaterSlackTs = (ts: string, than?: string) => than === undefined || ts > than;
+
+/**
+ * Whether two appreciations would look the same on the TV.
+ */
+const sameAppreciation = (a?: PublicBayDashboardAppreciation | null, b?: PublicBayDashboardAppreciation | null) =>
+  a?.message === b?.message && a?.senderName === b?.senderName;
+
+/**
+ * Gets the newest appreciation from Slack by reading the channel's recent history.
+ * @param channelId the appreciations channel
+ * @param organizationId the organization the channel belongs to
+ * @returns the newest appreciation and its message's timestamp, or a null appreciation if the recent history has none
+ */
+const fetchLatestAppreciation = async (channelId: string, organizationId: string): Promise<CachedAppreciation> => {
+  const messages = await getRecentChannelMessages(channelId, APPRECIATION_HISTORY_LIMIT);
+  for (const message of messages) {
+    const appreciation = await slackMessageToAppreciation(message, organizationId);
+    if (appreciation) return { appreciation, ts: message.ts };
+  }
+  return { appreciation: null };
+};
+
+type AppreciationCacheContext = { channelId: string; organizationId: string };
+
+/**
+ * The newest appreciation per organization and channel, so the TVs and Admin Tools previews don't each read
+ * Slack's history, which Slack rate limits. New messages update it as they arrive and edits or deletes clear it;
+ * the time limit only catches events that were missed, like ones sent while the backend was down.
+ * If Slack can't be read once the time is up, the last appreciation keeps showing.
+ */
+const appreciationCache = new LRUCache<string, CachedAppreciation, AppreciationCacheContext>({
+  max: 100,
+  ttl: 1000 * 60 * 15,
+  allowStaleOnFetchRejection: true,
+  fetchMethod: (_key, _staleValue, { context }) => fetchLatestAppreciation(context.channelId, context.organizationId)
+});
+
+const appreciationCacheKey = ({ organizationId, channelId }: AppreciationCacheContext) => `${organizationId}:${channelId}`;
 
 export default class BayDashboardService {
   /**
@@ -153,5 +244,60 @@ export default class BayDashboardService {
       .map((wp) => publicBayDashboardOverdueWorkPackageTransformer(wp, now))
       .filter(({ endDate }) => endDate < now)
       .sort((a, b) => a.endDate.getTime() - b.endDate.getTime());
+  }
+
+  /**
+   * Gets the newest message in the organization's appreciations Slack channel, which the TV's appreciations widget shows.
+   * @param slug the organization slug from the /bay-dashboard/:slug URL
+   * @returns the newest appreciation with its sender's name,
+   *   or null if the organization has no appreciations channel or nobody has posted in it recently
+   */
+  static async getBayDashboardAppreciation(slug: string): Promise<PublicBayDashboardAppreciation | null> {
+    const { organizationId } = await BayDashboardService.getOrganizationBySlug(slug);
+    const { appreciationsSlackChannelId: channelId } = await prisma.organization.findUniqueOrThrow({
+      where: { organizationId },
+      select: { appreciationsSlackChannelId: true }
+    });
+    if (!channelId) return null;
+
+    const context = { channelId, organizationId };
+    const cached = await appreciationCache.fetch(appreciationCacheKey(context), { context });
+    return cached?.appreciation ?? null;
+  }
+
+  /**
+   * Keeps the appreciations widget up to date as messages are posted, edited or deleted in an appreciations channel.
+   * A new message becomes the appreciation right away, unless a later one already has. An edit or delete might change
+   * which message is newest, so the channel is read again; if Slack can't be read, the current appreciation stays.
+   * @param message the message from the event, or for an edit or delete the subtype alone is enough
+   * @param channelId the channel the event happened in, already known to be the organization's appreciations channel
+   * @param organizationId the organization the channel belongs to
+   * @returns whether what the TV shows changed
+   */
+  static async handleAppreciationsMessageEvent(
+    message: SlackChannelHistoryMessage,
+    channelId: string,
+    organizationId: string
+  ): Promise<boolean> {
+    const context = { channelId, organizationId };
+    const key = appreciationCacheKey(context);
+    const current = () => appreciationCache.peek(key, { allowStale: true });
+
+    if (message.subtype === 'message_changed' || message.subtype === 'message_deleted') {
+      const before = current()?.appreciation;
+      // a forced refresh keeps the current appreciation if Slack can't be read, unlike deleting it
+      const after = await appreciationCache.fetch(key, { context, forceRefresh: true });
+      // slack also sends edits for link previews and thread replies, which don't change what the TV shows
+      return !sameAppreciation(before, after?.appreciation);
+    }
+
+    const appreciation = await slackMessageToAppreciation(message, organizationId);
+    if (!appreciation || !message.ts) return false;
+
+    // looking up the sender's name takes time, so a later message's event may have finished first
+    if (!isLaterSlackTs(message.ts, current()?.ts)) return false;
+
+    appreciationCache.set(key, { appreciation, ts: message.ts });
+    return true;
   }
 }

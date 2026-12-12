@@ -12,6 +12,7 @@ import {
   BayDashboardRotation,
   BayDashboardCountdownCreateArgs,
   BayDashboardSlotCreateArgs,
+  PublicBayDashboardAppreciation,
   PublicBayDashboardCalendarEvent,
   PublicBayDashboardConfig,
   PublicBayDashboardOverdueWorkPackage
@@ -22,6 +23,7 @@ import {
   deleteBayDashboardCountdown,
   editBayDashboardCountdown,
   getAvailableBayDashboardWidgets,
+  getBayDashboardAppreciation,
   getBayDashboardCalendarEvents,
   getBayDashboardConfig,
   getBayDashboardCountdowns,
@@ -84,6 +86,24 @@ export const useGetBayDashboardOverdueWorkPackages = (slug?: string) => {
     async () => {
       if (!slug) throw new Error('Cannot get overdue work packages without an organization');
       const { data } = await getBayDashboardOverdueWorkPackages(slug);
+      return data;
+    },
+    { enabled: !!slug, refetchInterval: 5 * 60 * 1000 }
+  );
+};
+
+/**
+ * Custom React Hook to get the newest appreciations channel message the public TV's appreciations widget shows.
+ * Null if the organization has no appreciations channel or nobody has posted in it recently.
+ * The server's update events refetch it as soon as a new message is posted.
+ * @param slug the organization slug from the /bay-dashboard/:slug route
+ */
+export const useGetBayDashboardAppreciation = (slug?: string) => {
+  return useQuery<PublicBayDashboardAppreciation | null, Error>(
+    ['bay-dashboard', slug, 'appreciation'],
+    async () => {
+      if (!slug) throw new Error('Cannot get the bay dashboard appreciation without an organization');
+      const { data } = await getBayDashboardAppreciation(slug);
       return data;
     },
     { enabled: !!slug, refetchInterval: 5 * 60 * 1000 }

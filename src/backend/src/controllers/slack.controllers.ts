@@ -2,11 +2,14 @@ import { getWorkspaceId, replyToMessageInThread } from '../integrations/slack.js
 import OrganizationsService from '../services/organizations.services.js';
 import SlackServices, {
   SlackBlockActionBody,
+  SlackMessageEvent,
   SaboSubmissionActionValue,
   CrApprovalActionValue,
   TeamJoinRequestApprovalActionValue
 } from '../services/slack.services.js';
 import { tryParseJson } from '../utils/slack.utils.js';
+import BayDashboardService from '../services/bay-dashboard.services.js';
+import { broadcastBayDashboardUpdate } from '../utils/bay-dashboard-events.utils.js';
 
 export default class SlackController {
   static async processMessageEvent(event: any) {
@@ -20,6 +23,34 @@ export default class SlackController {
       }
     } catch (error: unknown) {
       console.log(error);
+    }
+
+    // separate from announcements so a failure in one doesn't stop the other
+    try {
+      await SlackController.processAppreciationsMessageEvent(event);
+    } catch (error: unknown) {
+      console.error('Failed to update the bay dashboard appreciation:', error);
+    }
+  }
+
+  /**
+   * Updates the bay dashboard of every organization whose appreciations channel a message event happened in,
+   * and tells their TVs to refetch.
+   * @param event the message event Slack sent
+   */
+  static async processAppreciationsMessageEvent(event: SlackMessageEvent) {
+    const organizations = await OrganizationsService.getAllOrganizations();
+    const appreciationsOrganizations = organizations.filter(
+      (org) => !org.dateDeleted && org.appreciationsSlackChannelId === event.channel
+    );
+
+    for (const organization of appreciationsOrganizations) {
+      const changed = await BayDashboardService.handleAppreciationsMessageEvent(
+        event,
+        event.channel,
+        organization.organizationId
+      );
+      if (changed) broadcastBayDashboardUpdate(organization.slug);
     }
   }
 
