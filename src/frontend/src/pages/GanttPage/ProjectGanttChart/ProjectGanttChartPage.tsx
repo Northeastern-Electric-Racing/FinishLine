@@ -61,6 +61,7 @@ import { useToast } from '../../../hooks/toasts.hooks';
 import { v4 as uuidv4 } from 'uuid';
 import { projectWbsPipe } from '../../../utils/pipes';
 import { useCurrentUser } from '../../../hooks/users.hooks';
+import { useAllDateMarkers } from '../../../hooks/date-markers.hooks';
 
 const getElementId = (element: BaseWbsElement | GanttProjectTask) => {
   return (element as BaseWbsElement).id ?? (element as GanttProjectTask).taskId;
@@ -86,6 +87,8 @@ const ProjectGanttChartPage: FC = () => {
 
   const { selectedCar, allCars, isLoading: carFilterLoading } = useGlobalCarFilter();
   const { isLoading: teamsIsLoading, isError: teamsIsError, data: teams, error: teamsError } = useAllTeams();
+  // markers are extra context, so the chart doesn't wait on them or fail if they can't load
+  const { data: dateMarkers } = useAllDateMarkers();
   const [searchText, setSearchText] = useState<string>('');
   const [timeWindow, setTimeWindow] = useState<GanttTimeWindow>(DEFAULT_GANTT_TIME_WINDOW);
   // some view windows (Year) never show tasks, regardless of the filter
@@ -645,6 +648,7 @@ const ProjectGanttChartPage: FC = () => {
           timeWindow={timeWindow}
           startDate={startDate}
           endDate={endDate}
+          dateMarkers={dateMarkers}
           editability={{
             onEditPressed: (collection) => setSelectedTeam(collection.element),
             onCancelChanges: handleCancel,
