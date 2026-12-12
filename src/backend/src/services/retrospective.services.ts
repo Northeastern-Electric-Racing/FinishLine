@@ -36,7 +36,7 @@ export default class RetrospectiveService {
             if (endDate && change.dateImplemented.getTime() > endDate?.getTime()) return;
 
             if (
-              change.detail.toLowerCase().includes('Added duration') ||
+              change.detail.toLowerCase().includes('added duration') ||
               change.detail.toLowerCase().includes('changed duration')
             ) {
               const split = change.detail.split('"');
