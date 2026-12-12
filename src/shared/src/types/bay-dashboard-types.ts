@@ -142,3 +142,22 @@ export interface PublicBayDashboardOverdueWorkPackage {
   daysOverdue: number;
   blockedBy: { wbsNum: WbsNumber; name: string }[];
 }
+
+/**
+ * The keyword that, in a Slack message tagging the FinishLine bot, posts the rest of the message to the bay dashboard
+ */
+export const BAY_DASHBOARD_SLACK_MENTION_KEYWORD = '/bay-dashboard';
+
+/**
+ * The most characters a Slack message posted to the @bay-dashboard widget can have, so it fits in the small widget
+ */
+export const BAY_DASHBOARD_SLACK_MENTION_MAX_LENGTH = 90;
+
+/**
+ * The newest message posted from Slack, which the unauthenticated TV's @bay-dashboard widget shows.
+ */
+export interface PublicBayDashboardSlackMention {
+  message: string;
+  sender: Pick<UserPreview, 'firstName' | 'lastName'>;
+  createdAt: Date;
+}

@@ -1,15 +1,23 @@
 import { getWorkspaceId, replyToMessageInThread } from '../integrations/slack.js';
 import OrganizationsService from '../services/organizations.services.js';
 import SlackServices, {
+  SlackAppMentionEvent,
   SlackBlockActionBody,
   SaboSubmissionActionValue,
   CrApprovalActionValue,
   TeamJoinRequestApprovalActionValue
 } from '../services/slack.services.js';
 import { tryParseJson } from '../utils/slack.utils.js';
+import { broadcastBayDashboardUpdate } from '../utils/bay-dashboard-events.utils.js';
 
 export default class SlackController {
-  static async processMessageEvent(event: any) {
+  /**
+   * Handles a message posted, edited or deleted in a channel the bot is in: turns it into an announcement for the
+   * people it mentions, and keeps the bay dashboard in step if it was a /bay-dashboard post that was edited or deleted.
+   * @param event the message event Slack sent
+   * @param botUserId the Slack user id of the bot
+   */
+  static async processMessageEvent(event: any, botUserId?: string) {
     try {
       const organizations = await OrganizationsService.getAllOrganizations();
       const nerSlackWorkspaceId = await getWorkspaceId();
@@ -21,6 +29,30 @@ export default class SlackController {
     } catch (error: unknown) {
       console.log(error);
     }
+
+    // separate from announcements so a failure in one doesn't stop the other
+    try {
+      const slug = await SlackServices.handleBayDashboardMentionChange(event, botUserId);
+      if (slug) broadcastBayDashboardUpdate(slug);
+    } catch (error: unknown) {
+      console.error('Failed to update the bay dashboard after a Slack message was edited or deleted:', error);
+    }
+  }
+
+  /**
+   * Handles the bot being tagged in Slack, posting the message to the bay dashboard if it has the bay dashboard keyword,
+   * then tells the organization's TV to refetch.
+   *
+   * @param event the app_mention event Slack sent
+   * @param slackWorkspaceId the id of the workspace the event came from, if Slack included it
+   * @param botUserId the Slack user id of the bot
+   */
+  static async handleAppMention(event: SlackAppMentionEvent, slackWorkspaceId?: string, botUserId?: string) {
+    const workspaceId = slackWorkspaceId ?? (await getWorkspaceId());
+    if (!workspaceId) return;
+
+    const slug = await SlackServices.handleBayDashboardMention(event, workspaceId, botUserId);
+    if (slug) broadcastBayDashboardUpdate(slug);
   }
 
   /**

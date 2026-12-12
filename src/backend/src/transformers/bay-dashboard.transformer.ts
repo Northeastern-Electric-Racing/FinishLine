@@ -15,6 +15,7 @@ import {
   PublicBayDashboardCalendarEvent,
   PublicBayDashboardConfig,
   PublicBayDashboardOverdueWorkPackage,
+  PublicBayDashboardSlackMention,
   RotationSecondsBySize
 } from 'shared';
 import {
@@ -24,7 +25,8 @@ import {
   BayDashboardOverdueWorkPackageQueryArgs,
   BayDashboardSlotQueryArgs,
   BayDashboardWidgetQueryArgs,
-  PublicBayDashboardConfigQueryArgs
+  PublicBayDashboardConfigQueryArgs,
+  PublicBayDashboardSlackMentionQueryArgs
 } from '../prisma-query-args/bay-dashboard.query-args.js';
 import { baseWorkPackageTransformer } from './work-packages.transformer.js';
 import { wbsNumOf } from '../utils/utils.js';
@@ -161,3 +163,15 @@ export const publicBayDashboardOverdueWorkPackageTransformer = (
     blockedBy: workPackage.blockedBy.map((blocker) => ({ wbsNum: wbsNumOf(blocker), name: blocker.name }))
   };
 };
+
+/**
+ * Transforms a Slack mention into what the public TV's @bay-dashboard widget displays.
+ * @param mention the mention, with its sender's name
+ */
+export const publicBayDashboardSlackMentionTransformer = (
+  mention: Prisma.Bay_Dashboard_Slack_MentionGetPayload<PublicBayDashboardSlackMentionQueryArgs>
+): PublicBayDashboardSlackMention => ({
+  message: mention.message,
+  sender: { firstName: mention.userCreated.firstName, lastName: mention.userCreated.lastName },
+  createdAt: mention.createdAt
+});

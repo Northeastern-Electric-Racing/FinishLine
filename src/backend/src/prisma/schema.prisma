@@ -363,6 +363,7 @@ model User {
   deletedBayDashboardCountdowns           Bay_Dashboard_Countdown[]            @relation(name: "bayDashboardCountdownDeleter")
   createdBayDashboardRotations            Bay_Dashboard_Rotation[]             @relation(name: "bayDashboardRotationCreator")
   deletedBayDashboardRotations            Bay_Dashboard_Rotation[]             @relation(name: "bayDashboardRotationDeleter")
+  bayDashboardSlackMentions               Bay_Dashboard_Slack_Mention[]        @relation(name: "bayDashboardSlackMentionSender")
 }
 
 model Role {
@@ -1494,7 +1495,7 @@ model Organization {
 
   // Relation references
   wbsElements              WBS_Element[]
-  users                    User[]                       @relation(name: "organizationMembers")
+  users                    User[]                        @relation(name: "organizationMembers")
   linkTypes                Link_Type[]
   materialTypes            Material_Type[]
   manufacturers            Manufacturer[]
@@ -1526,7 +1527,7 @@ model Organization {
   sponsorTiers             Sponsor_Tier[]
   prospectiveSponsors      Prospective_Sponsor[]
   indexCodes               Index_Code[]
-  financeDelegates         User[]                       @relation(name: "financeDelegates")
+  financeDelegates         User[]                        @relation(name: "financeDelegates")
   rulesetTypes             Ruleset_Type[]
   guestDefinitions         Guest_Definition[]
   shops                    Shop[]
@@ -1539,6 +1540,7 @@ model Organization {
   bayDashboardConfigs      Bay_Dashboard_Config[]
   bayDashboardCountdowns   Bay_Dashboard_Countdown[]
   bayDashboardRotations    Bay_Dashboard_Rotation[]
+  bayDashboardMentions     Bay_Dashboard_Slack_Mention[]
 }
 
 model Dashboard {
@@ -2218,4 +2220,26 @@ model Bay_Dashboard_Countdown {
   organization            Organization @relation(fields: [organizationId], references: [organizationId])
 
   @@index([organizationId])
+}
+
+// a message someone posted to the bay dashboard by tagging the FinishLine bot with /bay-dashboard in Slack;
+// the TV shows only the newest one, older rows are kept as history
+model Bay_Dashboard_Slack_Mention {
+  bayDashboardSlackMentionId String       @id @default(uuid())
+  message                    String
+  // Slack retries event deliveries, so the channel and message timestamp identify a mention exactly once
+  slackChannelId             String
+  slackMessageTs             String
+  createdAt                  DateTime     @default(now())
+  // set when the Slack message is deleted or edited to no longer post to the bay dashboard; Slack doesn't say who
+  // deleted a message, so there's no deleting user
+  dateDeleted                DateTime?
+  userCreated                User         @relation(fields: [userCreatedId], references: [userId], name: "bayDashboardSlackMentionSender")
+  userCreatedId              String
+  organizationId             String
+  organization               Organization @relation(fields: [organizationId], references: [organizationId])
+
+  @@unique([slackChannelId, slackMessageTs], name: "uniqueBayDashboardSlackMention")
+  @@index([organizationId, createdAt])
+  @@index([userCreatedId])
 }

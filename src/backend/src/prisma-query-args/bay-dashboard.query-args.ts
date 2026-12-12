@@ -15,6 +15,8 @@ export type BayDashboardCalendarEventQueryArgs = ReturnType<typeof getBayDashboa
 
 export type BayDashboardOverdueWorkPackageQueryArgs = ReturnType<typeof getBayDashboardOverdueWorkPackageQueryArgs>;
 
+export type PublicBayDashboardSlackMentionQueryArgs = ReturnType<typeof getPublicBayDashboardSlackMentionQueryArgs>;
+
 export const getBayDashboardWidgetQueryArgs = () =>
   Prisma.validator<Prisma.Bay_Dashboard_WidgetDefaultArgs>()({
     select: {
@@ -109,5 +111,15 @@ export const getBayDashboardOverdueWorkPackageQueryArgs = () =>
         where: { dateDeleted: null, status: { not: WBS_Element_Status.COMPLETE } },
         select: { carNumber: true, projectNumber: true, workPackageNumber: true, name: true }
       }
+    }
+  });
+
+// only the sender's name goes to the TV, matching the public overdue work packages endpoint
+export const getPublicBayDashboardSlackMentionQueryArgs = () =>
+  Prisma.validator<Prisma.Bay_Dashboard_Slack_MentionDefaultArgs>()({
+    select: {
+      message: true,
+      createdAt: true,
+      userCreated: { select: { firstName: true, lastName: true } }
     }
   });

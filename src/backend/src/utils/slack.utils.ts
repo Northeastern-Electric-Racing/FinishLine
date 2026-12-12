@@ -1,4 +1,5 @@
 import {
+  BAY_DASHBOARD_SLACK_MENTION_KEYWORD,
   ChangeRequest,
   daysBetween,
   BaseTask,
@@ -1087,3 +1088,114 @@ export const sendActivationStartDateChangedNotification = async (
  */
 export const getDevNotificationChannelId = (): string | undefined =>
   process.env.NODE_ENV === 'development' ? process.env.SLACK_DEV_CHANNEL_ID : undefined;
+
+/**
+ * A node in a Slack rich_text block: either a container (rich_text, rich_text_section, rich_text_list,
+ * rich_text_quote, rich_text_preformatted) holding more nodes, or an inline element such as text or a user mention.
+ */
+export type SlackRichTextNode = Omit<SlackRichTextBlock, 'type'> & {
+  type: string;
+  elements?: SlackRichTextNode[];
+  // date elements carry the text Slack shows when it can't format the date
+  fallback?: string;
+};
+
+const SLACK_INLINE_RICH_TEXT_TYPES = new Set<string>([
+  'broadcast',
+  'color',
+  'channel',
+  'date',
+  'emoji',
+  'link',
+  'text',
+  'user',
+  'usergroup'
+]);
+
+/**
+ * Turns one node of a Slack rich_text block into readable text, resolving user and channel mentions to names.
+ * @param node the node to convert, a container or an inline element
+ * @param ignoredUserId a Slack user whose mentions are left out, like the bot being tagged
+ * @returns the text the node displays as in Slack
+ */
+const richTextNodeToString = async (node: SlackRichTextNode, ignoredUserId?: string): Promise<string> => {
+  if (node.elements) {
+    const parts = await Promise.all(node.elements.map((child) => richTextNodeToString(child, ignoredUserId)));
+    // list items and the sections of a block are separate; a section's own pieces run together
+    return parts.join(node.type === 'rich_text' || node.type === 'rich_text_list' ? ' ' : '');
+  }
+
+  if (node.type === 'user' && node.user_id === ignoredUserId) return '';
+  // blockToString prefixes custom emoji with "emoji:" and keeps only the first code point of
+  // multi-code-point emoji like flags and skin tones, which reads poorly on a TV
+  if (node.type === 'emoji') {
+    if (!node.unicode) return `:${node.name}:`;
+    return String.fromCodePoint(...node.unicode.split('-').map((codePoint) => parseInt(codePoint, 16)));
+  }
+  if (node.type === 'link') return node.text ?? node.url ?? '';
+  // slack date timestamps are in seconds, which blockToString reads as milliseconds.
+  // the backend has no idea where the reader is, so the date is shown in the bay's timezone
+  if (node.type === 'date') {
+    if (node.fallback) return node.fallback;
+    if (node.timestamp === undefined) return '';
+    return new Date(node.timestamp * 1000).toLocaleDateString('en-US', {
+      month: 'short',
+      day: 'numeric',
+      timeZone: 'America/New_York'
+    });
+  }
+  if (!SLACK_INLINE_RICH_TEXT_TYPES.has(node.type)) return '';
+
+  return (await blockToString(node as SlackRichTextBlock)) ?? '';
+};
+
+/**
+ * Turns the rich_text blocks of a Slack message into readable text.
+ * @param blocks the message's blocks, any that aren't rich_text are skipped
+ * @param ignoredUserId a Slack user whose mentions are left out, like the bot being tagged
+ * @returns the message's text
+ */
+export const slackRichTextToString = async (blocks: SlackRichTextNode[], ignoredUserId?: string): Promise<string> => {
+  const richTextBlocks = blocks.filter((block) => block.type === 'rich_text');
+  const parts = await Promise.all(richTextBlocks.map((block) => richTextNodeToString(block, ignoredUserId)));
+  return parts.join(' ');
+};
+
+/**
+ * Turns the raw text of a Slack message into readable text, for messages that come without rich_text blocks.
+ * Slack writes mentions and links as <id|label> and escapes &, < and > as HTML entities.
+ * Labelled markup becomes its label, @here/@channel/@everyone and bare links stay readable,
+ * and unlabelled user and channel mentions are dropped since resolving them needs the rich_text blocks.
+ * @param text the message's raw text
+ * @returns the message's text
+ */
+export const slackMarkupToString = (text: string): string =>
+  text
+    .replace(/<!(here|channel|everyone)(?:\|[^>]*)?>/g, '@$1')
+    .replace(/<[^|>]*\|([^>]*)>/g, '$1')
+    .replace(/<((?:https?|mailto):[^>]*)>/g, '$1')
+    .replace(/<[^>]*>/g, '')
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&amp;/g, '&');
+
+// the keyword only counts as a separate word, so "/bay-dashboards" or "a/bay-dashboard" doesn't post,
+// but punctuation right after it is allowed and dropped, so "/bay-dashboard: Pizza at 6" posts "Pizza at 6"
+const escapedBayDashboardKeyword = BAY_DASHBOARD_SLACK_MENTION_KEYWORD.replace(/[.*+?^$()|[\]{}\\]/g, '\\$&');
+const BAY_DASHBOARD_KEYWORD_REGEX = new RegExp(`(^|\\s)${escapedBayDashboardKeyword}[:;,.!\\u2013\\u2014-]*(?=\\s|$)`, 'i');
+
+/**
+ * Pulls the message to show on the bay dashboard out of the text of a Slack message tagging the bot.
+ * The keyword can be anywhere in the message; everything else is the message, on one line since the
+ * small widget only fits two lines and line breaks would push text out of view.
+ * @param text the text of the Slack message, with the bot's mention already removed
+ * @returns the message to show, empty if nothing but the keyword was sent,
+ *   or undefined if the message doesn't contain the keyword and isn't meant for the bay dashboard
+ */
+export const extractBayDashboardMessage = (text: string): string | undefined => {
+  const match = BAY_DASHBOARD_KEYWORD_REGEX.exec(text);
+  if (!match) return undefined;
+
+  const withoutKeyword = text.slice(0, match.index) + match[1] + text.slice(match.index + match[0].length);
+  return withoutKeyword.replace(/\s+/g, ' ').trim();
+};
