@@ -103,31 +103,24 @@ export const TaskCard = ({
     startDate,
     wpWbsNum
   }: EditTaskFormInput) => {
-    try {
-      const targetWbsNum = wpWbsNum ?? task.wbsNum;
-      const formatDeadline = deadline ? toDateString(deadline) : undefined;
-      const formatStartDate = startDate ? toDateString(startDate) : undefined;
-      const newTask = await createTask({
-        wbsNum: targetWbsNum,
-        title,
-        priority,
-        assignees,
-        status: task.status,
-        notes,
-        deadline: formatDeadline,
-        startDate: formatStartDate,
-        labelIds: labels.map((l) => l.taskLabelId),
-        blockedByIds: blockedBy.map((b) => b.taskId)
-      });
-
-      onAddTask(newTask);
-      toast.success('Task copied successfully!');
-      setShowCopyCard(false);
-    } catch (error: unknown) {
-      if (error instanceof Error) {
-        toast.error(error.message);
-      }
-    }
+    const targetWbsNum = wpWbsNum ?? task.wbsNum;
+    const formatDeadline = deadline ? toDateString(deadline) : undefined;
+    const formatStartDate = startDate ? toDateString(startDate) : undefined;
+    const newTask = await createTask({
+      wbsNum: targetWbsNum,
+      title,
+      priority,
+      assignees,
+      status: task.status,
+      notes,
+      deadline: formatDeadline,
+      startDate: formatStartDate,
+      labelIds: labels.map((l) => l.taskLabelId),
+      blockedByIds: blockedBy.map((b) => b.taskId)
+    });
+    onAddTask(newTask);
+    toast.success('Task copied successfully!');
+    setShowCopyCard(false);
   };
 
   const confirmDelete = async () => {
@@ -205,16 +198,18 @@ export const TaskCard = ({
         context={context}
         onOpenTask={openTask}
       />
-      <TaskFormModal
-        modalShow={showCopyCard}
-        task={task}
-        onHide={closeCopyModal}
-        onSubmit={handleCopyTask}
-        wbsNum={wbsNum ?? task.wbsNum}
-        context={context}
-        isCopy={true}
-        status={task.status}
-      />
+      {showCopyCard && (
+        <TaskFormModal
+          modalShow={showCopyCard}
+          task={task}
+          onHide={closeCopyModal}
+          onSubmit={handleCopyTask}
+          wbsNum={wbsNum ?? task.wbsNum}
+          context={context}
+          isCopy={true}
+          status={task.status}
+        />
+      )}
       <NERModal
         open={showDeleteConfirm}
         onHide={() => setShowDeleteConfirm(false)}
