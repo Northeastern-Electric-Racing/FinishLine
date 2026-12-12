@@ -448,6 +448,8 @@ describe('Change Request Tests', () => {
       ChangeRequestsService.reviewChangeRequest(reviewerUser, id, false, organization, 'Needs work');
 
     beforeEach(async () => {
+      // the CR below proposes work package changes on 12.13.14, which are validated against car 12
+      await createTestCar(orgId, user.userId, 12);
       reviewerUser = await createTestUser(flashAdmin, orgId);
       requestedReviewer = await createTestUser(aquamanLeadership, orgId, {
         id: 'aquaman-settings',
