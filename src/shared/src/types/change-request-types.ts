@@ -22,11 +22,19 @@ export interface ChangeRequest {
   dateReviewed?: Date;
   accepted?: boolean;
   reviewNotes?: string;
+  previousReviews?: ChangeRequestReview[];
   dateImplemented?: Date;
   implementedChanges?: ImplementedChange[];
   status: ChangeRequestStatus;
   requestedReviewers: User[];
   triageScore: number;
+}
+
+export interface ChangeRequestReview {
+  reviewer: User;
+  accepted: boolean;
+  reviewNotes?: string;
+  dateReviewed: Date;
 }
 
 export const ChangeRequestType = {

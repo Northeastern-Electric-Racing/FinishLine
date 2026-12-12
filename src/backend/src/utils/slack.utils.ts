@@ -709,9 +709,9 @@ export const sendSlackCRResubmittedToThread = async (
   const fullMsg = `This Change Request was edited and resubmitted for review! :repeat:${reviewerPings}`;
   const fullLink = `https://finishlinebyner.com/cr/${crId}`;
   const btnText = `View CR#${identifier}`;
-  await Promise.all(
-    threads.map((thread) => replyToMessageInThread(thread.channelId, thread.timestamp, fullMsg, fullLink, btnText))
-  );
+  for (const thread of threads) {
+    await replyToMessageInThread(thread.channelId, thread.timestamp, fullMsg, fullLink, btnText);
+  }
 };
 
 /**

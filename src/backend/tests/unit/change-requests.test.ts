@@ -1,4 +1,4 @@
-import { CR_Type, Organization, User, WBS_Element_Status } from '@prisma/client';
+import { CR_Type, Organization, Role_Type, Theme, User, WBS_Element_Status } from '@prisma/client';
 import {
   createTestCar,
   createTestOrganization,
@@ -17,7 +17,12 @@ import {
   batmanAppAdmin
 } from '../test-data/users.test-data.js';
 import prisma from '../../src/prisma/prisma.js';
-import { AccessDeniedException, AccessDeniedMemberException, HttpException } from '../../src/utils/errors.utils.js';
+import {
+  AccessDeniedException,
+  AccessDeniedGuestException,
+  AccessDeniedMemberException,
+  HttpException
+} from '../../src/utils/errors.utils.js';
 import WorkPackagesService from '../../src/services/work-packages.services.js';
 import { WorkPackageProposedChangesCreateArgs } from 'shared';
 import { vi } from 'vitest';
@@ -261,21 +266,21 @@ describe('Change Request Tests', () => {
       leadershipUser1 = await createTestUser(aquamanLeadership, orgId, {
         id: 'aquaman-settings',
         userId: '',
-        defaultTheme: 'DARK' as any,
+        defaultTheme: Theme.DARK,
         slackId: 'slack-aquaman'
       });
 
       leadershipUser2 = await createTestUser(greenlanternHead, orgId, {
         id: 'greenlantern-settings',
         userId: '',
-        defaultTheme: 'DARK' as any,
+        defaultTheme: Theme.DARK,
         slackId: 'slack-greenlantern'
       });
 
       nonRequestedLeadership = await createTestUser(flashAdmin, orgId, {
         id: 'flash-settings',
         userId: '',
-        defaultTheme: 'DARK' as any,
+        defaultTheme: Theme.DARK,
         slackId: 'slack-flash'
       });
 
@@ -439,12 +444,15 @@ describe('Change Request Tests', () => {
       links: []
     });
 
+    const decline = (id: string) =>
+      ChangeRequestsService.reviewChangeRequest(reviewerUser, id, false, organization, 'Needs work');
+
     beforeEach(async () => {
       reviewerUser = await createTestUser(flashAdmin, orgId);
       requestedReviewer = await createTestUser(aquamanLeadership, orgId, {
         id: 'aquaman-settings',
         userId: '',
-        defaultTheme: 'DARK' as any,
+        defaultTheme: Theme.DARK,
         slackId: 'slack-aquaman'
       });
 
@@ -466,9 +474,13 @@ describe('Change Request Tests', () => {
       vi.restoreAllMocks();
     });
 
-    it('reopens a declined CR with the edited proposed changes', async () => {
-      await ChangeRequestsService.reviewChangeRequest(reviewerUser, crId, false, organization, 'Needs work');
-      const declined = await prisma.change_Request.findUniqueOrThrow({ where: { crId } });
+    it('reopens a declined CR with the edited proposed changes and keeps the decline in its history', async () => {
+      await decline(crId);
+      // submitted earlier, so the resubmit visibly moves it forward
+      const declined = await prisma.change_Request.update({
+        where: { crId },
+        data: { dateSubmitted: new Date('2025-01-01') }
+      });
 
       await ChangeRequestsService.resubmitChangeRequest(
         user,
@@ -481,7 +493,7 @@ describe('Change Request Tests', () => {
 
       const resubmitted = await prisma.change_Request.findUniqueOrThrow({
         where: { crId },
-        include: { wbsProposedChanges: true, requestedReviewers: true }
+        include: { wbsProposedChanges: true, requestedReviewers: true, previousReviews: true }
       });
       expect(resubmitted.accepted).toBeNull();
       expect(resubmitted.reviewerId).toBeNull();
@@ -489,9 +501,18 @@ describe('Change Request Tests', () => {
       expect(resubmitted.reviewNotes).toBeNull();
       expect(resubmitted.why).toBe('Edited why');
       expect(resubmitted.identifier).toBe(declined.identifier);
+      expect(resubmitted.dateSubmitted.getTime()).toBeGreaterThan(declined.dateSubmitted.getTime());
       expect(resubmitted.requestedReviewers.map((reviewer) => reviewer.userId)).toEqual([requestedReviewer.userId]);
       expect(resubmitted.wbsProposedChanges?.name).toBe('Edited name');
       expect(resubmitted.wbsProposedChangesId).not.toBe(declined.wbsProposedChangesId);
+
+      expect(resubmitted.previousReviews).toHaveLength(1);
+      expect(resubmitted.previousReviews[0]).toMatchObject({
+        reviewerId: reviewerUser.userId,
+        accepted: false,
+        reviewNotes: 'Needs work',
+        dateReviewed: declined.dateReviewed
+      });
 
       const oldProposedChanges = await prisma.wbs_Proposed_Changes.findUniqueOrThrow({
         where: { wbsProposedChangesId: declined.wbsProposedChangesId! }
@@ -499,8 +520,19 @@ describe('Change Request Tests', () => {
       expect(oldProposedChanges.dateDeleted).not.toBeNull();
     });
 
+    it('returns the earlier decline with the change request', async () => {
+      await decline(crId);
+
+      await ChangeRequestsService.resubmitChangeRequest(user, crId, 'Edited why', organization);
+
+      const shown = await ChangeRequestsService.getChangeRequestByID(crId, organization);
+      expect(shown.previousReviews?.map((review) => [review.reviewer.userId, review.accepted, review.reviewNotes])).toEqual([
+        [reviewerUser.userId, false, 'Needs work']
+      ]);
+    });
+
     it('keeps the existing proposed changes when none are sent', async () => {
-      await ChangeRequestsService.reviewChangeRequest(reviewerUser, crId, false, organization, 'Needs work');
+      await decline(crId);
       const declined = await prisma.change_Request.findUniqueOrThrow({ where: { crId } });
 
       await ChangeRequestsService.resubmitChangeRequest(user, crId, 'Edited why', organization);
@@ -510,8 +542,88 @@ describe('Change Request Tests', () => {
       expect(resubmitted.wbsProposedChangesId).toBe(declined.wbsProposedChangesId);
     });
 
+    it('recomputes the snapshot from the work package as it is when resubmitted', async () => {
+      const cr = await ChangeRequestsService.createStandardChangeRequest(
+        user,
+        2,
+        1,
+        1,
+        'Original why',
+        organization,
+        undefined,
+        undefined,
+        wpChanges('Original name')
+      );
+      await decline(cr.crId);
+
+      // the work package moved and gained a dependent since the first submission
+      const movedStart = new Date('2025-03-03');
+      const { projectId } = await prisma.work_Package.update({ where: { workPackageId }, data: { startDate: movedStart } });
+      const dependent = await createTestWorkPackage(user, orgId, projectId, 2, 1, 2);
+      await prisma.work_Package.update({
+        where: { workPackageId: dependent.workPackageId },
+        data: { blockedBy: { connect: { wbsElementId: wpWbsElementId } } }
+      });
+
+      await ChangeRequestsService.resubmitChangeRequest(user, cr.crId, 'Edited why', organization);
+
+      const resubmitted = await prisma.change_Request.findUniqueOrThrow({ where: { crId: cr.crId } });
+      expect(resubmitted.snapshotStartDate).toEqual(movedStart);
+      expect(resubmitted.snapshotBlockingCount).toEqual(1);
+    });
+
+    it('decides the open-CR exemption from the current proposed changes when only why is edited', async () => {
+      // proposing a new work package on project 2.1.0 is exempt from the one-open-CR rule
+      const newWorkPackageCR = await ChangeRequestsService.createStandardChangeRequest(
+        user,
+        2,
+        1,
+        0,
+        'Add a work package',
+        organization,
+        undefined,
+        undefined,
+        wpChanges('New work package')
+      );
+      await decline(newWorkPackageCR.crId);
+      await ChangeRequestsService.createStandardChangeRequest(user, 2, 1, 0, 'Another open CR', organization);
+
+      await ChangeRequestsService.resubmitChangeRequest(user, newWorkPackageCR.crId, 'Edited why', organization);
+
+      const resubmitted = await prisma.change_Request.findUniqueOrThrow({ where: { crId: newWorkPackageCR.crId } });
+      expect(resubmitted.accepted).toBeNull();
+    });
+
+    it('still blocks a why-only resubmit when another CR is open on the same work package', async () => {
+      await decline(crId);
+      await ChangeRequestsService.createStandardChangeRequest(user, 12, 13, 14, 'Another open CR', organization);
+
+      await expect(ChangeRequestsService.resubmitChangeRequest(user, crId, 'Edited why', organization)).rejects.toThrow();
+    });
+
+    it('lets only one of two simultaneous resubmits through', async () => {
+      await decline(crId);
+
+      const results = await Promise.allSettled([
+        ChangeRequestsService.resubmitChangeRequest(user, crId, 'First', organization),
+        ChangeRequestsService.resubmitChangeRequest(user, crId, 'Second', organization)
+      ]);
+
+      expect(results.filter((result) => result.status === 'fulfilled')).toHaveLength(1);
+      expect(await prisma.change_Request_Review.count({ where: { changeRequestId: crId } })).toEqual(1);
+    });
+
+    it('rejects guests', async () => {
+      await decline(crId);
+      await prisma.role.updateMany({ where: { userId: user.userId }, data: { roleType: Role_Type.GUEST } });
+
+      await expect(ChangeRequestsService.resubmitChangeRequest(user, crId, 'Edited why', organization)).rejects.toThrow(
+        AccessDeniedGuestException
+      );
+    });
+
     it('only lets the creator resubmit', async () => {
-      await ChangeRequestsService.reviewChangeRequest(reviewerUser, crId, false, organization, 'Needs work');
+      await decline(crId);
 
       await expect(
         ChangeRequestsService.resubmitChangeRequest(reviewerUser, crId, 'Edited why', organization)
@@ -544,7 +656,7 @@ describe('Change Request Tests', () => {
     });
 
     it('posts in the original Slack threads and re-pings the requested reviewers', async () => {
-      await ChangeRequestsService.reviewChangeRequest(reviewerUser, crId, false, organization, 'Needs work');
+      await decline(crId);
       const declined = await prisma.change_Request.findUniqueOrThrow({ where: { crId } });
       const slackSpy = vi.spyOn(slackUtils, 'sendSlackCRResubmittedToThread').mockResolvedValue();
       const popUpSpy = vi.spyOn(popUpUtils, 'sendCrRequestReviewPopUp').mockResolvedValue();

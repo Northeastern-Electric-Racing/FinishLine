@@ -260,6 +260,10 @@ export const getChangeRequestWithProjectAndWorkPackageQueryArgs = (organizationI
       },
       budgetChangeRequest: true,
       deletedBy: getUserQueryArgs(organizationId),
-      requestedReviewers: getUserQueryArgs(organizationId)
+      requestedReviewers: getUserQueryArgs(organizationId),
+      previousReviews: {
+        orderBy: { dateReviewed: 'asc' },
+        include: { reviewer: getUserQueryArgs(organizationId) }
+      }
     }
   });
