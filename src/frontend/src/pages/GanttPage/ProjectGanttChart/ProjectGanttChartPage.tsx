@@ -17,6 +17,7 @@ import {
   GanttCollection,
   GanttFilters,
   GanttTask,
+  isGanttChartEmpty,
   isProjectPreview,
   reviveProjectGanttItem,
   RequestEventChange,
@@ -30,6 +31,7 @@ import { SearchBar } from '../../../components/SearchBar';
 import GanttChartColorLegend from './GanttChartColorLegend';
 import GanttChartFiltersButton from './GanttChartFiltersButton';
 import GanttChart from '../GanttChart/GanttChart';
+import GanttChartEmptyState, { GanttActiveFilter } from '../GanttChart/GanttChartEmptyState';
 import {
   ProjectGanttItem,
   GanttProjectTask,
@@ -239,8 +241,23 @@ const ProjectGanttChartPage: FC = () => {
 
   const resetHandler = () => {
     history.push(routes.GANTT);
-    localStorage.removeItem('ganttURL');
+    localStorage.removeItem('project-gantt');
     setShowCars(selectedCar === 'all-cars' ? allCars.map((car) => car.wbsNum.carNumber) : [selectedCar.wbsNum.carNumber]);
+  };
+
+  const activeFilters: GanttActiveFilter[] = [
+    ...(showCars.length < allCars.length
+      ? allCars.filter((car) => showCars.includes(car.wbsNum.carNumber)).map((car) => ({ label: 'Car', value: car.name }))
+      : []),
+    ...filters.showTeamTypes.map((teamType) => ({ label: 'Division', value: teamType })),
+    ...filters.showTeams.map((team) => ({ label: 'Team', value: team })),
+    ...(filters.showOnlyOverdue ? [{ label: 'Overdue', value: 'only' }] : []),
+    ...(searchText ? [{ label: 'Search', value: searchText }] : [])
+  ];
+
+  const resetAllFilters = () => {
+    resetHandler();
+    setSearchText('');
   };
 
   /* **************************************************** */
@@ -649,23 +666,27 @@ const ProjectGanttChartPage: FC = () => {
         chips={<SearchBar placeholder="Search Project by Name" searchText={searchText} setSearchText={setSearchText} />}
         headerRight={headerRight}
       >
-        <GanttChart
-          collections={collections}
-          startDate={startDate}
-          endDate={endDate}
-          editability={{
-            onEditPressed: (collection) => setSelectedTeam(collection.element),
-            onCancelChanges: handleCancel,
-            onCreateChange: createChangeHandler,
-            highlightedChange: requestEventChanges[requestEventChanges.length - 1],
-            onNewTaskPressed: onAddNewTask,
-            onNewSubTaskPressed: onAddNewSubtask,
-            createTaskTitle: 'Create New Project',
-            onSavePressed: saveChanges,
-            highlightSubtaskComparator: highlightWorkPackageComparator,
-            highlightTaskComparator: highlightProjectComparator
-          }}
-        />
+        {isGanttChartEmpty(collections) ? (
+          <GanttChartEmptyState activeFilters={activeFilters} onReset={resetAllFilters} />
+        ) : (
+          <GanttChart
+            collections={collections}
+            startDate={startDate}
+            endDate={endDate}
+            editability={{
+              onEditPressed: (collection) => setSelectedTeam(collection.element),
+              onCancelChanges: handleCancel,
+              onCreateChange: createChangeHandler,
+              highlightedChange: requestEventChanges[requestEventChanges.length - 1],
+              onNewTaskPressed: onAddNewTask,
+              onNewSubTaskPressed: onAddNewSubtask,
+              createTaskTitle: 'Create New Project',
+              onSavePressed: saveChanges,
+              highlightSubtaskComparator: highlightWorkPackageComparator,
+              highlightTaskComparator: highlightProjectComparator
+            }}
+          />
+        )}
       </PageLayout>
     </>
   );
