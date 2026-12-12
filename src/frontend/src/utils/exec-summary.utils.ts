@@ -8,6 +8,7 @@ import {
   dbDateToLocalDate,
   ExecutiveSummary,
   NewMemberCalendarEvent,
+  NewMemberSignUpEvent,
   RecruitmentCycle,
   Term,
   VehicleDevelopmentProjectSummary
@@ -109,6 +110,21 @@ const FALL_START_MONTH = 7;
 export const getTermOfDate = (date: Date): Term => (date.getMonth() >= FALL_START_MONTH ? Term.FALL : Term.SPRING);
 
 /**
+ * Whether an event's calendar day falls inside a season. The event's date is normalized to its local calendar day
+ * so an event on the season's first or last day is included regardless of its time of day. A missing bound is open.
+ *
+ * @param date the event's date
+ * @param seasonStartDate start of the season (inclusive, stored as a UTC-midnight date-only value), if set
+ * @param seasonEndDate end of the season (inclusive, stored as a UTC-midnight date-only value), if set
+ */
+export const isInSeason = (date: Date, seasonStartDate?: Date, seasonEndDate?: Date): boolean => {
+  const day = new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime();
+  if (seasonStartDate && day < dbDateToLocalDate(seasonStartDate).getTime()) return false;
+  if (seasonEndDate && day > dbDateToLocalDate(seasonEndDate).getTime()) return false;
+  return true;
+};
+
+/**
  * Picks the new member calendar events that count toward a recruitment cycle: those in the cycle's term
  * and, when the season dates are set, within the season.
  *
@@ -124,21 +140,8 @@ export const getEventsInCycle = (
   seasonStartDate?: Date,
   seasonEndDate?: Date
 ): NewMemberCalendarEvent[] => {
-  // season dates are stored as UTC-midnight date-only values, so convert them to local dates before comparing
-  const localSeasonStart = seasonStartDate ? dbDateToLocalDate(seasonStartDate) : undefined;
-  const localSeasonEnd = seasonEndDate ? dbDateToLocalDate(seasonEndDate) : undefined;
-  // the season end is inclusive, so events are excluded from the start of the following day
-  const exclusiveSeasonEnd = localSeasonEnd
-    ? new Date(localSeasonEnd.getFullYear(), localSeasonEnd.getMonth(), localSeasonEnd.getDate() + 1)
-    : undefined;
-
   return events
-    .filter((event) => {
-      if (getTermOfDate(event.date) !== term) return false;
-      if (localSeasonStart && event.date.getTime() < localSeasonStart.getTime()) return false;
-      if (exclusiveSeasonEnd && event.date.getTime() >= exclusiveSeasonEnd.getTime()) return false;
-      return true;
-    })
+    .filter((event) => getTermOfDate(event.date) === term && isInSeason(event.date, seasonStartDate, seasonEndDate))
     .sort((a, b) => a.date.getTime() - b.date.getTime());
 };
 
@@ -255,4 +258,31 @@ export const seasonLabel = (summary: ExecutiveSummary): string => {
   const startYear = new Date(summary.seasonStartDate).getUTCFullYear();
   const endYear = new Date(summary.seasonEndDate).getUTCFullYear();
   return startYear === endYear ? `${startYear}` : `${startYear}-${endYear}`;
+};
+
+export interface CumulativeSignUpPoint extends NewMemberSignUpEvent {
+  // running total of sign ups up to and including this event
+  cumulativeSignUps: number;
+}
+
+/**
+ * Builds the cumulative sign-ups chart data: the events inside the executive summary's season, oldest first,
+ * each with the running total of sign ups. A missing season start or end leaves that side open.
+ *
+ * @param events every new member sign up event
+ * @param executiveSummary the selected executive summary, whose season bounds the events
+ * @returns the in-season events with their running total
+ */
+export const buildCumulativeSignUps = (
+  events: NewMemberSignUpEvent[],
+  executiveSummary: Pick<ExecutiveSummary, 'seasonStartDate' | 'seasonEndDate'>
+): CumulativeSignUpPoint[] => {
+  let total = 0;
+  return events
+    .filter((event) => isInSeason(event.date, executiveSummary.seasonStartDate, executiveSummary.seasonEndDate))
+    .sort((a, b) => a.date.getTime() - b.date.getTime())
+    .map((event) => {
+      total += event.signUps;
+      return { ...event, cumulativeSignUps: total };
+    });
 };
