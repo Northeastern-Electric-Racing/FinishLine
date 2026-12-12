@@ -1,4 +1,4 @@
-import { Description_Bullet, Prisma, WBS_Element, Work_Package_Template } from '@prisma/client';
+import { Description_Bullet, Prisma, WBS_Element, WBS_Element_Status, Work_Package_Template } from '@prisma/client';
 import prisma from '../prisma/prisma.js';
 import { HttpException, NotFoundException } from './errors.utils.js';
 import { WbsNumber, User } from 'shared';
@@ -92,7 +92,7 @@ export const getWorkPackagesBlockedBy = async (
     select: {
       organizationId: true,
       blocking: {
-        where: { wbsElement: { dateDeleted: null } },
+        where: { wbsElement: { dateDeleted: null, status: { not: WBS_Element_Status.COMPLETE } } },
         select: {
           wbsElement: {
             select: {

@@ -1,4 +1,4 @@
-import { Organization, User } from '@prisma/client';
+import { Organization, User, WBS_Element_Status } from '@prisma/client';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import prisma from '../../src/prisma/prisma.js';
 import { getWorkPackagesBlockedBy } from '../../src/utils/work-packages.utils.js';
@@ -175,6 +175,23 @@ describe('getWorkPackagesBlockedBy', () => {
     // the archived team's head and lead are left out, only the work package's own lead and manager remain
     expect(result.recipients.map((recipient) => recipient.userId)).toEqual([user.userId]);
     expect(result.slackChannelIds).toEqual([]);
+  });
+
+  it('skips work packages that are already complete', async () => {
+    const project = await createProject(1);
+    const changed = await createTestWorkPackage(user, orgId, project.projectId, 1, 1, 1);
+    const open = await createTestWorkPackage(user, orgId, project.projectId, 1, 1, 2);
+    const complete = await createTestWorkPackage(user, orgId, project.projectId, 1, 1, 3);
+    await block(changed.wbsElementId, open.workPackageId);
+    await block(changed.wbsElementId, complete.workPackageId);
+    await prisma.wBS_Element.update({
+      where: { wbsElementId: complete.wbsElementId },
+      data: { status: WBS_Element_Status.COMPLETE }
+    });
+
+    const result = await getWorkPackagesBlockedBy(changed.wbsElementId, orgId);
+
+    expect(result.workPackages.map((wp) => wp.wbsElementId)).toEqual([open.wbsElementId]);
   });
 
   it('returns an empty result for a work package in a different organization', async () => {
