@@ -209,7 +209,7 @@ export interface WorkPackageProposedChanges extends WbsProposedChanges {
   duration: number;
   blockedBy: WbsNumber[];
   stage?: WorkPackageStage;
-  timelineChangeFromUnmarkedBlocker?: boolean;
+  timelineChangeFromUnmarkedBlocker: boolean;
 }
 
 export type WorkPackageProposedChangesPreview = Omit<WorkPackageProposedChanges, 'id' | 'links' | 'status'>;

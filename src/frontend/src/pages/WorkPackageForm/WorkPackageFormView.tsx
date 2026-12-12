@@ -263,6 +263,9 @@ const WorkPackageFormView: React.FC<WorkPackageFormViewProps> = ({
             timelineChangeFromUnmarkedBlocker: timelineChanged && !!timelineChangeFromUnmarkedBlocker
           }
         });
+        // only close the change request modal once the change request is actually created
+        setIsModalOpen(false);
+        resetCRForm();
         toast.success('Change request submitted successfully');
         history.push(routes.CHANGE_REQUESTS_OVERVIEW);
       } else {
@@ -271,6 +274,7 @@ const WorkPackageFormView: React.FC<WorkPackageFormViewProps> = ({
         exitActiveMode();
       }
     } catch (e) {
+      // a failed change request leaves the modal open, so the user can see the error and try again
       if (e instanceof Error) toast.error(e.message);
     }
   };
@@ -370,9 +374,12 @@ const WorkPackageFormView: React.FC<WorkPackageFormViewProps> = ({
       <CreateChangeRequestModal
         onConfirm={async (crFormInput: FormInput) => {
           changeRequestFormInput = crFormInput;
-          await handleSubmit(onSubmit)();
-          setIsModalOpen(false);
-          resetCRForm();
+          // onSubmit closes the modal itself once the change request is created
+          await handleSubmit(onSubmit, () => {
+            // the work package fields are invalid, and they can only be fixed on the form behind the modal
+            setIsModalOpen(false);
+            toast.error('Please fix the highlighted work package fields before submitting');
+          })();
         }}
         onHide={() => {
           setIsModalOpen(false);

@@ -18,6 +18,7 @@ import {
 } from '../test-data/users.test-data.js';
 import prisma from '../../src/prisma/prisma.js';
 import { AccessDeniedException, AccessDeniedMemberException } from '../../src/utils/errors.utils.js';
+import { buildCRDiff } from '../../src/utils/change-requests.utils.js';
 import WorkPackagesService from '../../src/services/work-packages.services.js';
 import { WorkPackageProposedChangesCreateArgs } from 'shared';
 import { vi } from 'vitest';
@@ -851,6 +852,45 @@ describe('Change Request Tests', () => {
 
         expect(cr.workPackageProposedChanges?.timelineChangeFromUnmarkedBlocker).toBe(false);
       });
+    });
+  });
+
+  describe('buildCRDiff', () => {
+    // an existing work package starting 2026-01-05 and running 3 weeks
+    const currentWbs = {
+      name: 'WP',
+      leadId: null,
+      managerId: null,
+      links: [],
+      workPackage: { startDate: new Date('2026-01-05'), duration: 3, stage: null },
+      descriptionBullets: []
+    };
+
+    const proposal = (
+      startDate: string,
+      timelineChangeFromUnmarkedBlocker: boolean
+    ): WorkPackageProposedChangesCreateArgs => ({
+      name: 'WP',
+      startDate,
+      duration: 3,
+      blockedBy: [],
+      descriptionBullets: [],
+      links: [],
+      timelineChangeFromUnmarkedBlocker
+    });
+
+    it('notes an unmarked blocker when the timeline changes', () => {
+      expect(buildCRDiff(currentWbs, proposal('2026-01-12', true))).toContain(
+        '+ Timeline change from unmarked blocker: Yes'
+      );
+    });
+
+    it('leaves the unmarked blocker out when the timeline did not change', () => {
+      expect(buildCRDiff(currentWbs, proposal('2026-01-05', true))).not.toContain('unmarked blocker');
+    });
+
+    it('leaves the unmarked blocker out when the box is not checked', () => {
+      expect(buildCRDiff(currentWbs, proposal('2026-01-12', false))).not.toContain('unmarked blocker');
     });
   });
 
