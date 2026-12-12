@@ -14,7 +14,8 @@ import {
   WorkPackageProposedChangesCreateArgs,
   User,
   isHead,
-  isWithinBuffer
+  isWithinBuffer,
+  GuestChangeRequest
 } from 'shared';
 import prisma, { PrismaTransactionClient } from '../prisma/prisma.js';
 import {
@@ -64,7 +65,6 @@ import {
   getManyChangeRequestQueryArgs
 } from '../prisma-query-args/change-requests.query-args.js';
 import { sendCrRequestReviewPopUp, sendCrReviewedPopUp } from '../utils/pop-up.utils.js';
-import { GuestChangeRequest } from '../../../shared/src/types/change-request-types.js';
 export default class ChangeRequestsService {
   /**
    * Gets the change request for the given Id
@@ -1031,6 +1031,7 @@ export default class ChangeRequestsService {
           submitter,
           organization,
           wbsElement.status,
+          carNumber,
           projectNumber,
           workPackageNumber,
           projectProposedChanges,
@@ -1105,6 +1106,7 @@ export default class ChangeRequestsService {
    * @param submitter the user creating the proposed changes
    * @param organization the organization the user is currently in
    * @param currentStatus the status of the WBS element the CR is on
+   * @param carNumber the car number of the WBS element, which blockers must be on
    * @param projectNumber the project number of the WBS element
    * @param workPackageNumber the work package number of the WBS element
    * @param projectProposedChanges optional project proposed changes
@@ -1116,6 +1118,7 @@ export default class ChangeRequestsService {
     submitter: User,
     organization: Organization,
     currentStatus: WBS_Element_Status,
+    carNumber: number,
     projectNumber: number,
     workPackageNumber: number,
     projectProposedChanges?: ProjectProposedChangesCreateArgs,
@@ -1235,7 +1238,7 @@ export default class ChangeRequestsService {
         blockedBy,
         [],
         organization.organizationId,
-        undefined,
+        carNumber,
         leadId,
         managerId
       );
@@ -1412,6 +1415,7 @@ export default class ChangeRequestsService {
             submitter,
             organization,
             wbsElement.status,
+            wbsElement.carNumber,
             wbsElement.projectNumber,
             wbsElement.workPackageNumber,
             projectProposedChanges,
