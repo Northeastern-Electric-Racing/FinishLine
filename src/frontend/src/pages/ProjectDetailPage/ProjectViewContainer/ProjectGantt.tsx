@@ -8,15 +8,23 @@ import { Box } from '@mui/material';
 import GanttChart from '../../GanttPage/GanttChart/GanttChart';
 import { GanttCollection, getGanttDateBounds, transformWorkPackageToGanttTask } from '../../../utils/gantt.utils';
 import { useAllDateMarkers } from '../../../hooks/date-markers.hooks';
+import LoadingIndicator from '../../../components/LoadingIndicator';
+import ErrorPage from '../../ErrorPage';
 
 interface ProjectGanttProps {
   workPackages: GanttWorkPackage[];
 }
 
 const ProjectGantt: React.FC<ProjectGanttProps> = ({ workPackages }) => {
-  // markers are extra context, so the chart doesn't wait on them or fail if they can't load
-  const { data: dateMarkers } = useAllDateMarkers();
+  const {
+    isLoading: dateMarkersIsLoading,
+    isError: dateMarkersIsError,
+    data: dateMarkers,
+    error: dateMarkersError
+  } = useAllDateMarkers();
 
+  if (dateMarkersIsError) return <ErrorPage message={dateMarkersError.message} />;
+  if (dateMarkersIsLoading || !dateMarkers) return <LoadingIndicator />;
   if (workPackages.length === 0) return <Box sx={{ my: 2 }} />;
 
   const { start: startDate, end: endDate } = getGanttDateBounds(workPackages);

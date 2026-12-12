@@ -87,8 +87,12 @@ const ProjectGanttChartPage: FC = () => {
 
   const { selectedCar, allCars, isLoading: carFilterLoading } = useGlobalCarFilter();
   const { isLoading: teamsIsLoading, isError: teamsIsError, data: teams, error: teamsError } = useAllTeams();
-  // markers are extra context, so the chart doesn't wait on them or fail if they can't load
-  const { data: dateMarkers } = useAllDateMarkers();
+  const {
+    isLoading: dateMarkersIsLoading,
+    isError: dateMarkersIsError,
+    data: dateMarkers,
+    error: dateMarkersError
+  } = useAllDateMarkers();
   const [searchText, setSearchText] = useState<string>('');
   const [timeWindow, setTimeWindow] = useState<GanttTimeWindow>(DEFAULT_GANTT_TIME_WINDOW);
   // some view windows (Year) never show tasks, regardless of the filter
@@ -170,11 +174,21 @@ const ProjectGanttChartPage: FC = () => {
     setFilters(newFilters);
   };
 
-  if (projectsIsLoading || teamTypesIsLoading || teamsIsLoading || carFilterLoading || !teams || !projects || !teamTypes)
+  if (
+    projectsIsLoading ||
+    teamTypesIsLoading ||
+    teamsIsLoading ||
+    carFilterLoading ||
+    dateMarkersIsLoading ||
+    !teams ||
+    !projects ||
+    !teamTypes
+  )
     return <LoadingIndicator />;
   if (projectsIsError) return <ErrorPage message={projectsError.message} />;
   if (teamTypesIsError) return <ErrorPage message={teamTypesError.message} />;
   if (teamsIsError) return <ErrorPage message={teamsError.message} />;
+  if (dateMarkersIsError) return <ErrorPage message={dateMarkersError.message} />;
 
   const carFilterHandler = (car: number) => {
     return (event: ChangeEvent<HTMLInputElement>) => {
