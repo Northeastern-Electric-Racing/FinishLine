@@ -32,7 +32,7 @@ const monthLabel = (timestamp: number) => new Date(timestamp).toLocaleString('en
 const EventTooltip: React.FC<{ title: string; date: Date; signUps: number }> = ({ title, date, signUps }) => (
   <Box sx={{ backgroundColor: RED, color: 'white', borderRadius: 2, p: 1.5, minWidth: 160, pointerEvents: 'none' }}>
     <Typography fontWeight="bold">{title}</Typography>
-    <Typography fontSize={13}>{datePipe(dbDateToLocalDate(date))}</Typography>
+    <Typography fontSize={13}>{datePipe(date)}</Typography>
     <Typography fontSize={13}>{signUps} # of New Sign-Ups After Event</Typography>
   </Box>
 );
