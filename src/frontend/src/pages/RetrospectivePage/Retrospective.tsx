@@ -16,7 +16,6 @@ import {
 import ErrorPage from '../ErrorPage';
 import LoadingIndicator from '../../components/LoadingIndicator';
 import { routes } from '../../utils/routes';
-import { datePipe } from '../../utils/pipes';
 import PageLayout from '../../components/PageLayout';
 import { SearchBar } from '../../components/SearchBar';
 import GanttChart from '../GanttPage/GanttChart/GanttChart';
@@ -178,8 +177,6 @@ const RetrospectivePage = () => {
     ...filters.showTeamTypes.map((teamType) => ({ label: 'Division', value: teamType })),
     ...filters.showTeams.map((team) => ({ label: 'Team', value: team })),
     ...(filters.showOnlyOverdue ? [{ label: 'Overdue', value: 'only' }] : []),
-    ...(filters.startDate ? [{ label: 'Retro start', value: datePipe(filters.startDate) }] : []),
-    ...(filters.endDate ? [{ label: 'Retro end', value: datePipe(filters.endDate) }] : []),
     ...(searchText ? [{ label: 'Search', value: searchText }] : [])
   ];
 
@@ -243,11 +240,18 @@ const RetrospectivePage = () => {
         chips={<SearchBar placeholder="Search Project by Name" searchText={searchText} setSearchText={setSearchText} />}
         headerRight={headerRight}
       >
-        {isGanttChartEmpty(collections) ? (
-          <GanttChartEmptyState activeFilters={activeFilters} onReset={resetAllFilters} />
-        ) : (
-          <GanttChart collections={collections} startDate={startDate} endDate={endDate} />
-        )}
+        <Box sx={{ position: 'relative' }}>
+          {/* The chart stays mounted under the empty state so its expanded rows survive,
+              and isolation keeps the chart's own z-index layers beneath the empty state */}
+          <Box sx={{ isolation: 'isolate' }}>
+            <GanttChart collections={collections} startDate={startDate} endDate={endDate} />
+          </Box>
+          {isGanttChartEmpty(collections) && (
+            <Box sx={{ position: 'absolute', inset: 0, bgcolor: 'background.default' }}>
+              <GanttChartEmptyState activeFilters={activeFilters} onReset={resetAllFilters} />
+            </Box>
+          )}
+        </Box>
       </PageLayout>
     </>
   );

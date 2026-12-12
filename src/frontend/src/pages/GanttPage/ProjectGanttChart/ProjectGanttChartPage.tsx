@@ -674,27 +674,34 @@ const ProjectGanttChartPage: FC = () => {
         chips={<SearchBar placeholder="Search Project by Name" searchText={searchText} setSearchText={setSearchText} />}
         headerRight={headerRight}
       >
-        {isGanttChartEmpty(collections) ? (
-          <GanttChartEmptyState activeFilters={activeFilters} onReset={resetAllFilters} />
-        ) : (
-          <GanttChart
-            collections={collections}
-            startDate={startDate}
-            endDate={endDate}
-            editability={{
-              onEditPressed: (collection) => setSelectedTeam(collection.element),
-              onCancelChanges: handleCancel,
-              onCreateChange: createChangeHandler,
-              highlightedChange: requestEventChanges[requestEventChanges.length - 1],
-              onNewTaskPressed: onAddNewTask,
-              onNewSubTaskPressed: onAddNewSubtask,
-              createTaskTitle: 'Create New Project',
-              onSavePressed: saveChanges,
-              highlightSubtaskComparator: highlightWorkPackageComparator,
-              highlightTaskComparator: highlightProjectComparator
-            }}
-          />
-        )}
+        <Box sx={{ position: 'relative' }}>
+          {/* The chart stays mounted under the empty state so its expanded rows and edit mode survive,
+              and isolation keeps the chart's own z-index layers beneath the empty state */}
+          <Box sx={{ isolation: 'isolate' }}>
+            <GanttChart
+              collections={collections}
+              startDate={startDate}
+              endDate={endDate}
+              editability={{
+                onEditPressed: (collection) => setSelectedTeam(collection.element),
+                onCancelChanges: handleCancel,
+                onCreateChange: createChangeHandler,
+                highlightedChange: requestEventChanges[requestEventChanges.length - 1],
+                onNewTaskPressed: onAddNewTask,
+                onNewSubTaskPressed: onAddNewSubtask,
+                createTaskTitle: 'Create New Project',
+                onSavePressed: saveChanges,
+                highlightSubtaskComparator: highlightWorkPackageComparator,
+                highlightTaskComparator: highlightProjectComparator
+              }}
+            />
+          </Box>
+          {isGanttChartEmpty(collections) && (
+            <Box sx={{ position: 'absolute', inset: 0, bgcolor: 'background.default' }}>
+              <GanttChartEmptyState activeFilters={activeFilters} onReset={resetAllFilters} />
+            </Box>
+          )}
+        </Box>
       </PageLayout>
     </>
   );
