@@ -10,7 +10,8 @@ import {
   formatForSlack,
   SlackMentionType,
   Team as SharedTeam,
-  TeamJoinRequest
+  TeamJoinRequest,
+  formatDateOnly
 } from 'shared';
 import { Account_Code, Organization, Reimbursement_Product_Other_Reason, Sponsor_Task } from '@prisma/client';
 import {
@@ -31,6 +32,7 @@ import { UserWithSettings } from './auth.utils.js';
 import { usersToSlackPings, userToSlackPing } from './notifications.utils.js';
 import { SlackRichTextBlock } from '../services/slack.services.js';
 import UsersService from '../services/users.services.js';
+import { getWorkPackagesBlockedBy } from './work-packages.utils.js';
 
 interface SlackMessageThread {
   messageInfoId: string;
@@ -1087,3 +1089,60 @@ export const sendActivationStartDateChangedNotification = async (
  */
 export const getDevNotificationChannelId = (): string | undefined =>
   process.env.NODE_ENV === 'development' ? process.env.SLACK_DEV_CHANNEL_ID : undefined;
+
+/**
+ * A work package whose timeline changed: what it was and what it is now
+ */
+export interface WorkPackageTimelineChange {
+  wbsElementId: string;
+  organizationId: string;
+  name: string;
+  wbsNum: { carNumber: number; projectNumber: number; workPackageNumber: number };
+  oldStartDate: Date;
+  oldDuration: number;
+  newStartDate: Date;
+  newDuration: number;
+}
+
+const timelineString = (startDate: Date, duration: number) =>
+  `${formatDateOnly(startDate)} - ${formatDateOnly(calculateEndDate(startDate, duration))}`;
+
+/**
+ * Tells the work packages directly blocked by a work package that its timeline changed. Each blocked work package gets
+ * a message in its teams' channels, pinging its lead, its manager and its teams' heads and leads. Work packages further
+ * down the chain are told when the blocked ones change their own timelines.
+ * @param change the work package whose timeline changed, with its old and new timeline
+ */
+export const sendCascadeTimelineChangeNotification = async (change: WorkPackageTimelineChange): Promise<void> => {
+  if (process.env.NODE_ENV !== 'production' && !DEV_TESTING_OVERRIDE) return; // don't send msgs unless in prod
+
+  const timelineChanged =
+    change.oldStartDate.getTime() !== change.newStartDate.getTime() || change.oldDuration !== change.newDuration;
+  if (!timelineChanged) return;
+
+  const { workPackages } = await getWorkPackagesBlockedBy(change.wbsElementId, change.organizationId);
+  if (workPackages.length === 0) return;
+
+  const changedWbs = wbsPipe(change.wbsNum);
+  const oldTimeline = timelineString(change.oldStartDate, change.oldDuration);
+  const newTimeline = timelineString(change.newStartDate, change.newDuration);
+
+  for (const workPackage of workPackages) {
+    // people without a slack id can't be pinged
+    const mentions = workPackage.recipients
+      .filter((recipient) => recipient.userSettings?.slackId)
+      .map(userToSlackPing)
+      .join(' ');
+
+    const affectedWbs = wbsPipe(workPackage.wbsNum);
+    const message =
+      `${mentions ? mentions + ' ' : ''}:warning: *${change.name}* (${changedWbs}) changed its timeline from ` +
+      `${oldTimeline} to ${newTimeline}. *${workPackage.name}* (${affectedWbs}) depends on it, ` +
+      `so check whether its timeline needs to change too.`;
+    const link = `https://finishlinebyner.com/projects/${affectedWbs}`;
+
+    for (const channelId of workPackage.slackChannelIds) {
+      await sendMessage(channelId, message, link, `View WP#${affectedWbs}`);
+    }
+  }
+};
