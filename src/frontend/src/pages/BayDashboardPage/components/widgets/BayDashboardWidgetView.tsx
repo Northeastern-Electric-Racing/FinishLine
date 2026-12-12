@@ -7,12 +7,14 @@ import { BayDashboardWidgetType, PublicBayDashboardWidget } from 'shared';
 import { BayDashboardWidgetProps } from '../../../../utils/bay-dashboard.utils';
 import CalendarWidget from './CalendarWidget';
 import OverdueWorkPackagesWidget from './OverdueWorkPackagesWidget';
+import SlackMentionsWidget from './SlackMentionsWidget';
 import TextFieldWidget from './TextFieldWidget';
 
 const widgetComponents: Partial<Record<BayDashboardWidgetType, React.FC<BayDashboardWidgetProps>>> = {
   [BayDashboardWidgetType.CALENDAR]: CalendarWidget,
   [BayDashboardWidgetType.OVERDUE_WORK_PACKAGES]: OverdueWorkPackagesWidget,
-  [BayDashboardWidgetType.TEXT_FIELD]: TextFieldWidget
+  [BayDashboardWidgetType.TEXT_FIELD]: TextFieldWidget,
+  [BayDashboardWidgetType.SLACK_MENTIONS]: SlackMentionsWidget
 };
 
 interface BayDashboardWidgetViewProps extends BayDashboardWidgetProps {

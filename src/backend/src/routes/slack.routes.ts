@@ -2,7 +2,7 @@ import type { AllMiddlewareArgs, BlockAction, SlackActionMiddlewareArgs } from '
 import { getSlackApp } from '../integrations/slack.js';
 import SlackController from '../controllers/slack.controllers.js';
 import AttendanceService from '../services/attendance.services.js';
-import { SlackBlockActionBody } from '../services/slack.services.js';
+import { SlackAppMentionEvent, SlackBlockActionBody } from '../services/slack.services.js';
 
 // Register Slack event listeners only if the Slack app is configured
 const slackApp = getSlackApp();
@@ -14,6 +14,16 @@ if (slackApp) {
       await SlackController.processMessageEvent(message);
     } catch (error) {
       logger.error('Error processing message event:', error);
+      console.error(error);
+    }
+  });
+
+  // Register app_mention event listener, tagging the bot with /bay-dashboard posts to the bay dashboard
+  slackApp.event('app_mention', async ({ event, context, logger }) => {
+    try {
+      await SlackController.handleAppMention(event as unknown as SlackAppMentionEvent, context.teamId, context.botUserId);
+    } catch (error) {
+      logger.error('Error handling app_mention event:', error);
       console.error(error);
     }
   });

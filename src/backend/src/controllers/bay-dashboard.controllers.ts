@@ -64,6 +64,21 @@ export default class BayDashboardController {
   }
 
   /**
+   * Returns the newest message posted from Slack for the TV's @bay-dashboard widget, or null if nobody has posted one.
+   */
+  static async getBayDashboardSlackMention(req: Request, res: Response, next: NextFunction) {
+    try {
+      const { slug } = req.params as Record<string, string>;
+
+      const mention = await BayDashboardService.getBayDashboardSlackMention(slug);
+
+      res.status(200).json(mention);
+    } catch (error: unknown) {
+      next(error);
+    }
+  }
+
+  /**
    * Opens a Server-Sent Events stream that emits an empty update event whenever this
    * org's bay dashboard config changes, so the TV can refetch without manually refreshing.
    */

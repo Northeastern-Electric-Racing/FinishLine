@@ -6,6 +6,7 @@ import {
   PublicBayDashboardCalendarEvent,
   PublicBayDashboardConfig,
   PublicBayDashboardOverdueWorkPackage,
+  PublicBayDashboardSlackMention,
   RotationSecondsBySize
 } from 'shared';
 import prisma from '../prisma/prisma.js';
@@ -13,14 +14,16 @@ import {
   getBayDashboardCalendarEventQueryArgs,
   getBayDashboardCountdownQueryArgs,
   getBayDashboardOverdueWorkPackageQueryArgs,
-  getPublicBayDashboardConfigQueryArgs
+  getPublicBayDashboardConfigQueryArgs,
+  getPublicBayDashboardSlackMentionQueryArgs
 } from '../prisma-query-args/bay-dashboard.query-args.js';
 import {
   bayDashboardCountdownTransformer,
   bayDashboardWidgetSizeTransformer,
   publicBayDashboardCalendarEventsTransformer,
   publicBayDashboardConfigTransformer,
-  publicBayDashboardOverdueWorkPackageTransformer
+  publicBayDashboardOverdueWorkPackageTransformer,
+  publicBayDashboardSlackMentionTransformer
 } from '../transformers/bay-dashboard.transformer.js';
 import { DeletedException, NotFoundException } from '../utils/errors.utils.js';
 
@@ -153,5 +156,55 @@ export default class BayDashboardService {
       .map((wp) => publicBayDashboardOverdueWorkPackageTransformer(wp, now))
       .filter(({ endDate }) => endDate < now)
       .sort((a, b) => a.endDate.getTime() - b.endDate.getTime());
+  }
+
+  /**
+   * Gets the newest message posted from Slack, which the TV's @bay-dashboard widget shows.
+   * @param slug the organization slug from the /bay-dashboard/:slug URL
+   * @returns the newest message with its sender's name, or null if nobody has posted one
+   */
+  static async getBayDashboardSlackMention(slug: string): Promise<PublicBayDashboardSlackMention | null> {
+    const organization = await BayDashboardService.getOrganizationBySlug(slug);
+
+    const mention = await prisma.bay_Dashboard_Slack_Mention.findFirst({
+      where: { organizationId: organization.organizationId },
+      // two mentions saved in the same millisecond fall back to Slack's message order;
+      // Slack timestamps are fixed-width epoch seconds, so they sort correctly as strings
+      orderBy: [{ createdAt: 'desc' }, { slackMessageTs: 'desc' }],
+      ...getPublicBayDashboardSlackMentionQueryArgs()
+    });
+
+    return mention && publicBayDashboardSlackMentionTransformer(mention);
+  }
+
+  /**
+   * Saves a message someone posted to the bay dashboard from Slack, replacing the one the TV shows.
+   * Slack can deliver the same event more than once, so a repeat of a saved Slack message changes nothing.
+   * @param organizationId the organization whose bay dashboard the message is for
+   * @param userId the FinishLine user who sent the message, already checked to be in the organization
+   * @param message the message to show
+   * @param slackChannelId the Slack channel the message was sent in
+   * @param slackMessageTs the timestamp Slack gave the message
+   */
+  static async createBayDashboardSlackMention(
+    organizationId: string,
+    userId: string,
+    message: string,
+    slackChannelId: string,
+    slackMessageTs: string
+  ): Promise<PublicBayDashboardSlackMention> {
+    // skipDuplicates inserts with ON CONFLICT DO NOTHING, so even two deliveries of the same event
+    // processed at once can't both insert or throw on the unique constraint
+    await prisma.bay_Dashboard_Slack_Mention.createMany({
+      data: [{ message, slackChannelId, slackMessageTs, userCreatedId: userId, organizationId }],
+      skipDuplicates: true
+    });
+
+    const mention = await prisma.bay_Dashboard_Slack_Mention.findUniqueOrThrow({
+      where: { uniqueBayDashboardSlackMention: { slackChannelId, slackMessageTs } },
+      ...getPublicBayDashboardSlackMentionQueryArgs()
+    });
+
+    return publicBayDashboardSlackMentionTransformer(mention);
   }
 }

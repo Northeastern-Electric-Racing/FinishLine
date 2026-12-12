@@ -1,9 +1,30 @@
 import { Organization } from '@prisma/client';
-import { getChannelInfo, getChannelName, getUserName, getWorkspaceId, postMessageToChannel } from '../integrations/slack.js';
+import {
+  getChannelInfo,
+  getChannelName,
+  getUserName,
+  getWorkspaceId,
+  postMessageToChannel,
+  reactToMessage,
+  sendEphemeralMessage
+} from '../integrations/slack.js';
 import AnnouncementService from './announcement.services.js';
-import { ReimbursementStatusType } from 'shared';
+import {
+  BAY_DASHBOARD_SLACK_MENTION_KEYWORD,
+  BAY_DASHBOARD_SLACK_MENTION_MAX_LENGTH,
+  ReimbursementStatusType
+} from 'shared';
 import prisma from '../prisma/prisma.js';
-import { blockToMentionedUsers, blockToString } from '../utils/slack.utils.js';
+import {
+  blockToMentionedUsers,
+  blockToString,
+  extractBayDashboardMessage,
+  SlackRichTextNode,
+  slackMarkupToString,
+  slackRichTextToString
+} from '../utils/slack.utils.js';
+import BayDashboardService from './bay-dashboard.services.js';
+import { getFrontendBaseUrl } from '../utils/urls.utils.js';
 import {
   AccessDeniedAdminOnlyException,
   AccessDeniedException,
@@ -151,6 +172,35 @@ export interface CrApprovalActionValue {
 export interface TeamJoinRequestApprovalActionValue {
   teamJoinRequestId: string;
 }
+
+/**
+ * Represents a slack app_mention event, sent when someone tags the bot in a channel it's in.
+ */
+export interface SlackAppMentionEvent {
+  type: 'app_mention';
+  // missing for some bot and system messages
+  user?: string;
+  bot_id?: string;
+  text: string;
+  ts: string;
+  channel: string;
+  thread_ts?: string;
+  blocks?: SlackRichTextNode[];
+}
+
+/**
+ * Privately replies to the person who tagged the bot, in the thread they tagged it in if there is one.
+ * A failed reply is logged rather than thrown, since the reply is only feedback.
+ */
+const replyToBayDashboardMention = async (event: SlackAppMentionEvent & { user: string }, text: string) => {
+  try {
+    await sendEphemeralMessage(event.channel, event.thread_ts, event.user, text, [
+      { type: 'section', text: { type: 'mrkdwn', text } }
+    ]);
+  } catch (error: unknown) {
+    console.error('Failed to reply to bay dashboard mention:', error);
+  }
+};
 
 export default class SlackServices {
   /**
@@ -551,5 +601,86 @@ export default class SlackServices {
     const { ts } = await postMessageToChannel(channelId, escapedMessage);
 
     return { channelId, channelName: channel.name, ts };
+  }
+
+  /**
+   * Posts a message to the bay dashboard when someone tags the bot with the bay dashboard keyword, from any channel
+   * the bot is in, e.g. "@FinishLine /bay-dashboard Pizza in the bay at 6!".
+   * The sender must have linked this Slack account to a FinishLine member of an organization in this workspace.
+   * Mentions without the keyword are ignored, since people tag the bot for other reasons too.
+   *
+   * @param event the app_mention event Slack sent
+   * @param slackWorkspaceId the id of the Slack workspace the message was sent in
+   * @param botUserId the Slack user id of the bot, whose mention is left out of the message
+   * @returns the slug of the organization whose bay dashboard changed, or undefined if nothing was posted
+   */
+  static async handleBayDashboardMention(
+    event: SlackAppMentionEvent,
+    slackWorkspaceId: string,
+    botUserId?: string
+  ): Promise<string | undefined> {
+    const { user: slackUserId } = event;
+    if (!slackUserId || event.bot_id) return undefined;
+    const replyTo = { ...event, user: slackUserId };
+
+    const text = event.blocks?.length
+      ? await slackRichTextToString(event.blocks, botUserId)
+      : slackMarkupToString(event.text);
+
+    const message = extractBayDashboardMessage(text);
+    if (message === undefined) return undefined;
+
+    if (!message) {
+      await replyToBayDashboardMention(
+        replyTo,
+        `To post to the bay dashboard, tag me with \`${BAY_DASHBOARD_SLACK_MENTION_KEYWORD}\` followed by your message.`
+      );
+      return undefined;
+    }
+
+    if (message.length > BAY_DASHBOARD_SLACK_MENTION_MAX_LENGTH) {
+      await replyToBayDashboardMention(
+        replyTo,
+        `Your message is ${message.length} characters, but the bay dashboard only fits ${BAY_DASHBOARD_SLACK_MENTION_MAX_LENGTH}. Please shorten it and try again.`
+      );
+      return undefined;
+    }
+
+    const user = await prisma.user.findFirst({
+      where: {
+        userSettings: { slackId: slackUserId },
+        organizations: { some: { slackWorkspaceId, dateDeleted: null } }
+      },
+      select: {
+        userId: true,
+        organizations: {
+          where: { slackWorkspaceId, dateDeleted: null },
+          select: { organizationId: true, slug: true },
+          orderBy: { dateCreated: 'asc' },
+          take: 1
+        }
+      }
+    });
+
+    const [organization] = user?.organizations ?? [];
+    if (!user || !organization) {
+      await replyToBayDashboardMention(
+        replyTo,
+        `Your Slack account isn't linked to a FinishLine member, so your message wasn't posted to the bay dashboard. Add your Slack ID in <${getFrontendBaseUrl()}/settings|your FinishLine settings> and try again.`
+      );
+      return undefined;
+    }
+
+    await BayDashboardService.createBayDashboardSlackMention(
+      organization.organizationId,
+      user.userId,
+      message,
+      event.channel,
+      event.ts
+    );
+
+    await reactToMessage(event.channel, event.ts, 'white_check_mark');
+
+    return organization.slug;
   }
 }

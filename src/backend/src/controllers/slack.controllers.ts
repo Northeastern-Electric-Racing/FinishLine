@@ -1,12 +1,14 @@
 import { getWorkspaceId, replyToMessageInThread } from '../integrations/slack.js';
 import OrganizationsService from '../services/organizations.services.js';
 import SlackServices, {
+  SlackAppMentionEvent,
   SlackBlockActionBody,
   SaboSubmissionActionValue,
   CrApprovalActionValue,
   TeamJoinRequestApprovalActionValue
 } from '../services/slack.services.js';
 import { tryParseJson } from '../utils/slack.utils.js';
+import { broadcastBayDashboardUpdate } from '../utils/bay-dashboard-events.utils.js';
 
 export default class SlackController {
   static async processMessageEvent(event: any) {
@@ -21,6 +23,22 @@ export default class SlackController {
     } catch (error: unknown) {
       console.log(error);
     }
+  }
+
+  /**
+   * Handles the bot being tagged in Slack, posting the message to the bay dashboard if it has the bay dashboard keyword,
+   * then tells the organization's TV to refetch.
+   *
+   * @param event the app_mention event Slack sent
+   * @param slackWorkspaceId the id of the workspace the event came from, if Slack included it
+   * @param botUserId the Slack user id of the bot
+   */
+  static async handleAppMention(event: SlackAppMentionEvent, slackWorkspaceId?: string, botUserId?: string) {
+    const workspaceId = slackWorkspaceId ?? (await getWorkspaceId());
+    if (!workspaceId) return;
+
+    const slug = await SlackServices.handleBayDashboardMention(event, workspaceId, botUserId);
+    if (slug) broadcastBayDashboardUpdate(slug);
   }
 
   /**
