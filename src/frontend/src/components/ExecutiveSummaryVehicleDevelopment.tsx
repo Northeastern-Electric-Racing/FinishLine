@@ -142,7 +142,7 @@ const ExecutiveSummaryVehicleDevelopment: React.FC<ExecutiveSummaryVehicleDevelo
   };
 
   const teamName = teams?.find((t) => t.teamId === teamId)?.teamName;
-  const ganttLink = teamName ? `${routes.GANTT}?&team=${encodeURIComponent(teamName)}` : routes.GANTT;
+  const ganttLink = teamName ? `${routes.GANTT}?&team=${encodeURIComponent(teamName)}` : `${routes.GANTT}?`;
 
   return (
     <Card sx={{ borderRadius: 5, backgroundColor: EXEC_SUMMARY_BACKGROUND, color: 'white', width: '100%', height: '100%' }}>
