@@ -239,14 +239,22 @@ const ProjectGanttChartPage: FC = () => {
       };
     });
 
+  // the cars the global car selector shows, which is where reset puts the local car filter back to
+  const globalCarNumbers =
+    selectedCar === 'all-cars' ? allCars.map((car) => car.wbsNum.carNumber) : [selectedCar.wbsNum.carNumber];
+
   const resetHandler = () => {
     history.push(routes.GANTT);
     localStorage.removeItem('project-gantt');
-    setShowCars(selectedCar === 'all-cars' ? allCars.map((car) => car.wbsNum.carNumber) : [selectedCar.wbsNum.carNumber]);
+    setShowCars(globalCarNumbers);
   };
 
+  // only a car selection that differs from the global selector counts as a filter, since reset can't clear the global one
+  const carsDifferFromGlobal =
+    showCars.length !== globalCarNumbers.length || globalCarNumbers.some((car) => !showCars.includes(car));
+
   const activeFilters: GanttActiveFilter[] = [
-    ...(showCars.length < allCars.length
+    ...(carsDifferFromGlobal
       ? allCars.filter((car) => showCars.includes(car.wbsNum.carNumber)).map((car) => ({ label: 'Car', value: car.name }))
       : []),
     ...filters.showTeamTypes.map((teamType) => ({ label: 'Division', value: teamType })),
@@ -690,7 +698,11 @@ const ProjectGanttChartPage: FC = () => {
           </Box>
           {isGanttChartEmpty(collections) && (
             <Box sx={{ position: 'absolute', inset: 0, bgcolor: 'background.default' }}>
-              <GanttChartEmptyState activeFilters={activeFilters} onReset={resetAllFilters} />
+              <GanttChartEmptyState
+                activeFilters={activeFilters}
+                onReset={resetAllFilters}
+                note={selectedCar === 'all-cars' ? undefined : `Showing ${selectedCar.name} from the global car selector`}
+              />
             </Box>
           )}
         </Box>

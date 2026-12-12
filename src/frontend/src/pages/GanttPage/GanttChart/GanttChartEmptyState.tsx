@@ -8,13 +8,15 @@ export interface GanttActiveFilter {
 interface GanttChartEmptyStateProps {
   activeFilters: GanttActiveFilter[];
   onReset: () => void;
+  /** Context that narrows the chart but isn't a resettable filter, e.g. the global car selector */
+  note?: string;
 }
 
 /**
  * Shown in place of the chart when there are no projects to show, so an empty chart isn't
  * mistaken for a page that failed to load. Lists the active filters, if any, with a way to reset them.
  */
-const GanttChartEmptyState = ({ activeFilters, onReset }: GanttChartEmptyStateProps) => {
+const GanttChartEmptyState = ({ activeFilters, onReset, note }: GanttChartEmptyStateProps) => {
   return (
     <Box
       sx={{
@@ -27,11 +29,16 @@ const GanttChartEmptyState = ({ activeFilters, onReset }: GanttChartEmptyStatePr
         px: 2
       }}
     >
-      {activeFilters.length > 0 ? (
+      <Typography variant="h6" fontWeight={400}>
+        {activeFilters.length > 0 ? 'No projects match the current filters' : 'No projects to show'}
+      </Typography>
+      {note && (
+        <Typography variant="body2" color="text.secondary">
+          {note}
+        </Typography>
+      )}
+      {activeFilters.length > 0 && (
         <>
-          <Typography variant="h6" fontWeight={400}>
-            No projects match the current filters
-          </Typography>
           <Typography variant="body2" color="text.secondary">
             Active filters:
           </Typography>
@@ -44,10 +51,6 @@ const GanttChartEmptyState = ({ activeFilters, onReset }: GanttChartEmptyStatePr
             Reset Filters
           </Button>
         </>
-      ) : (
-        <Typography variant="h6" fontWeight={400}>
-          No projects to show
-        </Typography>
       )}
     </Box>
   );
