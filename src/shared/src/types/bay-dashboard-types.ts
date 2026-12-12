@@ -142,3 +142,12 @@ export interface PublicBayDashboardOverdueWorkPackage {
   daysOverdue: number;
   blockedBy: { wbsNum: WbsNumber; name: string }[];
 }
+
+/**
+ * Current weather at the bay, for the TV header.
+ * Temperatures are in Fahrenheit, rounded.
+ */
+export interface PublicBayDashboardWeather {
+  temperature: number;
+  feelsLike: number;
+}

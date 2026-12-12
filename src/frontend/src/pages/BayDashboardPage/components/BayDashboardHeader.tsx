@@ -6,6 +6,7 @@
 import { Box, Typography } from '@mui/material';
 import dayjs from 'dayjs';
 import { useNow } from '../../../hooks/utils.hooks';
+import BayDashboardWeather from './BayDashboardWeather';
 
 // the time has no seconds, so update once a minute
 const CLOCK_TICK_MS = 60 * 1000;
@@ -14,7 +15,8 @@ const textSx = { color: 'white', fontWeight: 700, fontSize: '2cqw', lineHeight: 
 
 /**
  * The top row of the TV.
- * The date and time are on the right, in the TV's local time.
+ * The weather on the left, the date and time on the right,
+ * in the TV's local time and location.
  */
 const BayDashboardHeader: React.FC = () => {
   const now = dayjs(useNow(CLOCK_TICK_MS));
@@ -25,13 +27,16 @@ const BayDashboardHeader: React.FC = () => {
         height: '100%',
         display: 'flex',
         alignItems: 'flex-start',
-        justifyContent: 'flex-end',
+        justifyContent: 'space-between',
         gap: '2cqw',
         mt: '-1cqw'
       }}
     >
-      <Typography sx={textSx}>{now.format('ddd MMM D')}</Typography>
-      <Typography sx={textSx}>{now.format('h:mm A')}</Typography>
+      <BayDashboardWeather />
+      <Box sx={{ display: 'flex', gap: '2cqw', flexShrink: 0 }}>
+        <Typography sx={textSx}>{now.format('ddd MMM D')}</Typography>
+        <Typography sx={textSx}>{now.format('h:mm A')}</Typography>
+      </Box>
     </Box>
   );
 };

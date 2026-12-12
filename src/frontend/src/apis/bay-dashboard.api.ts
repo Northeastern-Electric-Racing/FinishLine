@@ -15,7 +15,8 @@ import {
   dateToMidnightUTC,
   PublicBayDashboardCalendarEvent,
   PublicBayDashboardConfig,
-  PublicBayDashboardOverdueWorkPackage
+  PublicBayDashboardOverdueWorkPackage,
+  PublicBayDashboardWeather
 } from 'shared';
 import {
   bayDashboardConfigTransformer,
@@ -63,6 +64,15 @@ export const getBayDashboardCalendarEvents = (slug: string) => {
 export const getBayDashboardOverdueWorkPackages = (slug: string) => {
   return axios.get<PublicBayDashboardOverdueWorkPackage[]>(apiUrls.bayDashboardOverdueWorkPackages(slug), {
     transformResponse: (data) => JSON.parse(data).map(publicBayDashboardOverdueWorkPackageTransformer)
+  });
+};
+
+/**
+ * Gets the current temp and feels-like temp for the TV header. Same for every organization.
+ */
+export const getBayWeather = () => {
+  return axios.get<PublicBayDashboardWeather>(apiUrls.bayWeather(), {
+    transformResponse: (data) => JSON.parse(data)
   });
 };
 

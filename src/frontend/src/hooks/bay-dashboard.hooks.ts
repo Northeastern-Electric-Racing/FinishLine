@@ -14,7 +14,8 @@ import {
   BayDashboardSlotCreateArgs,
   PublicBayDashboardCalendarEvent,
   PublicBayDashboardConfig,
-  PublicBayDashboardOverdueWorkPackage
+  PublicBayDashboardOverdueWorkPackage,
+  PublicBayDashboardWeather
 } from 'shared';
 import { apiUrls } from '../utils/urls';
 import {
@@ -28,6 +29,7 @@ import {
   getBayDashboardRotations,
   getBayDashboardOverdueWorkPackages,
   getCurrentBayDashboardConfig,
+  getBayWeather,
   saveBayDashboardConfig
 } from '../apis/bay-dashboard.api';
 import { useToast } from './toasts.hooks';
@@ -87,6 +89,20 @@ export const useGetBayDashboardOverdueWorkPackages = (slug?: string) => {
       return data;
     },
     { enabled: !!slug, refetchInterval: 5 * 60 * 1000 }
+  );
+};
+
+/**
+ * Custom React Hook to get the current weather at the bay for the public TV header.
+ */
+export const useGetBayWeather = () => {
+  return useQuery<PublicBayDashboardWeather, Error>(
+    ['weather'],
+    async () => {
+      const { data } = await getBayWeather();
+      return data;
+    },
+    { refetchInterval: 10 * 60 * 1000 } // refetches every 10 minutes
   );
 };
 
