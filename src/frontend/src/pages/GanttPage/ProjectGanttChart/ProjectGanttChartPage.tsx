@@ -303,11 +303,27 @@ const ProjectGanttChartPage: FC = () => {
   /* **************************************************** */
   /* ****************** Editability ********************* */
 
-  const handleCancel = (_collection?: GanttCollection<TeamPreview, BaseWbsElement | GanttProjectTask>) => {
-    //TODO Filter by gantt collection
-    setAddedProjects([]);
-    setEditedProjects([]);
-    setGanttChanges([]);
+  // with a collection, only that team's edits are thrown away
+  // without one, everything is cleared after saving
+  const handleCancel = (collection?: GanttCollection<TeamPreview, BaseWbsElement | GanttProjectTask>) => {
+    if (collection) {
+      const isTeamProject = (project: ProjectGanttItem) =>
+        project.teams.some((team) => team.teamId === collection.element.teamId);
+      const teamProjectWbsNums = projects
+        .concat(addedProjects)
+        .filter(isTeamProject)
+        .map((project) => wbsPipe(project.wbsNum));
+
+      setAddedProjects((prev) => prev.filter((project) => !isTeamProject(project)));
+      setEditedProjects((prev) => prev.filter((project) => !isTeamProject(project)));
+      setGanttChanges((prev) =>
+        prev.filter((change) => !teamProjectWbsNums.includes(projectWbsPipe(change.element.wbsNum)))
+      );
+    } else {
+      setAddedProjects([]);
+      setEditedProjects([]);
+      setGanttChanges([]);
+    }
     setSelectedTeam(undefined);
     setSelectedProject(undefined);
   };

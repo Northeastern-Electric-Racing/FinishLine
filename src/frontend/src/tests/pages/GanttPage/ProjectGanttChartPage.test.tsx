@@ -60,7 +60,7 @@ const testProject: ProjectGanttItem = {
   tasks: [],
   budget: 0,
   summary: '',
-  teams: [],
+  teams: [{ teamId: 'team-1', teamName: 'Team 1' }] as ProjectGanttItem['teams'],
   duration: 1,
   wbsElementId: 'wbs-1'
 };
@@ -85,7 +85,9 @@ vi.mock('../../../pages/GanttPage/GanttChart/GanttChart', () => ({
           >
             make edit
           </button>
-          <button onClick={() => editability.onCancelChanges()}>cancel edits</button>
+          {/* each team section cancels with its own collection */}
+          <button onClick={() => editability.onCancelChanges({ element: { teamId: 'team-1' } })}>cancel Team 1 edits</button>
+          <button onClick={() => editability.onCancelChanges({ element: { teamId: 'team-2' } })}>cancel Team 2 edits</button>
         </>
       )}
     </div>
@@ -182,9 +184,19 @@ describe('ProjectGanttChartPage retrospective toggle', () => {
     renderComponent();
     fireEvent.click(screen.getByRole('button', { name: 'make edit' }));
 
-    fireEvent.click(screen.getByRole('button', { name: 'cancel edits' }));
+    fireEvent.click(screen.getByRole('button', { name: 'cancel Team 1 edits' }));
 
     expect(screen.getByRole('checkbox', { name: 'Retrospective' })).toBeEnabled();
+  });
+
+  it("keeps a team's edits when a different team cancels", () => {
+    renderComponent();
+    fireEvent.click(screen.getByRole('button', { name: 'make edit' }));
+
+    fireEvent.click(screen.getByRole('button', { name: 'cancel Team 2 edits' }));
+
+    // Team 1's edit is still unsaved
+    expect(screen.getByRole('checkbox', { name: 'Retrospective' })).toBeDisabled();
   });
 
   it('shows the error page when the projects fail to load', () => {
