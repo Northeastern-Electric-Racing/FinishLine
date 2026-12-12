@@ -24,7 +24,9 @@ describe('Date Marker Tests', () => {
   });
 
   const createOtherOrganization = (userId: string) =>
-    prisma.organization.create({ data: { name: 'Other Org', userCreated: { connect: { userId } } } });
+    prisma.organization.create({
+      data: { name: 'Other Org', slug: 'date-marker-other-org', userCreated: { connect: { userId } } }
+    });
 
   const designFreeze = new Date('2027-01-15');
   const competition = new Date('2027-06-10');
