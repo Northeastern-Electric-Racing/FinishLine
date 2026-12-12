@@ -54,5 +54,7 @@ output "alarm_arns" {
     aws_cloudwatch_metric_alarm.database_memory.arn,
     aws_cloudwatch_metric_alarm.database_storage.arn,
     aws_cloudwatch_metric_alarm.database_connections.arn,
+    aws_cloudwatch_metric_alarm.database_swap.arn,
+    aws_cloudwatch_metric_alarm.database_read_iops.arn,
   ]
 }
