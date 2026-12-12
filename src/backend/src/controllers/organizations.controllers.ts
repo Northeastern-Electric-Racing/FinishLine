@@ -1,6 +1,7 @@
 import { NextFunction, Request, Response } from 'express';
 import OrganizationsService from '../services/organizations.services.js';
 import { HttpException } from '../utils/errors.utils.js';
+import { broadcastBayDashboardUpdate } from '../utils/bay-dashboard-events.utils.js';
 
 export default class OrganizationsController {
   static async getCurrentOrganization(req: Request, res: Response, next: NextFunction) {
@@ -209,6 +210,23 @@ export default class OrganizationsController {
         req.currentUser,
         req.organization.organizationId
       );
+      res.status(200).json(updatedOrg);
+    } catch (error: unknown) {
+      next(error);
+    }
+  }
+
+  static async setAppreciationsSlackChannelId(req: Request, res: Response, next: NextFunction) {
+    try {
+      const { channelId } = req.body;
+
+      const updatedOrg = await OrganizationsService.setAppreciationsSlackChannelId(
+        channelId,
+        req.currentUser,
+        req.organization.organizationId
+      );
+      // the TV's appreciations widget switches to the new channel without a refresh
+      broadcastBayDashboardUpdate(updatedOrg.slug);
       res.status(200).json(updatedOrg);
     } catch (error: unknown) {
       next(error);
