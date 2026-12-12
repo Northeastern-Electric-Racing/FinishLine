@@ -33,7 +33,8 @@ const BayDashboardHeader: React.FC = () => {
       }}
     >
       <BayDashboardWeather />
-      <Box sx={{ display: 'flex', gap: '2cqw', flexShrink: 0 }}>
+      {/* ml auto keeps the date and time on the right when the weather isn't shown */}
+      <Box sx={{ display: 'flex', gap: '2cqw', flexShrink: 0, ml: 'auto' }}>
         <Typography sx={textSx}>{now.format('ddd MMM D')}</Typography>
         <Typography sx={textSx}>{now.format('h:mm A')}</Typography>
       </Box>
