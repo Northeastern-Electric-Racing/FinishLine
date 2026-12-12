@@ -9,9 +9,9 @@ const slackApp = getSlackApp();
 
 if (slackApp) {
   // Register message event listener
-  slackApp.message(async ({ message, logger }: any) => {
+  slackApp.message(async ({ message, context, logger }: any) => {
     try {
-      await SlackController.processMessageEvent(message);
+      await SlackController.processMessageEvent(message, context.botUserId);
     } catch (error) {
       logger.error('Error processing message event:', error);
       console.error(error);

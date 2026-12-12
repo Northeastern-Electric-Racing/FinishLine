@@ -192,7 +192,7 @@ export interface SlackAppMentionEvent {
  * Privately replies to the person who tagged the bot, in the thread they tagged it in if there is one.
  * A failed reply is logged rather than thrown, since the reply is only feedback.
  */
-const replyToBayDashboardMention = async (event: SlackAppMentionEvent & { user: string }, text: string) => {
+const replyToBayDashboardMention = async (event: { channel: string; thread_ts?: string; user: string }, text: string) => {
   try {
     await sendEphemeralMessage(event.channel, event.thread_ts, event.user, text, [
       { type: 'section', text: { type: 'mrkdwn', text } }
@@ -200,6 +200,49 @@ const replyToBayDashboardMention = async (event: SlackAppMentionEvent & { user: 
   } catch (error: unknown) {
     console.error('Failed to reply to bay dashboard mention:', error);
   }
+};
+
+/**
+ * What a message tagging the bot means for the bay dashboard: not meant for it, meant for it but not postable
+ * (with the reason to tell the sender), or the message to show.
+ */
+type BayDashboardMentionText =
+  | { status: 'not-for-dashboard' }
+  | { status: 'invalid'; reply: string }
+  | { status: 'valid'; message: string };
+
+/**
+ * Reads the bay dashboard message out of a Slack message tagging the bot, applying the same rules to new and edited messages.
+ * @param message the Slack message's text and blocks
+ * @param botUserId the Slack user id of the bot, whose mention is left out of the message
+ * @returns whether the message posts to the bay dashboard, and what it posts or why it can't
+ */
+const readBayDashboardMention = async (
+  message: { text?: string; blocks?: SlackRichTextNode[] },
+  botUserId?: string
+): Promise<BayDashboardMentionText> => {
+  const text = message.blocks?.length
+    ? await slackRichTextToString(message.blocks, botUserId)
+    : slackMarkupToString(message.text ?? '');
+
+  const extracted = extractBayDashboardMessage(text);
+  if (extracted === undefined) return { status: 'not-for-dashboard' };
+
+  if (!extracted) {
+    return {
+      status: 'invalid',
+      reply: `To post to the bay dashboard, tag me with \`${BAY_DASHBOARD_SLACK_MENTION_KEYWORD}\` followed by your message.`
+    };
+  }
+
+  if (extracted.length > BAY_DASHBOARD_SLACK_MENTION_MAX_LENGTH) {
+    return {
+      status: 'invalid',
+      reply: `Your message is ${extracted.length} characters, but the bay dashboard only fits ${BAY_DASHBOARD_SLACK_MENTION_MAX_LENGTH}. Please shorten it and try again.`
+    };
+  }
+
+  return { status: 'valid', message: extracted };
 };
 
 export default class SlackServices {
@@ -623,28 +666,13 @@ export default class SlackServices {
     if (!slackUserId || event.bot_id) return undefined;
     const replyTo = { ...event, user: slackUserId };
 
-    const text = event.blocks?.length
-      ? await slackRichTextToString(event.blocks, botUserId)
-      : slackMarkupToString(event.text);
-
-    const message = extractBayDashboardMessage(text);
-    if (message === undefined) return undefined;
-
-    if (!message) {
-      await replyToBayDashboardMention(
-        replyTo,
-        `To post to the bay dashboard, tag me with \`${BAY_DASHBOARD_SLACK_MENTION_KEYWORD}\` followed by your message.`
-      );
+    const mention = await readBayDashboardMention(event, botUserId);
+    if (mention.status === 'not-for-dashboard') return undefined;
+    if (mention.status === 'invalid') {
+      await replyToBayDashboardMention(replyTo, mention.reply);
       return undefined;
     }
-
-    if (message.length > BAY_DASHBOARD_SLACK_MENTION_MAX_LENGTH) {
-      await replyToBayDashboardMention(
-        replyTo,
-        `Your message is ${message.length} characters, but the bay dashboard only fits ${BAY_DASHBOARD_SLACK_MENTION_MAX_LENGTH}. Please shorten it and try again.`
-      );
-      return undefined;
-    }
+    const { message } = mention;
 
     const user = await prisma.user.findFirst({
       where: {
@@ -682,5 +710,56 @@ export default class SlackServices {
     await reactToMessage(event.channel, event.ts, 'white_check_mark');
 
     return organization.slug;
+  }
+
+  /**
+   * Keeps the bay dashboard in step when a Slack message that posted to it is edited or deleted.
+   * Deleting the message, or editing out the bay dashboard keyword, removes it so the TV goes back to the previous one.
+   * An edit that breaks the posting rules, like making the message too long, keeps the old message and tells the sender.
+   * Edits and deletes of every other message are ignored.
+   *
+   * @param event the message_changed or message_deleted event Slack sent; other message events are ignored
+   * @param botUserId the Slack user id of the bot, whose mention is left out of the message
+   * @returns the slug of the organization whose bay dashboard changed, or undefined if nothing changed
+   */
+  static async handleBayDashboardMentionChange(event: SlackMessageEvent, botUserId?: string): Promise<string | undefined> {
+    if (event.subtype === 'message_deleted') {
+      const { previous_message: deleted } = event as SlackDeletedMessage;
+      const mention =
+        deleted?.ts && (await BayDashboardService.getActiveBayDashboardSlackMention(event.channel, deleted.ts));
+      if (!mention) return undefined;
+
+      await BayDashboardService.deleteBayDashboardSlackMention(event.channel, deleted.ts);
+      return mention.slug;
+    }
+
+    if (event.subtype !== 'message_changed') return undefined;
+
+    const { message: edited } = event as SlackUpdatedMessage;
+    const mention = edited?.ts && (await BayDashboardService.getActiveBayDashboardSlackMention(event.channel, edited.ts));
+    if (!mention) return undefined;
+
+    const read = await readBayDashboardMention(edited, botUserId);
+
+    if (read.status === 'not-for-dashboard') {
+      await BayDashboardService.deleteBayDashboardSlackMention(event.channel, edited.ts);
+      return mention.slug;
+    }
+
+    if (read.status === 'invalid') {
+      if (edited.user) {
+        await replyToBayDashboardMention(
+          { channel: event.channel, thread_ts: edited.thread_ts, user: edited.user },
+          `${read.reply} The bay dashboard is still showing your original message.`
+        );
+      }
+      return undefined;
+    }
+
+    // slack also sends edits for link previews and reactions, which don't change the text
+    if (read.message === mention.message) return undefined;
+
+    await BayDashboardService.editBayDashboardSlackMention(event.channel, edited.ts, read.message);
+    return mention.slug;
   }
 }

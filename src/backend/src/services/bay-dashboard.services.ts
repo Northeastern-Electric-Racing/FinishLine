@@ -167,7 +167,7 @@ export default class BayDashboardService {
     const organization = await BayDashboardService.getOrganizationBySlug(slug);
 
     const mention = await prisma.bay_Dashboard_Slack_Mention.findFirst({
-      where: { organizationId: organization.organizationId },
+      where: { organizationId: organization.organizationId, dateDeleted: null },
       // two mentions saved in the same millisecond fall back to Slack's message order;
       // Slack timestamps are fixed-width epoch seconds, so they sort correctly as strings
       orderBy: [{ createdAt: 'desc' }, { slackMessageTs: 'desc' }],
@@ -206,5 +206,52 @@ export default class BayDashboardService {
     });
 
     return publicBayDashboardSlackMentionTransformer(mention);
+  }
+
+  /**
+   * Finds the mention saved for a Slack message, so an edit or delete of that message can update the bay dashboard.
+   * @param slackChannelId the Slack channel the message is in
+   * @param slackMessageTs the timestamp Slack gave the message
+   * @returns the mention's message and its organization's slug, or undefined if the message isn't a mention
+   *   or its mention was already deleted
+   */
+  static async getActiveBayDashboardSlackMention(
+    slackChannelId: string,
+    slackMessageTs: string
+  ): Promise<{ message: string; slug: string } | undefined> {
+    const mention = await prisma.bay_Dashboard_Slack_Mention.findUnique({
+      where: { uniqueBayDashboardSlackMention: { slackChannelId, slackMessageTs } },
+      select: { message: true, dateDeleted: true, organization: { select: { slug: true } } }
+    });
+    if (!mention || mention.dateDeleted) return undefined;
+
+    return { message: mention.message, slug: mention.organization.slug };
+  }
+
+  /**
+   * Changes the message of a mention after its Slack message was edited.
+   * @param slackChannelId the Slack channel the message is in
+   * @param slackMessageTs the timestamp Slack gave the message
+   * @param message the edited message to show
+   */
+  static async editBayDashboardSlackMention(slackChannelId: string, slackMessageTs: string, message: string) {
+    await prisma.bay_Dashboard_Slack_Mention.updateMany({
+      where: { slackChannelId, slackMessageTs, dateDeleted: null },
+      data: { message }
+    });
+  }
+
+  /**
+   * Soft deletes the mention for a Slack message, so the TV goes back to the previous one.
+   * @param slackChannelId the Slack channel the message was in
+   * @param slackMessageTs the timestamp Slack gave the message
+   * @returns whether a mention was deleted
+   */
+  static async deleteBayDashboardSlackMention(slackChannelId: string, slackMessageTs: string): Promise<boolean> {
+    const { count } = await prisma.bay_Dashboard_Slack_Mention.updateMany({
+      where: { slackChannelId, slackMessageTs, dateDeleted: null },
+      data: { dateDeleted: new Date() }
+    });
+    return count > 0;
   }
 }

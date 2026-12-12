@@ -5,6 +5,7 @@ CREATE TABLE "Bay_Dashboard_Slack_Mention" (
     "slackChannelId" TEXT NOT NULL,
     "slackMessageTs" TEXT NOT NULL,
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "dateDeleted" TIMESTAMP(3),
     "userCreatedId" TEXT NOT NULL,
     "organizationId" TEXT NOT NULL,
 

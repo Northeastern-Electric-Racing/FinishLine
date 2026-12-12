@@ -11,7 +11,13 @@ import { tryParseJson } from '../utils/slack.utils.js';
 import { broadcastBayDashboardUpdate } from '../utils/bay-dashboard-events.utils.js';
 
 export default class SlackController {
-  static async processMessageEvent(event: any) {
+  /**
+   * Handles a message posted, edited or deleted in a channel the bot is in: turns it into an announcement for the
+   * people it mentions, and keeps the bay dashboard in step if it was a /bay-dashboard post that was edited or deleted.
+   * @param event the message event Slack sent
+   * @param botUserId the Slack user id of the bot
+   */
+  static async processMessageEvent(event: any, botUserId?: string) {
     try {
       const organizations = await OrganizationsService.getAllOrganizations();
       const nerSlackWorkspaceId = await getWorkspaceId();
@@ -22,6 +28,14 @@ export default class SlackController {
       }
     } catch (error: unknown) {
       console.log(error);
+    }
+
+    // separate from announcements so a failure in one doesn't stop the other
+    try {
+      const slug = await SlackServices.handleBayDashboardMentionChange(event, botUserId);
+      if (slug) broadcastBayDashboardUpdate(slug);
+    } catch (error: unknown) {
+      console.error('Failed to update the bay dashboard after a Slack message was edited or deleted:', error);
     }
   }
 

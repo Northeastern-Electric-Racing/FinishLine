@@ -2231,6 +2231,9 @@ model Bay_Dashboard_Slack_Mention {
   slackChannelId             String
   slackMessageTs             String
   createdAt                  DateTime     @default(now())
+  // set when the Slack message is deleted or edited to no longer post to the bay dashboard; Slack doesn't say who
+  // deleted a message, so there's no deleting user
+  dateDeleted                DateTime?
   userCreated                User         @relation(fields: [userCreatedId], references: [userId], name: "bayDashboardSlackMentionSender")
   userCreatedId              String
   organizationId             String

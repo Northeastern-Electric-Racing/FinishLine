@@ -1,6 +1,6 @@
 import { Organization, User } from '@prisma/client';
 import { Mock, vi } from 'vitest';
-import SlackServices, { SlackAppMentionEvent } from '../../src/services/slack.services.js';
+import SlackServices, { SlackAppMentionEvent, SlackMessageEvent } from '../../src/services/slack.services.js';
 import BayDashboardService from '../../src/services/bay-dashboard.services.js';
 import { DeletedException, NotFoundException } from '../../src/utils/errors.utils.js';
 import { extractBayDashboardMessage, slackMarkupToString, SlackRichTextNode } from '../../src/utils/slack.utils.js';
@@ -259,6 +259,119 @@ describe('Bay Dashboard Slack Mentions', () => {
       await expect(handle(mentionEvent('/bay-dashboard hi'))).resolves.toBeUndefined();
 
       await expectNothingSaved();
+    });
+  });
+
+  describe('editing and deleting a post in Slack', () => {
+    const POSTED_TS = '1765400000.000100';
+
+    const post = async (text: string, ts = POSTED_TS) => {
+      await handle(mentionEvent(text, { ts }));
+    };
+
+    const editEvent = (text: string, ts = POSTED_TS): SlackMessageEvent => ({
+      type: 'message',
+      subtype: 'message_changed',
+      channel: CHANNEL_ID,
+      event_ts: '1765400100.000100',
+      channel_type: 'channel',
+      message: {
+        user: SENDER_SLACK_ID,
+        text: `<@${BOT_ID}> ${text}`,
+        ts,
+        blocks: section({ type: 'user', user_id: BOT_ID }, { type: 'text', text: ` ${text}` })
+      }
+    });
+
+    const deleteEvent = (ts = POSTED_TS): SlackMessageEvent => ({
+      type: 'message',
+      subtype: 'message_deleted',
+      channel: CHANNEL_ID,
+      event_ts: '1765400100.000100',
+      channel_type: 'channel',
+      previous_message: { user: SENDER_SLACK_ID, ts }
+    });
+
+    const shown = () => BayDashboardService.getBayDashboardSlackMention(organization.slug);
+    const change = (event: SlackMessageEvent) => SlackServices.handleBayDashboardMentionChange(event, BOT_ID);
+
+    it('shows the edited message', async () => {
+      await post('/bay-dashboard Pizza at 6');
+
+      await expect(change(editEvent('/bay-dashboard Pizza at 7'))).resolves.toBe(organization.slug);
+
+      await expect(shown()).resolves.toMatchObject({ message: 'Pizza at 7' });
+    });
+
+    it("doesn't update the TV when an edit leaves the text the same, like a link preview", async () => {
+      await post('/bay-dashboard Pizza at 6');
+
+      await expect(change(editEvent('/bay-dashboard Pizza at 6'))).resolves.toBeUndefined();
+    });
+
+    it('removes the post when the keyword is edited out, going back to the previous post', async () => {
+      await post('/bay-dashboard first', '1765400000.000001');
+      await post('/bay-dashboard second');
+
+      await expect(change(editEvent('never mind'))).resolves.toBe(organization.slug);
+
+      await expect(shown()).resolves.toMatchObject({ message: 'first' });
+    });
+
+    it('keeps the original message and tells the sender when an edit makes it too long', async () => {
+      await post('/bay-dashboard Pizza at 6');
+
+      await expect(change(editEvent(`/bay-dashboard ${'a'.repeat(91)}`))).resolves.toBeUndefined();
+
+      await expect(shown()).resolves.toMatchObject({ message: 'Pizza at 6' });
+      expect(sendEphemeralMessage).toHaveBeenLastCalledWith(
+        CHANNEL_ID,
+        undefined,
+        SENDER_SLACK_ID,
+        expect.stringContaining('still showing your original message'),
+        expect.any(Array)
+      );
+    });
+
+    it('removes a deleted post, going back to the previous post', async () => {
+      await post('/bay-dashboard first', '1765400000.000001');
+      await post('/bay-dashboard second');
+
+      await expect(change(deleteEvent())).resolves.toBe(organization.slug);
+
+      await expect(shown()).resolves.toMatchObject({ message: 'first' });
+    });
+
+    it('shows nothing once the only post is deleted', async () => {
+      await post('/bay-dashboard only');
+
+      await change(deleteEvent());
+
+      await expect(shown()).resolves.toBeNull();
+    });
+
+    it('ignores edits and deletes of messages that never posted', async () => {
+      await expect(change(editEvent('/bay-dashboard added later', '1.000001'))).resolves.toBeUndefined();
+      await expect(change(deleteEvent('1.000001'))).resolves.toBeUndefined();
+
+      await expect(prisma.bay_Dashboard_Slack_Mention.count()).resolves.toBe(0);
+    });
+
+    it('ignores an edit of a post that was already deleted', async () => {
+      await post('/bay-dashboard gone');
+      await change(deleteEvent());
+
+      await expect(change(editEvent('/bay-dashboard back again'))).resolves.toBeUndefined();
+
+      await expect(shown()).resolves.toBeNull();
+    });
+
+    it('ignores other message events', async () => {
+      await post('/bay-dashboard hi');
+
+      await expect(
+        change({ type: 'message', channel: CHANNEL_ID, event_ts: '1.0', channel_type: 'channel', text: 'hello' })
+      ).resolves.toBeUndefined();
     });
   });
 
