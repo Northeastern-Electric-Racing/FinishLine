@@ -15,7 +15,7 @@ import {
   User,
   isHead,
   isWithinBuffer,
-  isSameDayUTC
+  isSameDayUTC,
   GuestChangeRequest
 } from 'shared';
 import prisma, { PrismaTransactionClient } from '../prisma/prisma.js';
