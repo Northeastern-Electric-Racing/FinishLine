@@ -16,6 +16,7 @@ import {
 import ErrorPage from '../ErrorPage';
 import LoadingIndicator from '../../components/LoadingIndicator';
 import { routes } from '../../utils/routes';
+import { datePipe } from '../../utils/pipes';
 import PageLayout from '../../components/PageLayout';
 import { SearchBar } from '../../components/SearchBar';
 import GanttChart from '../GanttPage/GanttChart/GanttChart';
@@ -176,6 +177,9 @@ const RetrospectivePage = () => {
     ...filters.showCars.map((car) => ({ label: 'Car', value: car === 0 ? 'None' : `Car ${car}` })),
     ...filters.showTeamTypes.map((teamType) => ({ label: 'Division', value: teamType })),
     ...filters.showTeams.map((team) => ({ label: 'Team', value: team })),
+    ...(filters.showOnlyOverdue ? [{ label: 'Overdue', value: 'only' }] : []),
+    ...(filters.startDate ? [{ label: 'Retro start', value: datePipe(filters.startDate) }] : []),
+    ...(filters.endDate ? [{ label: 'Retro end', value: datePipe(filters.endDate) }] : []),
     ...(searchText ? [{ label: 'Search', value: searchText }] : [])
   ];
 
