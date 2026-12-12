@@ -62,7 +62,7 @@ const AdminToolsScheduleConfig: React.FC = () => {
   const { mutateAsync: deleteShop } = useDeleteShop();
   const { mutateAsync: deleteCalendar } = useDeleteCalendar();
   const { mutateAsync: deleteEventType } = useDeleteEventType();
-  const { mutate: deleteDateMarker } = useDeleteDateMarker();
+  const { mutateAsync: deleteDateMarker } = useDeleteDateMarker();
   const toast = useToast();
 
   const handleDeleteMachinery = async () => {
@@ -142,11 +142,19 @@ const AdminToolsScheduleConfig: React.FC = () => {
   const [editingDateMarker, setEditingDateMarker] = useState<BaseDateMarker | null>(null);
   const [dateMarkerToDelete, setDateMarkerToDelete] = useState<BaseDateMarker | undefined>(undefined);
 
-  // success and error toasts are handled by the useDeleteDateMarker hook
-  const handleDateMarkerDelete = () => {
+  const handleDateMarkerDelete = async () => {
     if (!dateMarkerToDelete) return;
     setDateMarkerToDelete(undefined);
-    deleteDateMarker(dateMarkerToDelete.dateMarkerId);
+    try {
+      await deleteDateMarker(dateMarkerToDelete.dateMarkerId);
+      toast.success('Date marker deleted successfully');
+    } catch (e: unknown) {
+      if (e instanceof Error) {
+        toast.error(e.message, 3000);
+      } else {
+        toast.error('Failed to delete date marker', 3000);
+      }
+    }
   };
 
   if (shopsError) return <ErrorPage message={(shopsErrorMsg as Error).message} />;

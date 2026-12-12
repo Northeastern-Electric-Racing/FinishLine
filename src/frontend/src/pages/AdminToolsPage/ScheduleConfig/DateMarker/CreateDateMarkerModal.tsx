@@ -11,8 +11,8 @@ const CreateDateMarkerModal: React.FC<CreateDateMarkerModalProps> = ({ open, onC
   const { mutateAsync: createDateMarker } = useCreateDateMarker();
 
   const onSubmit = async (data: DateMarkerFormValues) => {
-    // date is never null here: the form schema requires it before submit runs
-    await createDateMarker({ name: data.name, date: data.date! });
+    if (!data.date) return;
+    await createDateMarker({ name: data.name, date: data.date });
   };
 
   return <DateMarkerModal open={open} onClose={onClose} onSubmit={onSubmit} />;
