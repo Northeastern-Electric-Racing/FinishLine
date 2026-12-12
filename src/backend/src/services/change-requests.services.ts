@@ -14,7 +14,8 @@ import {
   WorkPackageProposedChangesCreateArgs,
   User,
   isHead,
-  isWithinBuffer
+  isWithinBuffer,
+  GuestChangeRequest
 } from 'shared';
 import prisma, { PrismaTransactionClient } from '../prisma/prisma.js';
 import {
@@ -1223,7 +1224,7 @@ export default class ChangeRequestsService {
             blockedBy,
             [],
             organization.organizationId,
-            undefined,
+            carNumber,
             leadId,
             managerId
           );
