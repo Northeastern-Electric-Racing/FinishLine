@@ -1,10 +1,12 @@
 import { useContext, useState } from 'react';
 import { OrganizationContext } from '../app/AppOrganizationContext';
 import { useMutation, useQuery, useQueryClient } from 'react-query';
-import { NotificationChannelPreview, Organization, ProjectPreview, User } from 'shared';
+import { NotificationChannelPreview, Organization, ProjectListItem, User } from 'shared';
 import {
   getFeaturedProjects,
   getCurrentOrganization,
+  hasOrganizationApiToken,
+  generateOrganizationApiToken,
   setOrganizationDescription,
   setPlatformDescription,
   setOrganizationFeaturedProjects,
@@ -53,6 +55,36 @@ export const useCurrentOrganization = () => {
   });
 };
 
+/**
+ * Checks whether the organization has a Slack bot API key. Admin only.
+ */
+export const useHasOrganizationApiToken = () => {
+  return useQuery<boolean, Error>(['organizations', 'api-token'], async () => {
+    const { data } = await hasOrganizationApiToken();
+    return data;
+  });
+};
+
+/**
+ * Generates a new Slack bot API key for the organization, replacing the old one. Admin only.
+ * @returns the raw key, which is only ever visible here
+ */
+export const useGenerateOrganizationApiToken = () => {
+  const queryClient = useQueryClient();
+  return useMutation<string, Error, void>(
+    ['organizations', 'api-token', 'generate'],
+    async () => {
+      const { data } = await generateOrganizationApiToken();
+      return data.token;
+    },
+    {
+      onSuccess: () => {
+        queryClient.invalidateQueries(['organizations', 'api-token']);
+      }
+    }
+  );
+};
+
 export const useProvideOrganization = (): OrganizationProvider => {
   const [organizationId, setOrganizationId] = useState<string>('');
 
@@ -68,7 +100,7 @@ export const useProvideOrganization = (): OrganizationProvider => {
 };
 
 export const useFeaturedProjects = () => {
-  return useQuery<ProjectPreview[], Error>(['organizations', 'featured-projects'], async () => {
+  return useQuery<ProjectListItem[], Error>(['organizations', 'featured-projects'], async () => {
     const { data } = await getFeaturedProjects();
     return data;
   });
@@ -167,9 +199,9 @@ export const useSetPlatformDescription = () => {
 
 export const useSetFeaturedProjects = () => {
   const queryClient = useQueryClient();
-  return useMutation<Organization, Error, ProjectPreview[]>(
+  return useMutation<Organization, Error, Pick<ProjectListItem, 'id'>[]>(
     ['organizations', 'featured-projects'],
-    async (featuredProjects: ProjectPreview[]) => {
+    async (featuredProjects: Pick<ProjectListItem, 'id'>[]) => {
       const { data } = await setOrganizationFeaturedProjects(featuredProjects.map((project) => project.id));
       return data;
     },

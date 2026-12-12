@@ -1,8 +1,11 @@
 import { Faker } from '@faker-js/faker';
 import { Conflict_Status, Event_Status, Prisma } from '@prisma/client';
+import dayjs from 'dayjs';
 import { arrayOrNull } from '../utils/arrays.js';
 import { addDaysToDate } from 'shared';
 import { DAY_MS, MINUTE_MS } from '../../utils/time.utils.js';
+import { seedConfig } from '../seed-config.js';
+
 type ConflictResult = {
   approved: Conflict_Status;
   approvalRequiredFromUserId: string | undefined;
@@ -54,6 +57,9 @@ export const DAYS_AFTER_NO_EVENT = 20;
 const CONFIRMED_WINDOW = 14;
 
 export const generateEventCount = (faker: Faker): number => faker.number.int({ min: 1, max: EVENTS_PER_PROJECT });
+
+export const generateEventWorkPackageLinkCount = (faker: Faker): number =>
+  faker.helpers.weightedArrayElement(seedConfig.event.workPackageLinkWeights);
 
 export const generateScheduleSlotCount = (faker: Faker, title: string): number => {
   const isRecurring =
@@ -193,6 +199,7 @@ export const eventCreateInput = (
     documents: boolean;
     requiredMembers: boolean;
     optionalMembers: boolean;
+    workPackage: boolean;
   },
   title: string,
   userCreatedId: string,
@@ -209,7 +216,8 @@ export const eventCreateInput = (
   confirmedMemberIds: string[],
   deniedMemberIds: string[],
   dateCreated: Date,
-  approvalRequiredFromUserId?: string
+  approvalRequiredFromUserId?: string,
+  workPackageIds: string[] = []
 ): Prisma.EventCreateInput => ({
   title,
   status,
@@ -236,6 +244,10 @@ export const eventCreateInput = (
   ...(eventType.questionDocument && questionDocumentLink ? { questionDocumentLink } : {}),
   ...(approved !== Conflict_Status.NO_CONFLICT && approvalRequiredFromUserId
     ? { approvalRequiredBy: { connect: { userId: approvalRequiredFromUserId } } }
+    : {}),
+  // createEvent rejects work packages on an event type that doesn't allow them
+  ...(eventType.workPackage && workPackageIds.length > 0
+    ? { workPackages: { connect: workPackageIds.map((workPackageId) => ({ workPackageId })) } }
     : {})
 });
 
@@ -250,6 +262,113 @@ export const scheduleSlotCreateInput = (
   allDay,
   event: { connect: { eventId } }
 });
+
+type CalendarEventConfig = {
+  title: string;
+  eventTypeName: string;
+  location?: string;
+  startDaysFromNow: number;
+  startHour: number;
+  endDaysFromNow: number;
+  endHour: number;
+  allDay: boolean;
+};
+
+// Add events from today to 5 days in the future, including all day event and multi day event.
+// Useful for calendar widget visualizations
+export const calendarEventConfigs: CalendarEventConfig[] = [
+  {
+    title: 'Docker Learning Session',
+    eventTypeName: 'Educational',
+    location: 'Richards 010',
+    startDaysFromNow: 0,
+    startHour: 2,
+    endDaysFromNow: 0,
+    endHour: 4,
+    allDay: false
+  },
+  {
+    title: 'General Engineering Meeting',
+    eventTypeName: 'Manufacturing',
+    location: 'Richards 050',
+    startDaysFromNow: 0,
+    startHour: 18,
+    endDaysFromNow: 0,
+    endHour: 20,
+    allDay: false
+  },
+  {
+    title: 'Bay Cleanup',
+    eventTypeName: 'Manufacturing',
+    startDaysFromNow: 1,
+    startHour: 0,
+    endDaysFromNow: 2,
+    endHour: 0,
+    allDay: true
+  },
+  {
+    title: 'Design Freeze Deadline',
+    eventTypeName: 'Deadline/Heads Up',
+    startDaysFromNow: 1,
+    startHour: 17,
+    endDaysFromNow: 1,
+    endHour: 18,
+    allDay: false
+  },
+  {
+    title: 'Bay Time',
+    eventTypeName: 'Misc. Event (Standard)',
+    startDaysFromNow: 0,
+    startHour: 0,
+    endDaysFromNow: 3,
+    endHour: 0,
+    allDay: true
+  },
+  {
+    title: 'NER Social',
+    eventTypeName: 'Misc. Event (Standard)',
+    location: 'Curry Student Center',
+    startDaysFromNow: 2,
+    startHour: 18,
+    endDaysFromNow: 2,
+    endHour: 20,
+    allDay: false
+  },
+  {
+    title: 'FSAE Comp Prep Meeting',
+    eventTypeName: 'FSAE',
+    startDaysFromNow: 1,
+    startHour: 10,
+    endDaysFromNow: 1,
+    endHour: 12,
+    allDay: false
+  }
+];
+
+export const calendarEventCreateInput = (
+  userCreatedId: string,
+  eventTypeId: string,
+  config: CalendarEventConfig,
+  now: Date
+): Prisma.EventCreateInput => {
+  const timeOnDay = (daysFromNow: number, hour: number) =>
+    dayjs(now).startOf('day').add(daysFromNow, 'day').hour(hour).toDate();
+  const startTime = timeOnDay(config.startDaysFromNow, config.startHour);
+  const endTime = timeOnDay(config.endDaysFromNow, config.endHour);
+
+  return {
+    title: config.title,
+    status: Event_Status.SCHEDULED,
+    approved: Conflict_Status.NO_CONFLICT,
+    location: config.location,
+    initialDateScheduled: startTime,
+    calendarEventIds: [],
+    userCreated: { connect: { userId: userCreatedId } },
+    eventType: { connect: { eventTypeId } },
+    requiredMembers: { connect: [{ userId: userCreatedId }] },
+    scheduledTimes: { create: { startTime, endTime, allDay: config.allDay } }
+  };
+};
 
 export const documentCreateInput = (
   faker: Faker,

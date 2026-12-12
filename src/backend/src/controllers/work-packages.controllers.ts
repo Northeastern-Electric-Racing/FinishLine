@@ -6,9 +6,11 @@ import {
   WbsNumber,
   WorkPackageCard,
   WorkPackageDetail,
-  WorkPackageSelection
+  WorkPackageSelection,
+  wbsPipe
 } from 'shared';
 import WorkPackagesService from '../services/work-packages.services.js';
+import { broadcastBayDashboardUpdate } from '../utils/bay-dashboard-events.utils.js';
 
 /** Controller for operations involving work packages. */
 export default class WorkPackagesController {
@@ -77,7 +79,7 @@ export default class WorkPackagesController {
   // Create a work package with the given details
   static async createWorkPackage(req: Request, res: Response, next: NextFunction) {
     try {
-      const { name, crId, startDate, duration, blockedBy, descriptionBullets, projectWbsNum } = req.body;
+      const { name, startDate, duration, blockedBy, descriptionBullets, projectWbsNum } = req.body;
       let { stage } = req.body;
       if (stage === 'NONE') {
         stage = null;
@@ -85,7 +87,7 @@ export default class WorkPackagesController {
       const workPackage = await WorkPackagesService.createWorkPackage(
         req.currentUser,
         name,
-        crId,
+        null,
         stage,
         startDate,
         duration,
@@ -94,6 +96,7 @@ export default class WorkPackagesController {
         projectWbsNum,
         req.organization
       );
+      broadcastBayDashboardUpdate(req.organization.slug);
 
       res.status(200).json(workPackage);
     } catch (error: unknown) {
@@ -104,7 +107,7 @@ export default class WorkPackagesController {
   // Edit a work package to the given specifications
   static async editWorkPackage(req: Request, res: Response, next: NextFunction) {
     try {
-      const { workPackageId, name, crId, startDate, duration, blockedBy, descriptionBullets, leadId, managerId } = req.body;
+      const { workPackageId, name, startDate, duration, blockedBy, descriptionBullets, leadId, managerId } = req.body;
       let { stage } = req.body;
       if (stage === 'NONE') {
         stage = null;
@@ -113,7 +116,7 @@ export default class WorkPackagesController {
         req.currentUser,
         workPackageId,
         name,
-        crId,
+        null,
         stage,
         startDate,
         duration,
@@ -123,7 +126,9 @@ export default class WorkPackagesController {
         managerId,
         req.organization
       );
-      res.sendStatus(204);
+      broadcastBayDashboardUpdate(req.organization.slug);
+
+      res.status(200).json({ message: 'Work package updated successfully' });
     } catch (error: unknown) {
       next(error);
     }
@@ -135,7 +140,9 @@ export default class WorkPackagesController {
       const wbsNum = validateWBS(req.params.wbsNum as string);
 
       await WorkPackagesService.deleteWorkPackage(req.currentUser, wbsNum, req.organization);
-      res.sendStatus(204);
+      broadcastBayDashboardUpdate(req.organization.slug);
+
+      res.status(200).json({ message: `Successfully deleted work package #${wbsPipe(wbsNum)}` });
     } catch (error: unknown) {
       next(error);
     }

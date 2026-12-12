@@ -1,29 +1,36 @@
 import { Organization, Prisma } from '@prisma/client';
 import {
+  BaseProject,
   DescriptionBulletPreview,
   isAdmin,
   isGuest,
   isProjectWbs,
   LinkCreateArgs,
   LinkType,
-  Project,
-  ProjectOverview,
-  ProjectGantt,
-  ProjectPreview,
+  ProjectDetail,
+  ProjectGanttItem,
+  ProjectListItem,
+  ProjectOverviewCard,
   ProjectDropdownItem,
   WbsNumber,
   wbsPipe,
-  User
+  User,
+  projectEditNeedsReview
 } from 'shared';
-import prisma from '../prisma/prisma.js';
+import prisma, { PrismaTransactionClient } from '../prisma/prisma.js';
 import { getProjectDropdownQueryArgs } from '../prisma-query-args/dropdown.query-args.js';
 import { projectDropdownTransformer } from '../transformers/dropdown.transformer.js';
-import projectTransformer, {
-  projectOverviewTransformer,
-  projectGanttTransformer,
-  projectPreviewTransformer
+import {
+  baseProjectTransformer,
+  designReviewMarkerTransformer,
+  projectListItemTransformer,
+  projectOverviewCardTransformer
 } from '../transformers/projects.transformer.js';
-import { validateChangeRequestAccepted } from '../utils/change-requests.utils.js';
+import {
+  createNonMeaningfulChangeRequest,
+  PENDING_CHANGE_REQUEST_ID,
+  validateChangeRequestAccepted
+} from '../utils/change-requests.utils.js';
 import {
   AccessDeniedAdminOnlyException,
   AccessDeniedGuestException,
@@ -33,49 +40,113 @@ import {
   AccessDeniedException,
   InvalidOrganizationException
 } from '../utils/errors.utils.js';
-import { updateProjectAndCreateChanges, getHighestProjectNumber } from '../utils/projects.utils.js';
+import {
+  applyProjectChanges,
+  getHighestProjectNumber,
+  getProjectChanges,
+  updateProjectAndCreateChanges
+} from '../utils/projects.utils.js';
 import { wbsNumOf } from '../utils/utils.js';
 import WorkPackagesService from './work-packages.services.js';
 import { userHasPermission } from '../utils/users.utils.js';
 import {
-  getProjectGanttQueryArgs,
-  getProjectOverviewQueryArgs,
-  getProjectPreviewQueryArgs,
-  getProjectQueryArgs
+  getBaseProjectQueryArgs,
+  getDesignReviewMarkerQueryArgs,
+  getProjectListItemQueryArgs,
+  getProjectOverviewCardQueryArgs,
+  notCompleteProjectWhere
 } from '../prisma-query-args/projects.query-args.js';
-import { getLinkQueryArgs } from '../prisma-query-args/links.query-args.js';
-import { getDescriptionBulletQueryArgs } from '../prisma-query-args/description-bullets.query-args.js';
+import { getBaseWorkPackageQueryArgs } from '../prisma-query-args/work-packages.query-args.js';
+import { getBaseTaskQueryArgs } from '../prisma-query-args/tasks.query-args.js';
+import { getBaseUserQueryArgs } from '../prisma-query-args/user.query-args.js';
+import { getBaseDescriptionBulletQueryArgs } from '../prisma-query-args/description-bullets.query-args.js';
+import { baseWorkPackageTransformer } from '../transformers/work-packages.transformer.js';
+import { baseTaskTransformer } from '../transformers/tasks.transformer.js';
+import { baseUserTransformer } from '../transformers/user.transformer.js';
+import { baseDescriptionBulletTransformer } from '../transformers/description-bullets.transformer.js';
 
 export default class ProjectsService {
   /**
    * Get all the non deleted projects in the database for the given organization
    * @param organization the organization the user is currently in
    * @param carId optional car id to filter projects by
-   * @returns all the projects with query args for use in the gantt chart
+   * @returns the projects the gantt chart shows (complete ones are left out), with their work packages and tasks
    */
-  static async getAllProjectsGantt(organization: Organization, carId?: string): Promise<ProjectGantt[]> {
+  static async getAllProjectsGantt(organization: Organization, carId?: string): Promise<ProjectGanttItem[]> {
     const projects = await prisma.project.findMany({
-      where: { wbsElement: { dateDeleted: null, organizationId: organization.organizationId }, ...(carId && { carId }) },
-      ...getProjectGanttQueryArgs(organization.organizationId)
+      where: {
+        wbsElement: { dateDeleted: null, organizationId: organization.organizationId },
+        ...notCompleteProjectWhere,
+        ...(carId && { carId })
+      },
+      select: {
+        ...getBaseProjectQueryArgs().select,
+        workPackages: {
+          where: { wbsElement: { dateDeleted: null } },
+          select: {
+            ...getBaseWorkPackageQueryArgs().select,
+            wbsElement: {
+              select: {
+                ...getBaseWorkPackageQueryArgs().select.wbsElement.select,
+                // the dependency arrows, and what moves along when a work package is dragged
+                blocking: {
+                  where: { wbsElement: { dateDeleted: null } },
+                  select: { wbsElement: { select: { carNumber: true, projectNumber: true, workPackageNumber: true } } }
+                }
+              }
+            },
+            events: { where: { dateDeleted: null }, ...getDesignReviewMarkerQueryArgs() }
+          }
+        },
+        wbsElement: {
+          select: {
+            ...getBaseProjectQueryArgs().select.wbsElement.select,
+            tasks: {
+              where: { dateDeleted: null },
+              select: {
+                ...getBaseTaskQueryArgs().select,
+                startDate: true,
+                createdBy: getBaseUserQueryArgs(),
+                blockedBy: { select: { taskId: true } }
+              }
+            }
+          }
+        }
+      }
     });
 
-    return projects.map(projectGanttTransformer);
+    return projects.map((project) => ({
+      ...baseProjectTransformer(project),
+      workPackages: project.workPackages.map((wp) => ({
+        ...baseWorkPackageTransformer(wp),
+        blocking: wp.wbsElement.blocking.map(({ wbsElement }) => wbsNumOf(wbsElement)),
+        events: wp.events.map((event) =>
+          designReviewMarkerTransformer(event, `${project.wbsElement.name} - ${wp.wbsElement.name}`)
+        )
+      })),
+      tasks: project.wbsElement.tasks.map((task) => ({
+        ...baseTaskTransformer(task),
+        startDate: task.startDate ?? undefined,
+        createdBy: baseUserTransformer(task.createdBy),
+        blockedBy: task.blockedBy
+      }))
+    }));
   }
 
   /**
    * Get all projects for given organization
    * @param organization the organization the user is in
    * @param carId optional car id to filter projects by
-   * @returns all the projects with preview query args
+   * @returns all the projects, newest first
    */
-  static async getAllProjects(organization: Organization, carId?: string): Promise<ProjectPreview[]> {
+  static async getAllProjects(organization: Organization, carId?: string): Promise<ProjectListItem[]> {
     const projects = await prisma.project.findMany({
       where: { wbsElement: { dateDeleted: null, organizationId: organization.organizationId }, ...(carId && { carId }) },
       orderBy: { wbsElement: { dateCreated: 'desc' } },
-      ...getProjectPreviewQueryArgs(organization.organizationId)
+      ...getProjectListItemQueryArgs()
     });
 
-    return projects.map(projectPreviewTransformer);
+    return projects.map(projectListItemTransformer);
   }
 
   /**
@@ -98,9 +169,13 @@ export default class ProjectsService {
    * @param user the user making the request
    * @param organization the oranization the user is in
    * @param carId optional car id to filter projects by
-   * @returns the projects the user is a lead or manager of with preview query args
+   * @returns the projects the user is a lead or manager of, as overview cards
    */
-  static async getUsersLeadingProjects(user: User, organization: Organization, carId?: string): Promise<ProjectOverview[]> {
+  static async getUsersLeadingProjects(
+    user: User,
+    organization: Organization,
+    carId?: string
+  ): Promise<ProjectOverviewCard[]> {
     const projects = await prisma.project.findMany({
       where: {
         wbsElement: {
@@ -110,10 +185,10 @@ export default class ProjectsService {
         },
         ...(carId && { carId })
       },
-      ...getProjectOverviewQueryArgs(organization.organizationId)
+      ...getProjectOverviewCardQueryArgs()
     });
 
-    return projects.map(projectOverviewTransformer);
+    return projects.map(projectOverviewCardTransformer);
   }
 
   /**
@@ -123,7 +198,11 @@ export default class ProjectsService {
    * @param carId optional car id to filter projects by
    * @returns all projects associated with teams the user is on with overview card query args
    */
-  static async getUsersTeamsProjects(user: User, organization: Organization, carId?: string): Promise<ProjectOverview[]> {
+  static async getUsersTeamsProjects(
+    user: User,
+    organization: Organization,
+    carId?: string
+  ): Promise<ProjectOverviewCard[]> {
     const projects = await prisma.project.findMany({
       where: {
         wbsElement: {
@@ -155,10 +234,10 @@ export default class ProjectsService {
         },
         ...(carId && { carId })
       },
-      ...getProjectOverviewQueryArgs(organization.organizationId)
+      ...getProjectOverviewCardQueryArgs()
     });
 
-    return projects.map(projectOverviewTransformer);
+    return projects.map(projectOverviewCardTransformer);
   }
 
   /**
@@ -166,9 +245,9 @@ export default class ProjectsService {
    * @param organization
    * @param teamId
    * @param carId optional car id to filter projects by
-   * @returns all the projects for the given team with full project query args
+   * @returns all the projects for the given team
    */
-  static async getTeamsProjects(organization: Organization, teamId: string, carId?: string): Promise<Project[]> {
+  static async getTeamsProjects(organization: Organization, teamId: string, carId?: string): Promise<BaseProject[]> {
     const projects = await prisma.project.findMany({
       where: {
         wbsElement: {
@@ -182,25 +261,140 @@ export default class ProjectsService {
         },
         ...(carId && { carId })
       },
-      ...getProjectQueryArgs(organization.organizationId)
+      ...getBaseProjectQueryArgs()
     });
 
-    return projects.map(projectTransformer);
+    return projects.map(baseProjectTransformer);
   }
 
   /**
-   * Get a single project
+   * Get a single project for its detail page
    * @param wbsNumber the wbsNumber of the project to get
-   * @param organizationId the id of the organization the user is currently in
-   * @returns the request project
+   * @param user the user viewing it, for whether they've favorited it and are on one of its teams
+   * @param organization the organization the user is currently in
+   * @returns the requested project
    * @throws if the wbsNumber is invalid, the project is not found, or the project is deleted
    */
-  static async getSingleProject(wbsNumber: WbsNumber, organization: Organization): Promise<Project> {
-    const project = await ProjectsService.getSingleProjectWithQueryArgs(wbsNumber, organization);
+  static async getSingleProject(wbsNumber: WbsNumber, user: User, organization: Organization): Promise<ProjectDetail> {
+    if (!isProjectWbs(wbsNumber)) throw new HttpException(400, `${wbsPipe(wbsNumber)} is not a valid project WBS #!`);
+    const { carNumber, projectNumber, workPackageNumber } = wbsNumber;
+    const { userId } = user;
 
-    return projectTransformer(project);
+    const project = await prisma.project.findFirst({
+      where: {
+        wbsElement: {
+          carNumber,
+          projectNumber,
+          workPackageNumber,
+          organizationId: organization.organizationId,
+          dateDeleted: null
+        }
+      },
+      select: {
+        ...getBaseProjectQueryArgs().select,
+        wbsElement: {
+          select: {
+            ...getBaseProjectQueryArgs().select.wbsElement.select,
+            links: {
+              where: { dateDeleted: null },
+              select: { linkId: true, url: true, linkType: { select: { name: true, iconName: true } } }
+            },
+            descriptionBullets: { where: { dateDeleted: null }, ...getBaseDescriptionBulletQueryArgs() },
+            changes: {
+              where: { changeRequest: { dateDeleted: null } },
+              select: {
+                changeId: true,
+                changeRequestId: true,
+                detail: true,
+                dateImplemented: true,
+                changeRequest: { select: { identifier: true } },
+                implementer: getBaseUserQueryArgs()
+              },
+              orderBy: { dateImplemented: 'asc' }
+            }
+          }
+        },
+        workPackages: {
+          where: { wbsElement: { dateDeleted: null } },
+          select: {
+            ...getBaseWorkPackageQueryArgs().select,
+            wbsElement: {
+              select: {
+                ...getBaseWorkPackageQueryArgs().select.wbsElement.select,
+                blocking: {
+                  where: { wbsElement: { dateDeleted: null } },
+                  select: { wbsElement: { select: { carNumber: true, projectNumber: true, workPackageNumber: true } } }
+                },
+                // the summary accordions and change request diffs read these
+                descriptionBullets: {
+                  where: { dateDeleted: null },
+                  select: { descriptionId: true, detail: true, descriptionBulletType: { select: { name: true } } }
+                }
+              }
+            },
+            // named so the overview tab can list dependencies without fetching each one
+            blockedBy: {
+              where: { dateDeleted: null },
+              select: { carNumber: true, projectNumber: true, workPackageNumber: true, name: true }
+            },
+            events: { where: { dateDeleted: null }, ...getDesignReviewMarkerQueryArgs() }
+          }
+        },
+        // empty unless the current user has favorited it
+        favoritedBy: { where: { userId }, select: { userId: true } },
+        // empty unless the current user heads, leads, or is a member of one of the project's teams
+        teams: {
+          select: {
+            teamId: true,
+            teamName: true,
+            headId: true,
+            leads: { where: { userId }, select: { userId: true } },
+            members: { where: { userId }, select: { userId: true } }
+          }
+        }
+      }
+    });
+
+    if (!project) throw new NotFoundException('Project', wbsPipe(wbsNumber));
+
+    return {
+      ...baseProjectTransformer(project),
+      links: project.wbsElement.links,
+      descriptionBullets: project.wbsElement.descriptionBullets.map(baseDescriptionBulletTransformer),
+      changes: project.wbsElement.changes.map((change) => ({
+        changeId: change.changeId,
+        changeRequestId: change.changeRequestId,
+        changeRequestIdentifier: change.changeRequest.identifier,
+        detail: change.detail,
+        dateImplemented: change.dateImplemented,
+        implementer: baseUserTransformer(change.implementer)
+      })),
+      workPackages: project.workPackages.map((wp) => ({
+        ...baseWorkPackageTransformer(wp),
+        blocking: wp.wbsElement.blocking.map(({ wbsElement }) => wbsNumOf(wbsElement)),
+        events: wp.events.map((event) =>
+          designReviewMarkerTransformer(event, `${project.wbsElement.name} - ${wp.wbsElement.name}`)
+        ),
+        blockedBy: wp.blockedBy.map((blocker) => ({ wbsNum: wbsNumOf(blocker), name: blocker.name })),
+        descriptionBullets: wp.wbsElement.descriptionBullets.map((bullet) => ({
+          id: bullet.descriptionId,
+          detail: bullet.detail,
+          type: bullet.descriptionBulletType.name
+        }))
+      })),
+      isFavorited: project.favoritedBy.length > 0,
+      isOnProjectTeam: project.teams.some(
+        (team) => team.headId === userId || team.leads.length > 0 || team.members.length > 0
+      )
+    };
   }
 
+  /**
+   * Looks up a project for validation: it must be a project wbs number, exist in the organization, and not be deleted
+   * @param wbsNumber the wbs number of the project
+   * @param organization the organization the user is currently in
+   * @returns the project's ids, its organization, and its teams' members, for permission checks
+   */
   static async getSingleProjectWithQueryArgs(wbsNumber: WbsNumber, organization: Organization) {
     if (!isProjectWbs(wbsNumber)) throw new HttpException(400, `${wbsPipe(wbsNumber)} is not a valid project WBS #!`);
 
@@ -215,9 +409,23 @@ export default class ProjectsService {
           organizationId: organization.organizationId
         }
       },
-      include: {
+      select: {
+        dateDeleted: true,
         project: {
-          ...getProjectQueryArgs(organization.organizationId)
+          select: {
+            projectId: true,
+            wbsElementId: true,
+            // permission checks run against the organization the project is in, not the one the request names
+            wbsElement: { select: { organizationId: true, organization: true } },
+            teams: {
+              select: {
+                teamId: true,
+                headId: true,
+                leads: { select: { userId: true } },
+                members: { select: { userId: true } }
+              }
+            }
+          }
         }
       }
     });
@@ -225,8 +433,7 @@ export default class ProjectsService {
     const project = wbsElement?.project;
 
     if (!project) throw new NotFoundException('Project', wbsPipe(wbsNumber));
-    if (project.wbsElement.dateDeleted) throw new DeletedException('Project', project.projectId);
-    if (project.wbsElement.organizationId !== organization.organizationId) throw new InvalidOrganizationException('Project');
+    if (wbsElement.dateDeleted) throw new DeletedException('Project', project.projectId);
 
     return project;
   }
@@ -246,7 +453,8 @@ export default class ProjectsService {
    * @param leadId the new lead of the project
    * @param managerId the new manager of the project
    * @param organizationId the id of the organization the user is currently in
-   * @returns the wbs number of the created project
+   * @param tx the transaction to run in when applying a change request; a direct create starts its own
+   * @returns the created project; the create form reads its wbs number to add the work packages
    * @throws if the user doesn't have permission or if the change request is invalid
    */
   static async createProject(
@@ -261,14 +469,35 @@ export default class ProjectsService {
     descriptionBullets: DescriptionBulletPreview[],
     leadId: string | null,
     managerId: string | null,
-    organization: Organization
-  ): Promise<Project> {
+    organization: Organization,
+    tx?: PrismaTransactionClient
+  ): Promise<BaseProject> {
+    // a direct create gets its own transaction, so the project and everything set on it save together
+    if (!tx) {
+      return prisma.$transaction((newTx) =>
+        ProjectsService.createProject(
+          user,
+          crId,
+          carNumber,
+          name,
+          summary,
+          teamIds,
+          budget,
+          linkCreateArgs,
+          descriptionBullets,
+          leadId,
+          managerId,
+          organization,
+          newTx
+        )
+      );
+    }
     const { userId } = user;
     if (await userHasPermission(userId, organization.organizationId, isGuest))
       throw new AccessDeniedGuestException('create projects');
 
     if (crId) {
-      await validateChangeRequestAccepted(crId);
+      await validateChangeRequestAccepted(crId, tx);
     }
 
     if (teamIds.length > 0) {
@@ -279,7 +508,7 @@ export default class ProjectsService {
       }
     }
 
-    const carWbs = await prisma.wBS_Element.findUnique({
+    const carWbs = await tx.wBS_Element.findUnique({
       where: {
         wbsNumber: { carNumber, projectNumber: 0, workPackageNumber: 0, organizationId: organization.organizationId }
       },
@@ -300,7 +529,7 @@ export default class ProjectsService {
       : [];
 
     // create the wbs element and project as well as the associated change
-    const createdWbsElement = await prisma.wBS_Element.create({
+    const createdWbsElement = await tx.wBS_Element.create({
       data: {
         carNumber,
         projectNumber: maxProjectNumber + 1,
@@ -318,12 +547,7 @@ export default class ProjectsService {
         changes: { createMany: { data: changes } },
         organizationId: carWbs.organizationId
       },
-      include: {
-        project: {
-          ...getProjectQueryArgs(organization.organizationId)
-        },
-        changes: true
-      }
+      select: { wbsElementId: true, project: { select: { projectId: true } } }
     });
 
     const { wbsElementId, project: createdProject } = createdWbsElement;
@@ -343,17 +567,23 @@ export default class ProjectsService {
       linkCreateArgs,
       leadId,
       managerId,
-      organization.organizationId
+      organization.organizationId,
+      tx
     );
 
-    return projectTransformer(createdProject);
+    // read back after the lead, manager, and budget are set
+    const project = await tx.project.findUniqueOrThrow({
+      where: { projectId: createdProject.projectId },
+      ...getBaseProjectQueryArgs()
+    });
+    return baseProjectTransformer(project);
   }
 
   /**
    * Edits the given project with the given information.
    * @param user the user editing the project
    * @param projectId the id of the project to edit
-   * @param crId the change request used to do the editing
+   * @param crId the id of the approved change request being applied, or null for a direct edit
    * @param name the new name of the project
    * @param budget the new budget of the project
    * @param summary the new summary of the project
@@ -362,12 +592,12 @@ export default class ProjectsService {
    * @param leadId the new lead of the project
    * @param managerId the new manager of the project
    * @param organizationId the id of the organization the user is currently in
-   * @returns the edited project
+   * @param tx the transaction to run in when applying a change request; a direct edit starts its own
    */
   static async editProject(
     user: User,
     projectId: string,
-    crId: string,
+    crId: string | null,
     name: string,
     budget: number,
     summary: string,
@@ -375,24 +605,47 @@ export default class ProjectsService {
     linkCreateArgs: LinkCreateArgs[],
     leadId: string | null,
     managerId: string | null,
-    organization: Organization
-  ): Promise<Project> {
+    organization: Organization,
+    tx?: PrismaTransactionClient
+  ): Promise<void> {
+    // a direct edit gets its own transaction, so the minor-edit CR, the edit, and its changes save together
+    if (!tx) {
+      return prisma.$transaction((newTx) =>
+        ProjectsService.editProject(
+          user,
+          projectId,
+          crId,
+          name,
+          budget,
+          summary,
+          newDescriptionBullets,
+          linkCreateArgs,
+          leadId,
+          managerId,
+          organization,
+          newTx
+        )
+      );
+    }
     const { userId } = user;
     if (await userHasPermission(userId, organization.organizationId, isGuest))
       throw new AccessDeniedGuestException('edit projects');
 
-    await validateChangeRequestAccepted(crId);
-
     // get the original project so we can compare things
-    const originalProject = await prisma.project.findUnique({
-      where: {
-        projectId
-      },
-      include: {
+    const originalProject = await tx.project.findUnique({
+      where: { projectId },
+      select: {
+        projectId: true,
+        wbsElementId: true,
+        budget: true,
         wbsElement: {
-          include: {
-            links: getLinkQueryArgs(),
-            descriptionBullets: getDescriptionBulletQueryArgs(organization.organizationId)
+          select: {
+            dateDeleted: true,
+            organizationId: true,
+            descriptionBullets: {
+              where: { dateDeleted: null },
+              select: { descriptionId: true, detail: true }
+            }
           }
         }
       }
@@ -404,9 +657,26 @@ export default class ProjectsService {
     if (originalProject.wbsElement.organizationId !== organization.organizationId)
       throw new InvalidOrganizationException('Project');
 
-    const { project: updatedProject } = await updateProjectAndCreateChanges(
+    // only budget and description bullet changes require a change request
+    const needsReview = projectEditNeedsReview(
+      originalProject.budget,
+      budget,
+      originalProject.wbsElement.descriptionBullets.map((bullet) => ({
+        id: bullet.descriptionId,
+        detail: bullet.detail
+      })),
+      newDescriptionBullets.map((bullet) => ({ id: bullet.id, detail: bullet.detail }))
+    );
+
+    if (needsReview) {
+      if (!crId) throw new HttpException(400, 'This edit requires an accepted change request');
+      await validateChangeRequestAccepted(crId, tx);
+    }
+
+    // work out the changes before creating a minor-edit CR, so an edit that changes nothing doesn't create one
+    const projectChanges = await getProjectChanges(
       originalProject.projectId,
-      crId,
+      crId ?? PENDING_CHANGE_REQUEST_ID,
       userId,
       name,
       budget,
@@ -415,13 +685,89 @@ export default class ProjectsService {
       linkCreateArgs,
       leadId,
       managerId,
-      organization.organizationId
+      organization.organizationId,
+      tx
     );
 
-    // return the updated work package
-    return projectTransformer(updatedProject);
+    // a direct edit that changes nothing has nothing to save or record
+    if (!crId && projectChanges.changes.length === 0) return;
+
+    // CR approval passes the approved CR's id; a direct edit gets its own auto-approved change request
+    // so it still shows up in change history
+    const changeRequestId =
+      crId ?? (await createNonMeaningfulChangeRequest(user, originalProject.wbsElementId, organization.organizationId, tx));
+
+    await applyProjectChanges(
+      projectChanges,
+      changeRequestId,
+      userId,
+      name,
+      budget,
+      summary,
+      leadId,
+      managerId,
+      organization.organizationId,
+      tx
+    );
   }
 
+  /**
+   * Replaces the project's teams with the given list of teams.
+   *
+   * @param user the user editing the teams
+   * @param wbsNumber the wbsNumber of the project
+   * @param teamIds the ids of the teams the project should be assigned to
+   * @param organization the organization the user is currently in
+   * @throws if the project isn't found, any team isn't found or is in another organization, or the user doesn't have access
+   */
+  static async editProjectTeams(
+    user: User,
+    wbsNumber: WbsNumber,
+    teamIds: string[],
+    organization: Organization
+  ): Promise<void> {
+    if (!(await userHasPermission(user.userId, organization.organizationId, isAdmin))) {
+      throw new AccessDeniedAdminOnlyException('edit project teams');
+    }
+
+    if (!isProjectWbs(wbsNumber)) throw new HttpException(400, `${wbsPipe(wbsNumber)} is not a valid project WBS #!`);
+
+    const { carNumber, projectNumber, workPackageNumber } = wbsNumber;
+
+    const wbsElement = await prisma.wBS_Element.findUnique({
+      where: {
+        wbsNumber: { carNumber, projectNumber, workPackageNumber, organizationId: organization.organizationId }
+      },
+      select: {
+        dateDeleted: true,
+        project: {
+          select: {
+            projectId: true
+          }
+        }
+      }
+    });
+
+    const project = wbsElement?.project;
+    if (!project) throw new NotFoundException('Project', wbsPipe(wbsNumber));
+    if (wbsElement.dateDeleted) throw new DeletedException('Project', project.projectId);
+
+    const uniqueTeamIds = [...new Set(teamIds)];
+
+    const teams = await prisma.team.findMany({
+      where: { teamId: { in: uniqueTeamIds }, organizationId: organization.organizationId },
+      select: { teamId: true }
+    });
+
+    const missingTeamId = uniqueTeamIds.find((teamId) => !teams.some((team) => team.teamId === teamId));
+    if (missingTeamId) throw new NotFoundException('Team', missingTeamId);
+
+    await prisma.project.update({
+      where: { projectId: project.projectId },
+      data: { teams: { set: uniqueTeamIds.map((teamId) => ({ teamId })) } },
+      select: { projectId: true }
+    });
+  }
   /**
    * Adds or removes the given team to the projects teams depending if it is already assigned to the project or not.
    *
@@ -479,9 +825,8 @@ export default class ProjectsService {
    * @param organizationId the id of the organization the user is currently in
    * @throws if the wbs number does not correspond to a project, the user trying to
    * delete the project is not admin/app-admin, or the project is not found.
-   * @returns the project that is deleted.
    */
-  static async deleteProject(user: User, wbsNumber: WbsNumber, organization: Organization): Promise<Project> {
+  static async deleteProject(user: User, wbsNumber: WbsNumber, organization: Organization): Promise<void> {
     if (!(await userHasPermission(user.userId, organization.organizationId, isAdmin))) {
       throw new AccessDeniedAdminOnlyException('delete projects');
     }
@@ -493,7 +838,7 @@ export default class ProjectsService {
     const dateDeleted: Date = new Date();
     const deletedByUserId = user.userId;
 
-    const deletedProject = await prisma.project.update({
+    await prisma.project.update({
       where: {
         projectId
       },
@@ -521,15 +866,13 @@ export default class ProjectsService {
           }
         }
       },
-      ...getProjectQueryArgs(organization.organizationId)
+      select: { projectId: true }
     });
 
     // need to delete each of the project's work packages as well
     const workPackages = await prisma.work_Package.findMany({
-      where: {
-        projectId
-      },
-      include: { wbsElement: true }
+      where: { projectId },
+      select: { wbsElement: { select: { carNumber: true, projectNumber: true, workPackageNumber: true } } }
     });
 
     await Promise.all(
@@ -538,8 +881,6 @@ export default class ProjectsService {
           await WorkPackagesService.deleteWorkPackage(user, wbsNumOf(workPackage.wbsElement), organization)
       )
     );
-
-    return projectTransformer(deletedProject);
   }
 
   /**
@@ -547,13 +888,15 @@ export default class ProjectsService {
    * @param wbsNumber the project wbs number to be favorited/unfavorited
    * @param user the user who is favoriting/unfavoriting the project
    * @param organizationId the id of the organization the user is currently in
-   * @returns the project that the user has favorited/unfavorited
    * @throws if the project wbs doesn't exist or is not corresponding to a project
    */
-  static async toggleFavorite(wbsNumber: WbsNumber, user: User, organization: Organization): Promise<Project> {
+  static async toggleFavorite(wbsNumber: WbsNumber, user: User, organization: Organization): Promise<void> {
     const project = await ProjectsService.getSingleProjectWithQueryArgs(wbsNumber, organization);
 
-    const favorited = project.favoritedBy.some((currUser) => currUser.userId === user.userId);
+    const favorited =
+      (await prisma.project.count({
+        where: { projectId: project.projectId, favoritedBy: { some: { userId: user.userId } } }
+      })) > 0;
 
     favorited
       ? await prisma.user.update({
@@ -576,8 +919,6 @@ export default class ProjectsService {
             }
           }
         });
-
-    return projectTransformer(project);
   }
 
   /**
@@ -716,9 +1057,13 @@ export default class ProjectsService {
    * @param user the user making the change
    * @param organization the organization
    * @param abbreviation the new abbreviation
-   * @returns the updated project
    */
-  static async setAbbreviation(wbsNum: WbsNumber, user: User, organization: Organization, abbreviation: string) {
+  static async setAbbreviation(
+    wbsNum: WbsNumber,
+    user: User,
+    organization: Organization,
+    abbreviation: string
+  ): Promise<void> {
     const project = await ProjectsService.getSingleProjectWithQueryArgs(wbsNum, organization);
 
     if (!project) throw new NotFoundException('Project', wbsPipe(wbsNum));
@@ -727,15 +1072,11 @@ export default class ProjectsService {
       throw new AccessDeniedAdminOnlyException('set abbreviation');
     }
 
-    const updatedProject = await prisma.project.update({
+    await prisma.project.update({
       where: { projectId: project.projectId },
-      data: {
-        abbreviation
-      },
-      ...getProjectQueryArgs(organization.organizationId)
+      data: { abbreviation },
+      select: { projectId: true }
     });
-
-    return projectTransformer(updatedProject);
   }
 
   /**
@@ -743,9 +1084,8 @@ export default class ProjectsService {
    * @param wbsNum the project
    * @param user the user making the change
    * @param organization the organization
-   * @returns the updated project
    */
-  static async deleteAbbreviation(wbsNum: WbsNumber, user: User, organization: Organization) {
+  static async deleteAbbreviation(wbsNum: WbsNumber, user: User, organization: Organization): Promise<void> {
     const project = await ProjectsService.getSingleProjectWithQueryArgs(wbsNum, organization);
 
     if (!project) throw new NotFoundException('Project', wbsPipe(wbsNum));
