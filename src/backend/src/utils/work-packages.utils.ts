@@ -113,10 +113,17 @@ export const deleteBlockingTemplates = async (workPackageTemplate: WorkPackageTe
   }
 };
 
-export const validateBlockedBys = async (blockedBy: WbsNumber[], organizationId: string): Promise<WBS_Element[]> => {
+export const validateBlockedBys = async (
+  blockedBy: WbsNumber[],
+  organizationId: string,
+  carNumber: number
+): Promise<WBS_Element[]> => {
   blockedBy.forEach((dep: WbsNumber) => {
     if (dep.workPackageNumber === 0) {
       throw new HttpException(400, 'A Project cannot be a Blocker');
+    }
+    if (dep.carNumber !== carNumber) {
+      throw new HttpException(400, 'A Blocker cannot be from a car number different from the carNumber input');
     }
   });
 
