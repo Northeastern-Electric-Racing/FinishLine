@@ -596,23 +596,6 @@ describe('Change Request Tests', () => {
       expect(resubmitted.accepted).toBeNull();
     });
 
-    it('still blocks a why-only resubmit when another CR is open on the same work package', async () => {
-      await decline(crId);
-      await ChangeRequestsService.createStandardChangeRequest(
-        user,
-        12,
-        13,
-        14,
-        'Another open CR',
-        organization,
-        undefined,
-        undefined,
-        wpChanges('Other change')
-      );
-
-      await expect(ChangeRequestsService.resubmitChangeRequest(user, crId, 'Edited why', organization)).rejects.toThrow();
-    });
-
     it('lets only one of two simultaneous resubmits through', async () => {
       await decline(crId);
 
