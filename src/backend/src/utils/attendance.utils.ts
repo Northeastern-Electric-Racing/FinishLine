@@ -22,3 +22,16 @@ export const calculateTeamMemberAttendancePercent = (team: TeamRoster, attendees
   const teamMemberAttendees = [...teamMemberIds].filter((id) => attendeeIds.has(id)).length;
   return teamMemberIds.size > 0 ? (teamMemberAttendees / teamMemberIds.size) * 100 : 0;
 };
+
+/**
+ * Calculates how many of a team's roster (members, leads, and head) attended a meeting.
+ *
+ * @param team the team whose roster defines who is counted
+ * @param attendees the users who attended the meeting
+ * @returns the number of roster members who attended
+ */
+export const calculateTeamMemberAttendanceCount = (team: TeamRoster, attendees: { userId: string }[]): number => {
+  const teamMemberIds = new Set([...team.members.map((m) => m.userId), ...team.leads.map((l) => l.userId), team.headId]);
+  const attendeeIds = new Set(attendees.map((a) => a.userId));
+  return [...teamMemberIds].filter((id) => attendeeIds.has(id)).length;
+};

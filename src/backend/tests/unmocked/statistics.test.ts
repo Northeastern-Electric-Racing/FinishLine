@@ -563,7 +563,7 @@ describe('Statistics Tests', () => {
   });
 
   describe('Attendance Graphs', () => {
-    it('Create graph averages attendance percent by team per session for both sum and average measures, excluding open sessions', async () => {
+    it('Create graph averages attendance count by team per session for both sum and average measures, excluding open sessions', async () => {
       const division = await createTestTeamType('aDivision', orgId);
       const team = await createTestTeam(user.userId, division.teamTypeId, orgId);
       const m1 = await createTestUser(member, orgId);
@@ -574,7 +574,7 @@ describe('Statistics Tests', () => {
         data: { members: { connect: [m1, m2, m3].map((m) => ({ userId: m.userId })) } }
       });
 
-      // 50% attendance: head + m1 out of head + m1 + m2 + m3
+      // 2 attended: head + m1 out of head + m1 + m2 + m3
       await prisma.meeting_Attendance.create({
         data: {
           organizationId: orgId,
@@ -588,7 +588,7 @@ describe('Statistics Tests', () => {
         }
       });
 
-      // 100% attendance
+      // 4 attended
       await prisma.meeting_Attendance.create({
         data: {
           organizationId: orgId,
@@ -643,14 +643,14 @@ describe('Statistics Tests', () => {
         new Date('2024-02-01')
       );
 
-      // attendance percents are always averaged per session, so SUM matches AVG
+      // attendance counts are always averaged per session, so SUM matches AVG
       expect(sumResult.graphData).toStrictEqual([
         {
-          tipLabel: '% Attendance',
+          tipLabel: '# Attendance',
           values: [
             {
               label: team.teamName,
-              value: 75
+              value: 3
             }
           ]
         }
@@ -671,11 +671,11 @@ describe('Statistics Tests', () => {
 
       expect(avgResult.graphData).toStrictEqual([
         {
-          tipLabel: '% Attendance',
+          tipLabel: '# Attendance',
           values: [
             {
               label: team.teamName,
-              value: 75
+              value: 3
             }
           ]
         }
@@ -775,7 +775,7 @@ describe('Statistics Tests', () => {
       const teamBHead = await createTestUser(greenlanternHead, orgId);
       const teamB = await createTestTeam(teamBHead.userId, division.teamTypeId, orgId);
 
-      // team A: 50% attendance
+      // team A: 1 attended
       await prisma.meeting_Attendance.create({
         data: {
           organizationId: orgId,
@@ -832,11 +832,11 @@ describe('Statistics Tests', () => {
 
       expect(result.graphData).toStrictEqual([
         {
-          tipLabel: '% Attendance',
+          tipLabel: '# Attendance',
           values: [
             {
               label: teamA.teamName,
-              value: 50
+              value: 1
             }
           ]
         }
@@ -925,6 +925,273 @@ describe('Statistics Tests', () => {
 
       expect(result.measure).toStrictEqual(Measure.AVG);
       expect(result.carIds).toStrictEqual([]);
+    });
+
+    it('Create graph counts closed sessions in range for attendance by count, excluding open sessions', async () => {
+      const division = await createTestTeamType('aDivision', orgId);
+      const team = await createTestTeam(user.userId, division.teamTypeId, orgId);
+
+      // 2 closed sessions in range
+      await prisma.meeting_Attendance.create({
+        data: {
+          organizationId: orgId,
+          teamId: team.teamId,
+          userCreatedId: user.userId,
+          openedAt: new Date('2024-01-01'),
+          closedAt: new Date('2024-01-01T01:00:00'),
+          slackChannelId: 'aChannel',
+          slackMessageTimestamp: '1',
+          attendees: { connect: [{ userId: user.userId }] }
+        }
+      });
+
+      await prisma.meeting_Attendance.create({
+        data: {
+          organizationId: orgId,
+          teamId: team.teamId,
+          userCreatedId: user.userId,
+          openedAt: new Date('2024-01-08'),
+          closedAt: new Date('2024-01-08T01:00:00'),
+          slackChannelId: 'aChannel',
+          slackMessageTimestamp: '2',
+          attendees: { connect: [{ userId: user.userId }] }
+        }
+      });
+
+      // still open (no closedAt) - must be excluded
+      await prisma.meeting_Attendance.create({
+        data: {
+          organizationId: orgId,
+          teamId: team.teamId,
+          userCreatedId: user.userId,
+          openedAt: new Date('2024-01-15'),
+          closedAt: null,
+          slackChannelId: 'aChannel',
+          slackMessageTimestamp: '3',
+          attendees: { connect: [{ userId: user.userId }] }
+        }
+      });
+
+      // closed, but outside the queried date range - must be excluded
+      await prisma.meeting_Attendance.create({
+        data: {
+          organizationId: orgId,
+          teamId: team.teamId,
+          userCreatedId: user.userId,
+          openedAt: new Date('2020-01-01'),
+          closedAt: new Date('2020-01-01T01:00:00'),
+          slackChannelId: 'aChannel',
+          slackMessageTimestamp: '4',
+          attendees: { connect: [{ userId: user.userId }] }
+        }
+      });
+
+      const result = await StatisticsService.createGraph(
+        user,
+        'New Graph',
+        Graph_Type.ATTENDANCE_BY_COUNT,
+        Measure.AVG,
+        Graph_Display_Type.BAR,
+        organization,
+        [],
+        [],
+        new Date('2023-12-01'),
+        new Date('2024-02-01')
+      );
+
+      expect(result.graphData).toStrictEqual([
+        {
+          tipLabel: '# Sessions',
+          values: [
+            {
+              label: team.teamName,
+              value: 2
+            }
+          ]
+        }
+      ]);
+    });
+
+    it('Create graph includes teams with no sessions as 0 for attendance by count', async () => {
+      const division = await createTestTeamType('aDivision', orgId);
+      const team = await createTestTeam(user.userId, division.teamTypeId, orgId);
+
+      const result = await StatisticsService.createGraph(
+        user,
+        'New Graph',
+        Graph_Type.ATTENDANCE_BY_COUNT,
+        Measure.AVG,
+        Graph_Display_Type.BAR,
+        organization,
+        [],
+        [],
+        new Date('2023-12-01'),
+        new Date('2024-02-01')
+      );
+
+      expect(result.graphData).toStrictEqual([
+        {
+          tipLabel: '# Sessions',
+          values: [
+            {
+              label: team.teamName,
+              value: 0
+            }
+          ]
+        }
+      ]);
+    });
+
+    it('Create graph only shows the selected teams for attendance graphs', async () => {
+      const division = await createTestTeamType('aDivision', orgId);
+      const teamA = await createTestTeam(user.userId, division.teamTypeId, orgId);
+      const teamBHead = await createTestUser(greenlanternHead, orgId);
+      const teamB = await createTestTeam(teamBHead.userId, division.teamTypeId, orgId);
+
+      // team A: 1 session
+      await prisma.meeting_Attendance.create({
+        data: {
+          organizationId: orgId,
+          teamId: teamA.teamId,
+          userCreatedId: user.userId,
+          openedAt: new Date('2024-01-01'),
+          closedAt: new Date('2024-01-01T01:00:00'),
+          slackChannelId: 'aChannel',
+          slackMessageTimestamp: '1',
+          attendees: { connect: [{ userId: user.userId }] }
+        }
+      });
+
+      // team B: 1 session, not selected - must be excluded
+      await prisma.meeting_Attendance.create({
+        data: {
+          organizationId: orgId,
+          teamId: teamB.teamId,
+          userCreatedId: teamBHead.userId,
+          openedAt: new Date('2024-01-08'),
+          closedAt: new Date('2024-01-08T01:00:00'),
+          slackChannelId: 'aChannel',
+          slackMessageTimestamp: '2',
+          attendees: { connect: [{ userId: teamBHead.userId }] }
+        }
+      });
+
+      const result = await StatisticsService.createGraph(
+        user,
+        'New Graph',
+        Graph_Type.ATTENDANCE_BY_COUNT,
+        Measure.AVG,
+        Graph_Display_Type.BAR,
+        organization,
+        [],
+        [],
+        new Date('2023-12-01'),
+        new Date('2024-02-01'),
+        undefined,
+        [teamA.teamId]
+      );
+
+      expect(result.teamIds).toStrictEqual([teamA.teamId]);
+      expect(result.graphData).toStrictEqual([
+        {
+          tipLabel: '# Sessions',
+          values: [
+            {
+              label: teamA.teamName,
+              value: 1
+            }
+          ]
+        }
+      ]);
+    });
+
+    it('Create graph forces no teams for non-attendance graphs', async () => {
+      const division = await createTestTeamType('aDivision', orgId);
+      const team = await createTestTeam(user.userId, division.teamTypeId, orgId);
+
+      const result = await StatisticsService.createGraph(
+        user,
+        'New Graph',
+        Graph_Type.PROJECT_BUDGET_BY_TEAM,
+        Measure.SUM,
+        Graph_Display_Type.BAR,
+        organization,
+        [],
+        [],
+        undefined,
+        undefined,
+        undefined,
+        [team.teamId]
+      );
+
+      expect(result.teamIds).toStrictEqual([]);
+    });
+
+    it('Create graph forces no teams for attendance by division graphs', async () => {
+      const division = await createTestTeamType('aDivision', orgId);
+      const team = await createTestTeam(user.userId, division.teamTypeId, orgId);
+
+      const result = await StatisticsService.createGraph(
+        user,
+        'New Graph',
+        Graph_Type.ATTENDANCE_BY_DIVISION,
+        Measure.AVG,
+        Graph_Display_Type.BAR,
+        organization,
+        [],
+        [],
+        undefined,
+        undefined,
+        undefined,
+        [team.teamId]
+      );
+
+      expect(result.teamIds).toStrictEqual([]);
+    });
+
+    it('Create graph fails if a selected team is archived', async () => {
+      const division = await createTestTeamType('aDivision', orgId);
+      const team = await createTestTeam(user.userId, division.teamTypeId, orgId);
+      await prisma.team.update({ where: { teamId: team.teamId }, data: { dateArchived: new Date() } });
+
+      await expect(
+        async () =>
+          await StatisticsService.createGraph(
+            user,
+            'New Graph',
+            Graph_Type.ATTENDANCE_BY_TEAM,
+            Measure.AVG,
+            Graph_Display_Type.BAR,
+            organization,
+            [],
+            [],
+            undefined,
+            undefined,
+            undefined,
+            [team.teamId]
+          )
+      ).rejects.toThrow(new HttpException(400, 'Cannot add an archived team to a graph'));
+    });
+
+    it('Create graph fails if a selected team does not exist', async () => {
+      const invalidTeamId = 'invalidId';
+      await expect(
+        async () =>
+          await StatisticsService.createGraph(
+            user,
+            'New Graph',
+            Graph_Type.ATTENDANCE_BY_TEAM,
+            Measure.AVG,
+            Graph_Display_Type.BAR,
+            organization,
+            [],
+            [],
+            undefined,
+            undefined,
+            undefined,
+            [invalidTeamId]
+          )
+      ).rejects.toThrow(new NotFoundException('Team', invalidTeamId));
     });
   });
 });

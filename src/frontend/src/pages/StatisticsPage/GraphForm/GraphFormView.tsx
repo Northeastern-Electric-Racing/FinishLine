@@ -1,7 +1,16 @@
 import { Autocomplete, FormControl, FormHelperText, FormLabel, Grid, MenuItem, Select, TextField } from '@mui/material';
 import { Control, Controller, FieldErrors, useWatch } from 'react-hook-form';
 import { DatePicker } from '@mui/x-date-pickers';
-import { Car, GraphDisplayType, GraphFormInput, GraphType, isAttendanceGraphType, Measure, SpecialPermission } from 'shared';
+import {
+  Car,
+  GraphDisplayType,
+  GraphFormInput,
+  GraphType,
+  isAttendanceGraphType,
+  Measure,
+  SpecialPermission,
+  TeamBase
+} from 'shared';
 import { displayEnum } from '../../../utils/pipes';
 import NERAutocomplete from '../../../components/NERAutocomplete';
 import { useEffect, useState } from 'react';
@@ -11,13 +20,15 @@ interface GraphFormViewProps {
   control: Control<GraphFormInput, any>;
   errors: FieldErrors<GraphFormInput>;
   cars: Car[];
+  teams: TeamBase[];
 }
 
-export const GraphFormView: React.FC<GraphFormViewProps> = ({ control, errors, cars }) => {
+export const GraphFormView: React.FC<GraphFormViewProps> = ({ control, errors, cars, teams }) => {
   const [startTimeDatePickerOpen, setStartTimeDatePickerOpen] = useState(false);
   const [endTimeDatePickerOpen, setEndTimeDatePickerOpen] = useState(false);
   const [carMap, setCarMap] = useState(new Map<string, Car>());
-  const isAttendanceGraph = isAttendanceGraphType(useWatch({ control, name: 'graphType' }));
+  const graphType = useWatch({ control, name: 'graphType' });
+  const isAttendanceGraph = isAttendanceGraphType(graphType);
 
   useEffect(() => {
     const tempSet = new Map<string, Car>();
@@ -194,6 +205,36 @@ export const GraphFormView: React.FC<GraphFormViewProps> = ({ control, errors, c
           />
         </FormControl>
       </Grid>
+
+      {isAttendanceGraph && graphType !== GraphType.ATTENDANCE_BY_DIVISION && (
+        <Grid item xs={12}>
+          <FormControl fullWidth>
+            <FormLabel>Select Teams To Show</FormLabel>
+            <Controller
+              name="teamIds"
+              control={control}
+              render={({ field: { onChange, value } }) => {
+                return (
+                  <Autocomplete
+                    isOptionEqualToValue={(option, value) => option.teamId === value.teamId}
+                    filterSelectedOptions
+                    multiple
+                    id="teamSelector"
+                    options={teams}
+                    value={teams.filter((team) => value.includes(team.teamId))}
+                    onChange={(_event, newValue) => onChange(newValue.map((team) => team.teamId))}
+                    getOptionLabel={(option) => option.teamName}
+                    renderInput={(params) => (
+                      <TextField {...params} variant="standard" placeholder="Select Teams (Leave Blank For All Teams)" />
+                    )}
+                  />
+                );
+              }}
+            />
+            <FormHelperText error={!!errors.teamIds}>{errors.teamIds?.message}</FormHelperText>
+          </FormControl>
+        </Grid>
+      )}
 
       {!isAttendanceGraph && (
         <Grid item xs={6}>
