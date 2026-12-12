@@ -240,7 +240,9 @@ const RecruitmentMembershipModal: React.FC<RecruitmentMembershipModalProps> = ({
           <NotesList notes={selectedSummary?.recruitmentNotes} />
         </Box>
         <Box flex="1.2 1 420px" minWidth={0}>
-          {!teamTypeId && <CumulativeSignUpsChart events={signUpEvents} executiveSummary={selectedSummary} />}
+          {!teamTypeId && selectedSummary && (
+            <CumulativeSignUpsChart events={signUpEvents} executiveSummary={selectedSummary} />
+          )}
         </Box>
       </Box>
     );

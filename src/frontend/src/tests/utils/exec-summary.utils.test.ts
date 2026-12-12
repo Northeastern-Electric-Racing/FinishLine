@@ -167,6 +167,11 @@ describe('buildCumulativeSignUps', () => {
     ]);
   });
 
+  it('keeps an event on the first day of the season, whatever its time', () => {
+    const first = [event('first-day', new Date(2025, 8, 1, 0, 0), 4)];
+    expect(buildCumulativeSignUps(first, season).map((e) => e.eventId)).toEqual(['first-day']);
+  });
+
   it('returns nothing when there are no events', () => {
     expect(buildCumulativeSignUps([], season)).toEqual([]);
   });

@@ -6,24 +6,33 @@
 import Box from '@mui/material/Box';
 import Typography from '@mui/material/Typography';
 import { CartesianGrid, Line, LineChart, ReferenceLine, ResponsiveContainer, XAxis, YAxis } from 'recharts';
-import { ExecutiveSummary, NewMemberSignUpEvent } from 'shared';
+import { dbDateToLocalDate, ExecutiveSummary, NewMemberSignUpEvent } from 'shared';
 import { buildCumulativeSignUps } from '../utils/exec-summary.utils';
 import { datePipe } from '../utils/pipes';
 import { useRef, useState } from 'react';
 
 interface CumulativeSignUpsChartProps {
   events: NewMemberSignUpEvent[];
-  executiveSummary?: Pick<ExecutiveSummary, 'seasonStartDate' | 'seasonEndDate'>;
+  executiveSummary: Pick<ExecutiveSummary, 'seasonStartDate' | 'seasonEndDate'>;
 }
 
 const RED = '#ef4345';
+
+const monthlyTicks = (start: number, end: number): number[] => {
+  const ticks: number[] = [];
+  const first = new Date(start);
+  for (let d = new Date(first.getFullYear(), first.getMonth(), 1); d.getTime() <= end; d.setMonth(d.getMonth() + 1)) {
+    if (d.getTime() >= start) ticks.push(d.getTime());
+  }
+  return ticks;
+};
 
 const monthLabel = (timestamp: number) => new Date(timestamp).toLocaleString('en-US', { month: 'short' });
 
 const EventTooltip: React.FC<{ title: string; date: Date; signUps: number }> = ({ title, date, signUps }) => (
   <Box sx={{ backgroundColor: RED, color: 'white', borderRadius: 2, p: 1.5, minWidth: 160, pointerEvents: 'none' }}>
     <Typography fontWeight="bold">{title}</Typography>
-    <Typography fontSize={13}>{datePipe(date)}</Typography>
+    <Typography fontSize={13}>{datePipe(dbDateToLocalDate(date))}</Typography>
     <Typography fontSize={13}>{signUps} # of New Sign-Ups After Event</Typography>
   </Box>
 );
@@ -40,6 +49,11 @@ const CumulativeSignUpsChart: React.FC<CumulativeSignUpsChartProps> = ({ events,
     setHovered(eventId);
   };
   const data = buildCumulativeSignUps(events, executiveSummary).map((e) => ({ ...e, time: e.date.getTime() }));
+  const { seasonStartDate, seasonEndDate } = executiveSummary;
+  const seasonBounds =
+    seasonStartDate && seasonEndDate
+      ? ([dbDateToLocalDate(seasonStartDate).getTime(), dbDateToLocalDate(seasonEndDate).getTime()] as [number, number])
+      : undefined;
   const hoveredEvent = data.find((e) => e.eventId === hovered);
 
   return (
@@ -58,7 +72,9 @@ const CumulativeSignUpsChart: React.FC<CumulativeSignUpsChartProps> = ({ events,
                 dataKey="time"
                 type="number"
                 scale="time"
-                domain={['dataMin', 'dataMax']}
+                domain={seasonBounds ?? ['dataMin', 'dataMax']}
+                ticks={seasonBounds && monthlyTicks(...seasonBounds)}
+                allowDataOverflow
                 tickFormatter={monthLabel}
                 stroke="white"
                 tick={{ fill: 'white', fontSize: 12 }}
