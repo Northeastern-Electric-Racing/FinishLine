@@ -86,7 +86,9 @@ const ReactHookTextField: React.FC<ReactHookTextFieldProps> = ({
           multiline={multiline}
           rows={rows}
           error={!!errorMessage}
-          helperText={errorMessage ? errorMessage.message : maxLength ? `${countWords(value)}/300 words` : undefined}
+          helperText={
+            errorMessage ? errorMessage.message : maxLength ? `${countWords(value)}/${maxLength} words` : undefined
+          }
           disabled={disabled}
         />
       )}

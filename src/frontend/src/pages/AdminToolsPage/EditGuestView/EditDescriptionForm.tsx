@@ -66,7 +66,7 @@ const EditDescriptionForm: React.FC<EditDescriptionFormProps> = ({ organization,
               rows={5}
               multiline
               inputProps={{
-                maxLength: isUnderWordCount(value, 200) ? null : 0
+                maxLength: isUnderWordCount(value, 100) ? null : 0
               }}
               helperText={`${countWords(value)}/100 words`}
               error={!isUnderWordCount(value, 100)}
