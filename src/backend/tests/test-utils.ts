@@ -199,6 +199,7 @@ export const resetUsers = async () => {
   await prisma.dashboard.deleteMany();
   await prisma.bay_Dashboard_Config.deleteMany();
   await prisma.bay_Dashboard_Countdown.deleteMany();
+  await prisma.date_Marker.deleteMany();
   await prisma.organization.deleteMany();
   await prisma.user.deleteMany();
 };
