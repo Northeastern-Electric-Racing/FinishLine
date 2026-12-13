@@ -1,5 +1,12 @@
 import { Box, FormControl, InputLabel, TextField, Typography } from '@mui/material';
-import { dateToMidnightUTC, ProjectGanttItem, GanttProjectTask, BaseWbsElement, GanttWorkPackage } from 'shared';
+import {
+  dateToMidnightUTC,
+  ProjectDetail,
+  ProjectGanttItem,
+  GanttProjectTask,
+  BaseWbsElement,
+  GanttWorkPackage
+} from 'shared';
 import { useEffect, useState } from 'react';
 import dayjs from 'dayjs';
 import LoadingIndicator from '../../../../components/LoadingIndicator';
@@ -46,10 +53,11 @@ export const GanttTimeLineChangeModal = ({ change, handleClose, open, originalPr
   // a moved work package becomes a change request, and approving it overwrites every field from the request, so the
   // fields the chart doesn't change come from the full project as it is now
   const {
-    data: projectDetail,
     isLoading: isLoadingProjectDetail,
+    isFetching: isFetchingProjectDetail,
     isError: projectDetailIsError,
-    error: projectDetailError
+    error: projectDetailError,
+    refetch: refetchProjectDetail
   } = useSingleProject(editedWorkPackages.length > 0 ? project.wbsNum : undefined);
 
   // a failed load shouldn't take over the chart: say so once, and keep the modal open so it can still be cancelled
@@ -102,10 +110,19 @@ export const GanttTimeLineChangeModal = ({ change, handleClose, open, originalPr
 
   const handleSubmit = async () => {
     if (editedWorkPackages.length > 0 && !explanationForChange) return;
-    // without the project, a moved work package's change request would be missing the fields approval overwrites
-    if (editedWorkPackages.length > 0 && !projectDetail) {
-      toast.error(`Couldn't load the project, so moved work packages can't be saved`);
-      return;
+
+    // fetched again now rather than trusting the copy from when the modal opened
+    // the old copy can be cached/out of date and approving a CR rewrites all its fields which would undo newer edits
+    let currentProject: ProjectDetail | undefined;
+    if (editedWorkPackages.length > 0) {
+      const { data, isError } = await refetchProjectDetail();
+      // a failed fetch is already reported by the load-failure toast above
+      if (isError) return;
+      if (!data) {
+        toast.error(`Couldn't load the project, so moved work packages can't be saved`);
+        return;
+      }
+      currentProject = data;
     }
 
     try {
@@ -113,7 +130,7 @@ export const GanttTimeLineChangeModal = ({ change, handleClose, open, originalPr
       // edits that work package. Only the dates come from the chart
       let createdChangeRequestCount = 0;
       for (const workPackage of editedWorkPackages) {
-        const current = projectDetail?.workPackages.find((wp) => wp.id === workPackage.id);
+        const current = currentProject?.workPackages.find((wp) => wp.id === workPackage.id);
         if (!current) {
           toast.error(`Failed to request a change for ${workPackage.name}: it's no longer on the project`);
           continue;
@@ -238,7 +255,8 @@ export const GanttTimeLineChangeModal = ({ change, handleClose, open, originalPr
     <NERDraggableFormModal
       open={open}
       title={(change.element as BaseWbsElement).name ?? (change.element as GanttProjectTask).title}
-      disableSuccessButton={editedWorkPackages.length > 0 && !explanationForChange}
+      // also while the project is being fetched, so a second click can't send the change requests twice
+      disableSuccessButton={(editedWorkPackages.length > 0 && !explanationForChange) || isFetchingProjectDetail}
       handleSubmit={handleSubmit}
       onHide={() => handleClose(true)}
     >
