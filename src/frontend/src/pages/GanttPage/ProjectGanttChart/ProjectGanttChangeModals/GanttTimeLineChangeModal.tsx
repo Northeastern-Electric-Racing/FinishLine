@@ -1,4 +1,4 @@
-import { Box, FormControl, InputLabel, TextField, Typography } from '@mui/material';
+import { Alert, Box, FormControl, InputLabel, TextField, Typography } from '@mui/material';
 import {
   dateToMidnightUTC,
   ProjectDetail,
@@ -7,7 +7,7 @@ import {
   BaseWbsElement,
   GanttWorkPackage
 } from 'shared';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import dayjs from 'dayjs';
 import LoadingIndicator from '../../../../components/LoadingIndicator';
 import { useCreateStandardChangeRequest } from '../../../../hooks/change-requests.hooks';
@@ -53,27 +53,39 @@ export const GanttTimeLineChangeModal = ({ change, handleClose, open, originalPr
   // a moved work package becomes a change request, and approving it overwrites every field from the request, so the
   // fields the chart doesn't change come from the full project as it is now
   const {
+    data: projectDetail,
     isLoading: isLoadingProjectDetail,
-    isFetching: isFetchingProjectDetail,
     isError: projectDetailIsError,
     error: projectDetailError,
+    isFetching: isFetchingProjectDetail,
     refetch: refetchProjectDetail
   } = useSingleProject(editedWorkPackages.length > 0 ? project.wbsNum : undefined);
 
-  // a failed load shouldn't take over the chart: say so once, and keep the modal open so it can still be cancelled
-  useEffect(() => {
-    if (projectDetailIsError) {
-      toast.error(`Couldn't load the project, so moved work packages can't be saved: ${projectDetailError?.message}`);
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [projectDetailIsError, projectDetailError]);
-
+  // display a failed load inside the modal rather than an error page to keep Cancel button accessible
+  if (projectDetailIsError) {
+    return (
+      <NERDraggableFormModal
+        open={open}
+        title={project.name}
+        disableSuccessButton
+        handleSubmit={() => {}}
+        onHide={() => handleClose(true)}
+      >
+        <Box sx={{ padding: 2 }}>
+          <Alert severity="error">
+            Couldn't load the project, so moved work packages can't be saved: {projectDetailError?.message}
+          </Alert>
+        </Box>
+      </NERDraggableFormModal>
+    );
+  }
   if (
     isLoadingWorkPackageCreate ||
     isLoadingTaskCreate ||
     isLoadingTaskEdit ||
     isLoadingChangeRequest ||
-    isLoadingProjectDetail
+    isLoadingProjectDetail ||
+    (editedWorkPackages.length > 0 && !projectDetail)
   )
     return <LoadingIndicator />;
 
@@ -116,7 +128,7 @@ export const GanttTimeLineChangeModal = ({ change, handleClose, open, originalPr
     let currentProject: ProjectDetail | undefined;
     if (editedWorkPackages.length > 0) {
       const { data, isError } = await refetchProjectDetail();
-      // a failed fetch is already reported by the load-failure toast above
+      // a failed fetch re-renders the modal with its load error
       if (isError) return;
       if (!data) {
         toast.error(`Couldn't load the project, so moved work packages can't be saved`);
