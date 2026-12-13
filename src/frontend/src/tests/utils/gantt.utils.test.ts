@@ -17,6 +17,7 @@ import {
   getHeaderGroups,
   getGanttDateBounds,
   getRetroBoxBottomEdges,
+  getRetroBoxOutlinePath,
   formatColumnLabel,
   formatGroupLabel,
   GanttTimeUnit,
@@ -411,5 +412,52 @@ describe('getRetroBoxBottomEdges', () => {
       { left: 0, width: 50 },
       { left: 100, width: 100 }
     ]);
+  });
+});
+
+describe('getRetroBoxOutlinePath', () => {
+  // a 100 x 24 box with 4px corners
+  const top = 'L 0 4 A 4 4 0 0 1 4 0 L 96 0 A 4 4 0 0 1 100 4';
+
+  it('leaves the bottom open, with square bottom corners, when the bar is right under the box', () => {
+    expect(getRetroBoxOutlinePath(100, 24, [], 4)).toBe(`M 0 24 ${top} L 100 24`);
+  });
+
+  it('closes the box with all four corners rounded when the bar has moved away', () => {
+    expect(getRetroBoxOutlinePath(100, 24, [{ left: 0, width: 100 }], 4)).toBe(
+      `M 96 24 L 4 24 A 4 4 0 0 1 0 20 ${top} L 100 20 A 4 4 0 0 1 96 24`
+    );
+  });
+
+  it('rounds only the bottom-left corner when the bar starts later', () => {
+    expect(getRetroBoxOutlinePath(100, 24, [{ left: 0, width: 30 }], 4)).toBe(
+      `M 30 24 L 4 24 A 4 4 0 0 1 0 20 ${top} L 100 24`
+    );
+  });
+
+  it('rounds only the bottom-right corner when the bar ends earlier', () => {
+    expect(getRetroBoxOutlinePath(100, 24, [{ left: 70, width: 30 }], 4)).toBe(
+      `M 0 24 ${top} L 100 20 A 4 4 0 0 1 96 24 L 70 24`
+    );
+  });
+
+  it('rounds both bottom corners when the bar sits inside the box', () => {
+    expect(
+      getRetroBoxOutlinePath(
+        100,
+        24,
+        [
+          { left: 0, width: 30 },
+          { left: 70, width: 30 }
+        ],
+        4
+      )
+    ).toBe(`M 30 24 L 4 24 A 4 4 0 0 1 0 20 ${top} L 100 20 A 4 4 0 0 1 96 24 L 70 24`);
+  });
+
+  it('only rounds a bottom corner as much as the edge leading into it is long', () => {
+    expect(getRetroBoxOutlinePath(100, 24, [{ left: 0, width: 2 }], 4)).toBe(
+      `M 2 24 L 2 24 A 2 2 0 0 1 0 22 ${top} L 100 24`
+    );
   });
 });

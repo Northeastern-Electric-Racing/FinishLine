@@ -6,7 +6,14 @@
 import { render, screen, fireEvent } from '../../test-support/test-utils';
 import { ArcherContainer } from 'react-archer';
 import GanttTaskBarDisplay from '../../../pages/GanttPage/GanttChart/GanttChartComponents/GanttTaskBar/GanttTaskBarDisplay';
-import { GanttTask, GanttTimeWindow, getElementPositionPx, getGanttScale } from '../../../utils/gantt.utils';
+import { RETRO_BOX_HEIGHT_PX } from '../../../pages/GanttPage/GanttChart/GanttChartComponents/GanttTaskBar/GanttTaskBarDisplayStyles';
+import {
+  GanttTask,
+  GanttTimeWindow,
+  getElementPositionPx,
+  getGanttScale,
+  getRetroBoxOutlinePath
+} from '../../../utils/gantt.utils';
 
 // dates arrive on the page as local midnight
 const scale = getGanttScale(new Date(2026, 0, 5), new Date(2026, 3, 6), GanttTimeWindow.Month);
@@ -60,30 +67,27 @@ describe('GanttTaskBarDisplay retrospective bracket', () => {
     expect(bracket.style.width).toBe(`${width}px`);
   });
 
-  it('draws its top and sides, and leaves the bottom to the edge pieces', () => {
-    renderBar(retroTask);
-    const bracket = screen.getByTestId('retro-bracket');
-    expect(bracket.style.borderTop).toContain('dotted');
-    expect(bracket.style.borderLeft).toContain('dotted');
-    expect(bracket.style.borderRight).toContain('dotted');
-    expect(bracket.style.borderBottom).toBe('');
-  });
-
-  it('closes the bottom only where the bar is not underneath', () => {
-    // originally 02/02 – 02/16, now 02/09 – 03/02: the bottom edge runs from the box's start to where the bar starts
+  it('draws its outline as one dotted line, only along the bottom where the bar is not underneath', () => {
+    // originally 02/02 – 02/16, now 02/09 – 03/02: the bottom runs from the box's start to where the bar starts
     renderBar(retroTask);
     const box = getElementPositionPx(originalStart, originalEnd, scale);
     const bar = getElementPositionPx(retroTask.start, retroTask.end, scale);
 
-    const [edge, ...others] = screen.getAllByTestId('retro-bracket-bottom-edge');
-    expect(others).toHaveLength(0);
-    expect(edge.style.borderBottom).toContain('dotted');
-    expect(edge.style.width).toBe(`${bar.left - box.left}px`);
+    const outline = screen.getByTestId('retro-bracket-outline');
+    expect(outline.getAttribute('d')).toBe(
+      getRetroBoxOutlinePath(box.width, RETRO_BOX_HEIGHT_PX, [{ left: 0, width: bar.left - box.left }], 4)
+    );
+    expect(outline.getAttribute('stroke-dasharray')).toBe('0 5');
+    expect(outline.getAttribute('stroke-linecap')).toBe('round');
   });
 
-  it('has no bottom edge when the bar sits right under it', () => {
+  it('has no bottom when the bar sits right under it', () => {
     renderBar(buildTask({ retro: { comparativeStart: new Date(2026, 1, 9), comparativeEnd: new Date(2026, 2, 2) } }));
-    expect(screen.queryByTestId('retro-bracket-bottom-edge')).not.toBeInTheDocument();
+    const box = getElementPositionPx(new Date(2026, 1, 9), new Date(2026, 2, 2), scale);
+
+    expect(screen.getByTestId('retro-bracket-outline').getAttribute('d')).toBe(
+      getRetroBoxOutlinePath(box.width, RETRO_BOX_HEIGHT_PX, [], 4)
+    );
   });
 
   it('lets the mouse pass through to the bars underneath', () => {
@@ -106,7 +110,7 @@ describe('GanttTaskBarDisplay retrospective bracket', () => {
     renderBar(retroTask);
     const label = screen.getByText('Original: 02/02/2026 – 02/16/2026');
 
-    expect(label).toHaveStyle({ width: 'fit-content', position: 'relative' });
+    expect(label).toHaveStyle({ width: 'fit-content', position: 'relative', marginLeft: '3px' });
     expect(getComputedStyle(label).backgroundColor).not.toMatch(/^$|transparent|rgba\(0, 0, 0, 0\)/);
   });
 

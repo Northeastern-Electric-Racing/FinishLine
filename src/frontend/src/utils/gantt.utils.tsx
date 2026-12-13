@@ -316,6 +316,46 @@ export const getRetroBoxBottomEdges = (
 };
 
 /**
+ * The SVG path for a retrospective box's outline: the top and both sides, plus the bottom edges from
+ * getRetroBoxBottomEdges. Every corner where two drawn lines meet is rounded; a side with no bottom edge under it stops
+ * square, on top of the bar. Every bottom edge starts at the box's left corner or ends at its right one, so the outline
+ * is always one continuous line
+ */
+export const getRetroBoxOutlinePath = (
+  width: number,
+  height: number,
+  bottomEdges: { left: number; width: number }[],
+  radius: number
+): string => {
+  const r = Math.min(radius, width / 2, height / 2);
+  const leftEdge = bottomEdges.find((edge) => edge.left === 0);
+  const rightEdge = bottomEdges.find((edge) => edge.left + edge.width === width);
+  // a bottom corner is only as round as the edge leading into it is long
+  const leftR = leftEdge ? Math.min(r, leftEdge.width) : 0;
+  const rightR = rightEdge ? Math.min(r, rightEdge.width) : 0;
+  const isClosed = !!leftEdge && leftEdge === rightEdge;
+
+  const path: string[] = [];
+  // up the left side, starting from the end of the left bottom edge if there is one
+  if (leftEdge) {
+    path.push(`M ${isClosed ? width - rightR : leftEdge.width} ${height}`);
+    path.push(`L ${leftR} ${height}`, `A ${leftR} ${leftR} 0 0 1 0 ${height - leftR}`);
+  } else {
+    path.push(`M 0 ${height}`);
+  }
+  // across the top
+  path.push(`L 0 ${r}`, `A ${r} ${r} 0 0 1 ${r} 0`, `L ${width - r} 0`, `A ${r} ${r} 0 0 1 ${width} ${r}`);
+  // down the right side, finishing along the right bottom edge if there is one
+  if (rightEdge) {
+    path.push(`L ${width} ${height - rightR}`, `A ${rightR} ${rightR} 0 0 1 ${width - rightR} ${height}`);
+    if (!isClosed) path.push(`L ${rightEdge.left} ${height}`);
+  } else {
+    path.push(`L ${width} ${height}`);
+  }
+  return path.join(' ');
+};
+
+/**
  * Returns the span of time covered by a group in the top header row, clipped to the chart
  */
 export const getHeaderGroups = (scale: GanttScale): { start: Date; widthPx: number }[] =>
