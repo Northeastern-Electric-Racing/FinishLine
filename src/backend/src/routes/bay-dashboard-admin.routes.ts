@@ -4,6 +4,7 @@ import BayDashboardAdminController from '../controllers/bay-dashboard-admin.cont
 import {
   intMinZero,
   isBayDashboardWidgetSize,
+  isBayDashboardWidgetType,
   isDateOnly,
   isOptionalDateOnly,
   nonEmptyString,
@@ -20,13 +21,17 @@ bayDashboardAdminRouter.get('/admin', BayDashboardAdminController.getCurrentBayD
 
 bayDashboardAdminRouter.get('/admin/widgets', BayDashboardAdminController.getAvailableWidgets);
 
+bayDashboardAdminRouter.get('/admin/rotation-settings', BayDashboardAdminController.getBayDashboardRotations);
+
 bayDashboardAdminRouter.post(
   '/admin/save',
   body('slots').isArray(),
   intMinZero(body('slots.*.position')),
   isBayDashboardWidgetSize(body('slots.*.size')),
-  body('slots.*.widget').optional().isObject(),
-  body('slots.*.widget.text').optional({ nullable: true }).isString(),
+  body('slots.*.widgets').optional().isArray(),
+  body('slots.*.widgets.*').isObject(),
+  isBayDashboardWidgetType(body('slots.*.widgets.*.type')),
+  body('slots.*.widgets.*.text').optional({ nullable: true }).isString(),
   validateInputs,
   BayDashboardAdminController.saveBayDashboardConfig
 );

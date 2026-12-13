@@ -9,6 +9,7 @@ import {
   AvailableBayDashboardWidgets,
   BayDashboardConfig,
   BayDashboardCountdown,
+  BayDashboardRotation,
   BayDashboardCountdownCreateArgs,
   BayDashboardSlotCreateArgs,
   dateToMidnightUTC,
@@ -93,6 +94,15 @@ export const saveBayDashboardConfig = (slots: BayDashboardSlotCreateArgs[]) => {
 export const getBayDashboardCountdowns = (slug: string) => {
   return axios.get<BayDashboardCountdown[]>(apiUrls.bayDashboardCountdowns(slug), {
     transformResponse: (data) => JSON.parse(data).map(bayDashboardCountdownTransformer)
+  });
+};
+
+/**
+ * Gets the rotation time for each widget size on the organizations bay dashboard
+ */
+export const getBayDashboardRotations = () => {
+  return axios.get<BayDashboardRotation[]>(apiUrls.bayDashboardRotationSettings(), {
+    transformResponse: (data) => JSON.parse(data)
   });
 };
 

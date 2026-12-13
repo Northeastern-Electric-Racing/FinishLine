@@ -61,7 +61,7 @@ export interface BayDashboardWidgetCreateArgs {
 export interface BayDashboardSlotCreateArgs {
   size: BayDashboardWidgetSize;
   position: number;
-  widget?: BayDashboardWidgetCreateArgs;
+  widgets?: BayDashboardWidgetCreateArgs[];
 }
 
 export interface BayDashboardConfig {
@@ -90,6 +90,11 @@ export interface BayDashboardCountdownCreateArgs {
   startDate: Date;
   endDate?: Date;
   isPrimary: boolean;
+}
+
+export interface BayDashboardRotation {
+  size: BayDashboardWidgetSize;
+  rotationSeconds: number;
 }
 
 /**
