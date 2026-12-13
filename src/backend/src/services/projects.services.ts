@@ -83,6 +83,7 @@ export default class ProjectsService {
         ...getBaseProjectQueryArgs().select,
         workPackages: {
           where: { wbsElement: { dateDeleted: null } },
+          orderBy: { wbsElement: { workPackageNumber: 'asc' } },
           select: {
             ...getBaseWorkPackageQueryArgs().select,
             wbsElement: {
@@ -107,7 +108,7 @@ export default class ProjectsService {
                 ...getBaseTaskQueryArgs().select,
                 startDate: true,
                 createdBy: getBaseUserQueryArgs(),
-                blockedBy: { select: { taskId: true } }
+                blockedBy: { where: { dateDeleted: null }, select: { taskId: true } }
               }
             }
           }
@@ -316,6 +317,7 @@ export default class ProjectsService {
         },
         workPackages: {
           where: { wbsElement: { dateDeleted: null } },
+          orderBy: { wbsElement: { workPackageNumber: 'asc' } },
           select: {
             ...getBaseWorkPackageQueryArgs().select,
             wbsElement: {
