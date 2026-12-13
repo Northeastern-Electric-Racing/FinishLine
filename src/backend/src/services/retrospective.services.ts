@@ -1,10 +1,5 @@
 import prisma from '../prisma/prisma.js';
-import {
-  calculateProjectOriginalEndDate,
-  calculateProjectOriginalStartDate,
-  RetrospectiveProject,
-  RetrospectiveWorkPackage
-} from 'shared';
+import { RetrospectiveProject, RetrospectiveWorkPackage } from 'shared';
 import {
   getBaseProjectQueryArgs,
   getDesignReviewMarkerQueryArgs,
@@ -37,19 +32,26 @@ const applyScheduleChanges = (
     originalDuration: workPackage.duration
   };
 
-  const durationChanges = changes.filter(({ detail }) => /^(added|changed) duration/i.test(detail));
-  const startChanges = changes.filter(({ detail }) => /^(added|changed) start date/i.test(detail));
+  // a change only counts if its values can be read
+  // a change with no dates is skipped rather than turning the schedule into an invalid date or duration
+  const isDuration = (value?: string) => value !== undefined && Number.isFinite(parseFloat(value));
+  const isDate = (value?: string) => value !== undefined && !isNaN(new Date(value).getTime());
+  const readable = (pattern: RegExp, isValue: (value?: string) => boolean) =>
+    changes.filter(({ detail }) => pattern.test(detail) && isValue(detail.split('"')[1]));
+
+  const durationChanges = readable(/^(added|changed) duration/i, isDuration);
+  const startChanges = readable(/^(added|changed) start date/i, isDate);
 
   // split on quotes: [prefix, original, ' to ', new, '']
   const [firstDuration] = durationChanges;
   if (firstDuration) schedule.originalDuration = parseFloat(firstDuration.detail.split('"')[1]);
   const lastDuration = durationChanges.at(-1)?.detail.split('"');
-  if (lastDuration && lastDuration.length > 3) schedule.duration = parseFloat(lastDuration[3]);
+  if (lastDuration && isDuration(lastDuration[3])) schedule.duration = parseFloat(lastDuration[3]);
 
   const [firstStart] = startChanges;
   if (firstStart) schedule.originalStartDate = new Date(firstStart.detail.split('"')[1]);
   const lastStart = startChanges.at(-1)?.detail.split('"');
-  if (lastStart && lastStart.length > 3) schedule.startDate = new Date(lastStart[3]);
+  if (lastStart && isDate(lastStart[3])) schedule.startDate = new Date(lastStart[3]);
 
   return schedule;
 };
@@ -112,8 +114,6 @@ export default class RetrospectiveService {
                 }
               }
             },
-            // unblocked work packages start the chart's dependency trees
-            _count: { select: { blockedBy: { where: { dateDeleted: null } } } },
             events: { where: { dateDeleted: null }, ...getDesignReviewMarkerQueryArgs() }
           }
         }
@@ -133,15 +133,12 @@ export default class RetrospectiveService {
         events: wp.events.map((event) =>
           designReviewMarkerTransformer(event, `${project.wbsElement.name} - ${wp.wbsElement.name}`)
         ),
-        isBlocked: wp._count.blockedBy > 0,
         originalStartDate: wp.originalStartDate,
         originalDuration: wp.originalDuration
       }));
 
       return {
         ...baseProjectTransformer({ ...project, workPackages }),
-        originalStartDate: calculateProjectOriginalStartDate(workPackages),
-        originalEndDate: calculateProjectOriginalEndDate(workPackages),
         tasks: project.wbsElement.tasks.map((task) => ({
           ...baseTaskTransformer(task),
           startDate: task.startDate ?? undefined,

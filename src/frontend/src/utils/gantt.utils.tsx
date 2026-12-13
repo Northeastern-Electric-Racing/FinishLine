@@ -16,7 +16,6 @@ import {
   isWorkPackage,
   ProjectGanttItem,
   RetrospectiveProject,
-  RetrospectiveWorkPackage,
   TaskPriority,
   TaskStatus,
   TeamPreview,
@@ -295,6 +294,69 @@ export const getElementPositionPx = (start: Date, end: Date, scale: GanttScale):
 };
 
 /**
+ * The pieces of a retrospective box's bottom edge, measured from the box's left edge: everywhere along the box that
+ * the element's current bar isn't directly underneath. Where the bar is, the bar itself closes the box
+ */
+export const getRetroBoxBottomEdges = (
+  box: { left: number; width: number },
+  bar: { left: number; width: number }
+): { left: number; width: number }[] => {
+  const boxRight = box.left + box.width;
+  const barRight = bar.left + bar.width;
+  const edges: { left: number; width: number }[] = [];
+
+  // before the bar starts
+  const beforeEnd = Math.min(boxRight, bar.left);
+  if (beforeEnd > box.left) edges.push({ left: 0, width: beforeEnd - box.left });
+
+  // after the bar ends
+  const afterStart = Math.max(box.left, barRight);
+  if (boxRight > afterStart) edges.push({ left: afterStart - box.left, width: boxRight - afterStart });
+
+  return edges;
+};
+
+/**
+ * The SVG path for a retrospective box's outline: the top and both sides, plus the bottom edges from
+ * getRetroBoxBottomEdges. Every corner where two drawn lines meet is rounded; a side with no bottom edge under it stops
+ * square, on top of the bar. Every bottom edge starts at the box's left corner or ends at its right one, so the outline
+ * is always one continuous line
+ */
+export const getRetroBoxOutlinePath = (
+  width: number,
+  height: number,
+  bottomEdges: { left: number; width: number }[],
+  radius: number
+): string => {
+  const r = Math.min(radius, width / 2, height / 2);
+  const leftEdge = bottomEdges.find((edge) => edge.left === 0);
+  const rightEdge = bottomEdges.find((edge) => edge.left + edge.width === width);
+  // a bottom corner is only as round as the edge leading into it is long
+  const leftR = leftEdge ? Math.min(r, leftEdge.width) : 0;
+  const rightR = rightEdge ? Math.min(r, rightEdge.width) : 0;
+  const isClosed = !!leftEdge && leftEdge === rightEdge;
+
+  const path: string[] = [];
+  // up the left side, starting from the end of the left bottom edge if there is one
+  if (leftEdge) {
+    path.push(`M ${isClosed ? width - rightR : leftEdge.width} ${height}`);
+    path.push(`L ${leftR} ${height}`, `A ${leftR} ${leftR} 0 0 1 0 ${height - leftR}`);
+  } else {
+    path.push(`M 0 ${height}`);
+  }
+  // across the top
+  path.push(`L 0 ${r}`, `A ${r} ${r} 0 0 1 ${r} 0`, `L ${width - r} 0`, `A ${r} ${r} 0 0 1 ${width} ${r}`);
+  // down the right side, finishing along the right bottom edge if there is one
+  if (rightEdge) {
+    path.push(`L ${width} ${height - rightR}`, `A ${rightR} ${rightR} 0 0 1 ${width - rightR} ${height}`);
+    if (!isClosed) path.push(`L ${rightEdge.left} ${height}`);
+  } else {
+    path.push(`L ${width} ${height}`);
+  }
+  return path.join(' ');
+};
+
+/**
  * Returns the span of time covered by a group in the top header row, clipped to the chart
  */
 export const getHeaderGroups = (scale: GanttScale): { start: Date; widthPx: number }[] =>
@@ -541,8 +603,6 @@ export const reviveRetrospectiveProject = (project: RetrospectiveProject): Retro
   ...project,
   startDate: reviveOptionalDate(project.startDate),
   endDate: reviveOptionalDate(project.endDate),
-  originalStartDate: reviveOptionalDate(project.originalStartDate),
-  originalEndDate: reviveOptionalDate(project.originalEndDate),
   workPackages: project.workPackages.map((workPackage) => ({
     ...reviveGanttWorkPackage(workPackage),
     originalStartDate: reviveDate(workPackage.originalStartDate)
@@ -883,33 +943,41 @@ export const transformProjectToGanttTask = (
   };
 };
 
-// a retrospective project's work package rows are dependency trees starting from its unblocked work packages
+// a retrospective project is the standard project bar, with the same rows and collapsed preview,
+// plus the original dates of the project and of each of its work packages
 export const transformRetrospectiveProjectToGanttTask = (
   project: RetrospectiveProject,
   hideTasks: boolean = false
 ): GanttTask<BaseWbsElement | GanttProjectTask> => {
-  return {
-    ...transformProjectToGanttTask(project, hideTasks),
-    children: project.workPackages
-      .filter((wp) => !wp.isBlocked)
-      .map((wp) => transformRetrospectiveWorkPackageToGanttTask(wp, project.workPackages)),
-    retro: {
-      comparativeEnd: project.originalEndDate,
-      comparativeStart: project.originalStartDate
-    }
-  };
-};
+  const projectTask = transformProjectToGanttTask(project, hideTasks);
 
-export const transformRetrospectiveWorkPackageToGanttTask = (
-  workPackage: RetrospectiveWorkPackage,
-  allWorkPackages: RetrospectiveWorkPackage[]
-): GanttTask<RetrospectiveWorkPackage> => {
+  // each work package as it was originally scheduled
+  const originalWorkPackages = project.workPackages.map((wp) => ({
+    ...wp,
+    startDate: wp.originalStartDate,
+    endDate: addWeeksToDate(wp.originalStartDate, wp.originalDuration)
+  }));
+
+  // task rows have no original dates, so they're left as is
+  const addOriginalDates = (row: GanttTask<BaseWbsElement | GanttProjectTask>) => {
+    const workPackage = originalWorkPackages.find((wp) => wp.id === row.id);
+    if (!workPackage) return row;
+    return { ...row, retro: { comparativeStart: workPackage.startDate, comparativeEnd: workPackage.endDate } };
+  };
+
+  // the project's original span follows the same rule as its bar (its work packages and all its tasks, even hidden
+  // ones), using the work packages' original dates; tasks have no history, so they count at their current dates.
+  // A project without work packages has no schedule history, so it gets no bracket
+  const originalProject = { ...project, workPackages: originalWorkPackages };
+  const hasHistory = originalWorkPackages.length > 0;
+
   return {
-    ...transformWorkPackageToGanttTask(workPackage, allWorkPackages),
-    blocking: getBlockingGanttTasks(workPackage, allWorkPackages, transformRetrospectiveWorkPackageToGanttTask),
+    ...projectTask,
+    children: projectTask.children.map(addOriginalDates),
+    overlays: projectTask.overlays.map(addOriginalDates),
     retro: {
-      comparativeEnd: addWeeksToDate(workPackage.originalStartDate, workPackage.originalDuration),
-      comparativeStart: workPackage.originalStartDate
+      comparativeStart: hasHistory ? getProjectStartDate(originalProject) : undefined,
+      comparativeEnd: hasHistory ? getProjectEndDate(originalProject) : undefined
     }
   };
 };
@@ -936,7 +1004,7 @@ export const constructCollectionsFromTeamPreviewAndProjects = <T extends BasePro
   const hideTasks = filters.hideTasks ?? false;
 
   return teams.map((team) => ({
-    id: uuidv4(),
+    id: team.teamId, // keeps edit mode stable in each team section
     element: team,
     tasks: filterGanttProjects(projectMap.get(team.teamId) ?? [], filters, searchText, team, reviver).map((project) =>
       projectTransformation(project, hideTasks)
