@@ -819,26 +819,33 @@ export const transformRetrospectiveProjectToGanttTask = (
 ): GanttTask<BaseWbsElement | GanttProjectTask> => {
   const projectTask = transformProjectToGanttTask(project, hideTasks);
 
+  // each work package as it was originally scheduled
+  const originalWorkPackages = project.workPackages.map((wp) => ({
+    ...wp,
+    startDate: wp.originalStartDate,
+    endDate: addWeeksToDate(wp.originalStartDate, wp.originalDuration)
+  }));
+
   // task rows have no original dates, so they're left as is
   const addOriginalDates = (row: GanttTask<BaseWbsElement | GanttProjectTask>) => {
-    const workPackage = project.workPackages.find((wp) => wp.id === row.id);
+    const workPackage = originalWorkPackages.find((wp) => wp.id === row.id);
     if (!workPackage) return row;
-    return {
-      ...row,
-      retro: {
-        comparativeStart: workPackage.originalStartDate,
-        comparativeEnd: addWeeksToDate(workPackage.originalStartDate, workPackage.originalDuration)
-      }
-    };
+    return { ...row, retro: { comparativeStart: workPackage.startDate, comparativeEnd: workPackage.endDate } };
   };
+
+  // the project's original span follows the same rule as its bar (its work packages and all its tasks, even hidden
+  // ones), using the work packages' original dates; tasks have no history, so they count at their current dates.
+  // A project without work packages has no schedule history, so it gets no bracket
+  const originalProject = { ...project, workPackages: originalWorkPackages };
+  const hasHistory = originalWorkPackages.length > 0;
 
   return {
     ...projectTask,
     children: projectTask.children.map(addOriginalDates),
     overlays: projectTask.overlays.map(addOriginalDates),
     retro: {
-      comparativeStart: project.originalStartDate,
-      comparativeEnd: project.originalEndDate
+      comparativeStart: hasHistory ? getProjectStartDate(originalProject) : undefined,
+      comparativeEnd: hasHistory ? getProjectEndDate(originalProject) : undefined
     }
   };
 };

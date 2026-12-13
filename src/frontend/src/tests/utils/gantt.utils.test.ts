@@ -358,10 +358,30 @@ describe('Retrospective project rows', () => {
     expect(overlays.map((overlay) => overlay.name)).toEqual(['WP 1', 'WP 2']);
   });
 
-  it("gives the project row the project's original dates", () => {
+  it("gives the project row its work packages' original span", () => {
     expect(transformRetrospectiveProjectToGanttTask(project).retro).toEqual({
       comparativeStart: new Date(2026, 1, 23),
       comparativeEnd: new Date(2026, 2, 23)
+    });
+  });
+
+  // like the project bar itself, so a project whose schedule never changed gets a bracket that matches its bar
+  it("stretches the project's original span to its tasks, even hidden ones", () => {
+    const earlyTask = { ...task, startDate: new Date(2026, 1, 2), deadline: new Date(2026, 3, 6) };
+    const projectWithEarlyTask = { ...project, tasks: [earlyTask] } as RetrospectiveProject;
+
+    const projectRow = transformRetrospectiveProjectToGanttTask(projectWithEarlyTask, true);
+
+    expect(projectRow.retro).toEqual({ comparativeStart: new Date(2026, 1, 2), comparativeEnd: new Date(2026, 3, 6) });
+    expect(projectRow.retro).toEqual({ comparativeStart: projectRow.start, comparativeEnd: projectRow.end });
+  });
+
+  it('gives a project without work packages no bracket', () => {
+    const tasksOnly = { ...project, workPackages: [] } as RetrospectiveProject;
+
+    expect(transformRetrospectiveProjectToGanttTask(tasksOnly).retro).toEqual({
+      comparativeStart: undefined,
+      comparativeEnd: undefined
     });
   });
 });
