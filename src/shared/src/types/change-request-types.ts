@@ -122,4 +122,5 @@ export interface WorkPackageProposedChangesCreateArgs extends WBSProposedChanges
   startDate: string;
   stage?: WorkPackageStage;
   blockedBy: WbsNumber[];
+  timelineChangeFromUnmarkedBlocker?: boolean;
 }

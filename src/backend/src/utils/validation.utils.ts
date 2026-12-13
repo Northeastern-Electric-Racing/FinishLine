@@ -179,6 +179,7 @@ export const workPackageProposedChangesValidators = (base: string) => [
   isWorkPackageStageOrNone(workPackageProposedChangesExists(body(`${base}.stage`).optional())),
   isDateOnly(workPackageProposedChangesExists(body(`${base}.startDate`))),
   intMinZero(workPackageProposedChangesExists(body(`${base}.duration`))),
+  body(`${base}.timelineChangeFromUnmarkedBlocker`).optional().isBoolean(),
   workPackageProposedChangesExists(body(`${base}.blockedBy`)).isArray(),
   intMinZero(body(`${base}.blockedBy.*.carNumber`)),
   intMinZero(body(`${base}.blockedBy.*.projectNumber`)),

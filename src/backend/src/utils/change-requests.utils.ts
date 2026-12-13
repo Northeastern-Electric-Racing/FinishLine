@@ -506,6 +506,13 @@ export const buildCRDiff = (
       addDiff('Stage', currentWbs.workPackage.stage, proposed.stage);
       addLinkDiffs(currentWbs.links, proposed.links);
       addBulletDiffs(currentWbs.descriptionBullets ?? [], proposed.descriptionBullets);
+      // the flag only counts when the timeline actually changes, same as when it's saved
+      const timelineChanged =
+        formatDateOnly(currentWbs.workPackage.startDate, 'YYYY-MM-DD') !== proposed.startDate ||
+        currentWbs.workPackage.duration !== proposed.duration;
+      if (timelineChanged && proposed.timelineChangeFromUnmarkedBlocker) {
+        lines.push('+ Timeline change from unmarked blocker: Yes');
+      }
     }
   } else if (!currentWbs.project) {
     addDiff('Name', null, proposed.name);

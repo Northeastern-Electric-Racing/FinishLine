@@ -9,6 +9,7 @@ interface CreateChangeRequestModalProps {
   wbsNum: string;
   open: boolean;
   changeRequestFormReturn: ChangeRequestFormReturn;
+  showUnmarkedBlockerCheckbox?: boolean;
 }
 
 const CreateChangeRequestModal: React.FC<CreateChangeRequestModalProps> = ({
@@ -16,7 +17,8 @@ const CreateChangeRequestModal: React.FC<CreateChangeRequestModalProps> = ({
   onHide,
   wbsNum,
   open,
-  changeRequestFormReturn
+  changeRequestFormReturn,
+  showUnmarkedBlockerCheckbox
 }) => {
   return (
     <NERModal open={open} onHide={onHide} title="" hideFormButtons showCloseButton>
@@ -27,6 +29,7 @@ const CreateChangeRequestModal: React.FC<CreateChangeRequestModalProps> = ({
         modalView
         handleCancel={onHide}
         changeRequestFormReturn={changeRequestFormReturn}
+        showUnmarkedBlockerCheckbox={showUnmarkedBlockerCheckbox}
       />
     </NERModal>
   );

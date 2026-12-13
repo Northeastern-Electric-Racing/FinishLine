@@ -18,6 +18,7 @@ import {
 } from '../test-data/users.test-data.js';
 import prisma from '../../src/prisma/prisma.js';
 import { AccessDeniedException, AccessDeniedMemberException } from '../../src/utils/errors.utils.js';
+import { buildCRDiff } from '../../src/utils/change-requests.utils.js';
 import WorkPackagesService from '../../src/services/work-packages.services.js';
 import { calculateEndDate, formatDateOnly, WorkPackageProposedChangesCreateArgs } from 'shared';
 import { vi } from 'vitest';
@@ -778,6 +779,122 @@ describe('Change Request Tests', () => {
       const changes = await prisma.change.findMany({ where: { changeRequestId: cr.crId } });
       expect(changes.length).toBeGreaterThan(0);
     }, 15000);
+
+    describe('unmarked blocker flag', () => {
+      // proposes pushing the work package back two weeks, with the unmarked blocker box set as given
+      const timelineProposal = async (
+        timelineChangeFromUnmarkedBlocker?: boolean
+      ): Promise<WorkPackageProposedChangesCreateArgs> => {
+        const proposal = await renameProposal();
+        return { ...proposal, duration: proposal.duration + 2, timelineChangeFromUnmarkedBlocker };
+      };
+
+      it('saves the flag when the timeline changes and it is checked', async () => {
+        const cr = await ChangeRequestsService.createStandardChangeRequest(
+          user,
+          2,
+          1,
+          1,
+          'blocked by a late work package',
+          organization,
+          undefined,
+          undefined,
+          await timelineProposal(true)
+        );
+
+        expect(cr.workPackageProposedChanges?.timelineChangeFromUnmarkedBlocker).toBe(true);
+      });
+
+      it('saves false when the timeline changes and it is not checked', async () => {
+        const cr = await ChangeRequestsService.createStandardChangeRequest(
+          user,
+          2,
+          1,
+          1,
+          'pushing it back',
+          organization,
+          undefined,
+          undefined,
+          await timelineProposal(false)
+        );
+
+        expect(cr.workPackageProposedChanges?.timelineChangeFromUnmarkedBlocker).toBe(false);
+      });
+
+      it('saves false when the flag is left out', async () => {
+        const cr = await ChangeRequestsService.createStandardChangeRequest(
+          user,
+          2,
+          1,
+          1,
+          'pushing it back',
+          organization,
+          undefined,
+          undefined,
+          await timelineProposal()
+        );
+
+        expect(cr.workPackageProposedChanges?.timelineChangeFromUnmarkedBlocker).toBe(false);
+      });
+
+      it('forces the flag to false when the start date and duration do not change', async () => {
+        // same timeline, only the name changes
+        const proposal = { ...(await renameProposal()), timelineChangeFromUnmarkedBlocker: true };
+
+        const cr = await ChangeRequestsService.createStandardChangeRequest(
+          user,
+          2,
+          1,
+          1,
+          'renaming it',
+          organization,
+          undefined,
+          undefined,
+          proposal
+        );
+
+        expect(cr.workPackageProposedChanges?.timelineChangeFromUnmarkedBlocker).toBe(false);
+      });
+    });
+  });
+
+  describe('buildCRDiff', () => {
+    // an existing work package starting 2026-01-05 and running 3 weeks
+    const currentWbs = {
+      name: 'WP',
+      leadId: null,
+      managerId: null,
+      links: [],
+      workPackage: { startDate: new Date('2026-01-05'), duration: 3, stage: null },
+      descriptionBullets: []
+    };
+
+    const proposal = (
+      startDate: string,
+      timelineChangeFromUnmarkedBlocker: boolean
+    ): WorkPackageProposedChangesCreateArgs => ({
+      name: 'WP',
+      startDate,
+      duration: 3,
+      blockedBy: [],
+      descriptionBullets: [],
+      links: [],
+      timelineChangeFromUnmarkedBlocker
+    });
+
+    it('notes an unmarked blocker when the timeline changes', () => {
+      expect(buildCRDiff(currentWbs, proposal('2026-01-12', true))).toContain(
+        '+ Timeline change from unmarked blocker: Yes'
+      );
+    });
+
+    it('leaves the unmarked blocker out when the timeline did not change', () => {
+      expect(buildCRDiff(currentWbs, proposal('2026-01-05', true))).not.toContain('unmarked blocker');
+    });
+
+    it('leaves the unmarked blocker out when the box is not checked', () => {
+      expect(buildCRDiff(currentWbs, proposal('2026-01-12', false))).not.toContain('unmarked blocker');
+    });
   });
 
   describe('Direct Edits', () => {
