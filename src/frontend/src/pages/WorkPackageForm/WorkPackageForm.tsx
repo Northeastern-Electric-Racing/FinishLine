@@ -1,7 +1,7 @@
 import { WbsNumber, isGuest, isWorkPackageWbs, wbsPipe } from 'shared';
 import WorkPackageFormView, { WorkPackageFormViewPayload } from './WorkPackageFormView';
 import { bulletsToObject } from '../../utils/form';
-import { useSingleWorkPackage } from '../../hooks/work-packages.hooks';
+import { useAllWorkPackages, useSingleWorkPackage } from '../../hooks/work-packages.hooks';
 import LoadingIndicator from '../../components/LoadingIndicator';
 import ErrorPage from '../ErrorPage';
 import { useAllMembers } from '../../hooks/users.hooks';
@@ -42,11 +42,27 @@ const WorkPackageForm: React.FC<WorkPackageFormProps> = ({
     isError: wpIsError,
     error: wpError
   } = useSingleWorkPackage(wbsNum, isEdit);
+  // a work package can be blocked by work packages in any project on the same car
+  const {
+    data: allWorkPackages,
+    isLoading: allWorkPackagesIsLoading,
+    isError: allWorkPackagesIsError,
+    error: allWorkPackagesError
+  } = useAllWorkPackages();
 
   if (usersIsError) return <ErrorPage message={usersError.message} />;
   if (projectIsError) return <ErrorPage message={projectError.message} />;
   if (isEdit && wpIsError) return <ErrorPage message={wpError.message} />;
-  if ((isEdit && (wpIsLoading || !workPackage)) || usersIsLoading || !users || projectIsLoading || !project)
+  if (allWorkPackagesIsError) return <ErrorPage message={allWorkPackagesError.message} />;
+  if (
+    (isEdit && (wpIsLoading || !workPackage)) ||
+    usersIsLoading ||
+    !users ||
+    projectIsLoading ||
+    !project ||
+    allWorkPackagesIsLoading ||
+    !allWorkPackages
+  )
     return <LoadingIndicator />;
 
   const defaultValues: WorkPackageFormViewPayload | undefined = workPackage
@@ -66,8 +82,25 @@ const WorkPackageForm: React.FC<WorkPackageFormProps> = ({
   const wbsElement = isEdit && workPackage ? workPackage : project;
 
   const leadOrManagerOptions = users.filter((user) => !isGuest(user.role));
-  const blockedByOptions =
-    project.workPackages.filter((wp) => wp.id !== wbsElement.id).map(blockedByToAutocompleteOption) || [];
+
+  // the current project's work packages and the existing blockers are always included, so a selection never goes
+  // missing even if the global car filter leaves them out of allWorkPackages
+  const sameCarWorkPackages = [
+    ...project.workPackages,
+    ...allWorkPackages.filter((wp) => wp.wbsNum.carNumber === wbsNum.carNumber),
+    ...(workPackage?.blockedBy ?? [])
+  ];
+  const blockedByOptions = Array.from(
+    new Map(
+      sameCarWorkPackages
+        .filter((wp) => !isEdit || wbsPipe(wp.wbsNum) !== wbsPipe(wbsNum)) // a work package can't block itself
+        .map((wp) => [wbsPipe(wp.wbsNum), wp])
+    ).values()
+  )
+    .sort(
+      (a, b) => a.wbsNum.projectNumber - b.wbsNum.projectNumber || a.wbsNum.workPackageNumber - b.wbsNum.workPackageNumber
+    )
+    .map(blockedByToAutocompleteOption);
 
   return (
     <WorkPackageFormView
