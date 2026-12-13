@@ -11,12 +11,14 @@ import { EXEC_SUMMARY_BACKGROUND, seasonLabel } from '../utils/exec-summary.util
 import {
   useGetAllExecutiveSummaries,
   useGetNewMemberSignUpEvents,
-  useMembershipSummary
+  useMembershipSummary,
+  useTeamAttendance
 } from '../hooks/exec-summaries.hooks';
 import { useAllTeamTypes } from '../hooks/team-types.hooks';
 import ErrorPage from '../pages/ErrorPage';
 import LoadingIndicator from './LoadingIndicator';
 import CumulativeSignUpsChart from './CumulativeSignUpsChart';
+import TeamAttendanceChart from './TeamAttendanceChart';
 
 const OVERALL = 'overall';
 const RED = '#ef4345';
@@ -170,6 +172,13 @@ const RecruitmentMembershipModal: React.FC<RecruitmentMembershipModalProps> = ({
     error: eventsError
   } = useGetNewMemberSignUpEvents();
 
+  const {
+    data: attendance = [],
+    isLoading: attendanceLoading,
+    isError: attendanceIsError,
+    error: attendanceError
+  } = useTeamAttendance(executiveSummaryId, teamTypeId);
+
   const summaries = (allSummaries ?? []).filter((summary) => !summary.dateDeleted);
   const selectedSummary = summaries.find((s) => s.executiveSummaryId === executiveSummaryId);
   const selectedTeamType = teamTypes.find((t) => t.teamTypeId === teamTypeId);
@@ -225,6 +234,8 @@ const RecruitmentMembershipModal: React.FC<RecruitmentMembershipModalProps> = ({
     if (teamTypesIsError) return <ErrorPage message={teamTypesError?.message} />;
     if (metricsIsError) return <ErrorPage message={metricsError?.message} />;
     if (eventsIsError) return <ErrorPage message={eventsError?.message} />;
+    if (attendanceIsError) return <ErrorPage message={attendanceError?.message} />;
+    if (attendanceLoading && teamTypeId) return <LoadingIndicator />;
     if (eventsLoading || summariesLoading || teamTypesLoading || metricsLoading || !metrics) return <LoadingIndicator />;
 
     return (
@@ -240,8 +251,10 @@ const RecruitmentMembershipModal: React.FC<RecruitmentMembershipModalProps> = ({
           <NotesList notes={selectedSummary?.recruitmentNotes} />
         </Box>
         <Box flex="1.2 1 420px" minWidth={0}>
-          {!teamTypeId && selectedSummary && (
-            <CumulativeSignUpsChart events={signUpEvents} executiveSummary={selectedSummary} />
+          {teamTypeId && selectedTeamType ? (
+            <TeamAttendanceChart teamTypeName={selectedTeamType.name} series={attendance} />
+          ) : (
+            selectedSummary && <CumulativeSignUpsChart events={signUpEvents} executiveSummary={selectedSummary} />
           )}
         </Box>
       </Box>
