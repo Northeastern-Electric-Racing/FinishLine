@@ -26,17 +26,6 @@ const GanttTaskBarEdit = <T,>({
           />
         );
       })}
-      {task.blocking.map((blocking) => {
-        return (
-          <GanttTaskBarEdit
-            key={blocking.id}
-            scale={scale}
-            task={blocking}
-            createChange={createChange}
-            onAddTaskPressed={onAddTaskPressed}
-          />
-        );
-      })}
     </>
   );
 };
