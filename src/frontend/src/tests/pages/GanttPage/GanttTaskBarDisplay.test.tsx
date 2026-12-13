@@ -85,6 +85,22 @@ describe('GanttTaskBarDisplay retrospective bracket', () => {
     expect(screen.getByText('02/09/2026 – 03/02/2026')).toBeInTheDocument();
   });
 
+  it('gives the label a background so lines passing behind it are hidden', () => {
+    renderBar(retroTask);
+    const label = screen.getByText('Original: 02/02/2026 – 02/16/2026');
+
+    expect(label).toHaveStyle({ width: 'fit-content', position: 'relative' });
+    expect(getComputedStyle(label).backgroundColor).not.toMatch(/^$|transparent|rgba\(0, 0, 0, 0\)/);
+  });
+
+  it('never squeezes the dates on the bar, so on a short bar they move to a hidden line instead', () => {
+    renderBar(retroTask);
+    const dates = screen.getByText('02/09/2026 – 03/02/2026');
+
+    expect(dates).toHaveStyle({ flexShrink: '0' });
+    expect(dates.parentElement).toHaveStyle({ flexWrap: 'wrap', overflow: 'hidden', height: '2rem' });
+  });
+
   it('has no bracket when the original dates are unknown, but still shows the actual dates', () => {
     renderBar(buildTask({ retro: {} }));
     expect(screen.queryByTestId('retro-bracket')).not.toBeInTheDocument();

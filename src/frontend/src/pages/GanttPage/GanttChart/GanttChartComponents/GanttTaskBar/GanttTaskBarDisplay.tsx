@@ -21,6 +21,7 @@ import {
   RETRO_BRACKET_HEIGHT,
   retroActualDatesStyles,
   retroBracketLabelStyles,
+  retroNameAndDatesStyles,
   taskNameContainerStyles,
   webKitBoxContainerStyles,
   webKitBoxStyles
@@ -144,7 +145,7 @@ const GanttTaskBarDisplay = <T,>({
             data-testid="retro-bracket"
             style={retroBracketStyles(task.retro!.comparativeStart!, task.retro!.comparativeEnd!)}
           >
-            <Typography sx={retroBracketLabelStyles(theme.palette.warning.main)}>
+            <Typography sx={retroBracketLabelStyles(theme.palette.warning.main, theme.palette.background.default)}>
               Original: {datePipe(task.retro!.comparativeStart!)} – {datePipe(task.retro!.comparativeEnd!)}
             </Typography>
           </div>
@@ -190,12 +191,18 @@ const GanttTaskBarDisplay = <T,>({
                     )}
                   </IconButton>
                 )}
-                <Typography variant="body1" sx={taskNameContainerStyles(task)} onClick={onShowChildrenToggle}>
-                  {task.name}
-                </Typography>
-                {task.retro && (
-                  <Typography sx={retroActualDatesStyles(task)} onClick={onShowChildrenToggle}>
-                    {datePipe(task.start)} – {datePipe(task.end)}
+                {task.retro ? (
+                  <Box sx={retroNameAndDatesStyles()}>
+                    <Typography variant="body1" sx={taskNameContainerStyles(task)} onClick={onShowChildrenToggle}>
+                      {task.name}
+                    </Typography>
+                    <Typography sx={retroActualDatesStyles(task)} onClick={onShowChildrenToggle}>
+                      {datePipe(task.start)} – {datePipe(task.end)}
+                    </Typography>
+                  </Box>
+                ) : (
+                  <Typography variant="body1" sx={taskNameContainerStyles(task)} onClick={onShowChildrenToggle}>
+                    {task.name}
                   </Typography>
                 )}
               </div>

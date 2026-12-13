@@ -66,10 +66,14 @@ export const taskNameContainerStyles = <T>(task: GanttTask<T>): CSSProperties =>
 export const RETRO_BRACKET_HEIGHT = '1.5rem';
 
 // the label sits inside the top of the bracket, and runs past its right edge rather than being cut off when the
-// original span is short
-export const retroBracketLabelStyles = (color: string): CSSProperties => {
+// original span is short. Its background covers the bracket's edge and any dependency arrow passing behind it
+export const retroBracketLabelStyles = (color: string, backgroundColor: string): CSSProperties => {
   return {
     color,
+    backgroundColor,
+    width: 'fit-content', // the background covers just the text
+    position: 'relative',
+    zIndex: 3,
     fontSize: '0.75rem',
     lineHeight: 1,
     whiteSpace: 'nowrap',
@@ -77,12 +81,24 @@ export const retroBracketLabelStyles = (color: string): CSSProperties => {
   };
 };
 
-// the actual dates after the name on a retrospective bar; on a short bar they're cut off before the name is
+// the name and actual dates on a retrospective bar share one line the height of the bar. When the dates don't fit
+// whole, they wrap onto a second line that's hidden, so a short bar shows just its name
+export const retroNameAndDatesStyles = (): CSSProperties => {
+  return {
+    display: 'flex',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    height: '2rem',
+    overflow: 'hidden',
+    minWidth: 0
+  };
+};
+
+// the actual dates after the name on a retrospective bar; never squeezed, only shown when they fit
 export const retroActualDatesStyles = <T>(task: GanttTask<T>): CSSProperties => {
   return {
     ...taskNameContainerStyles(task),
     fontSize: '0.75rem',
-    flexShrink: 10,
-    minWidth: 0
+    flexShrink: 0
   };
 };
