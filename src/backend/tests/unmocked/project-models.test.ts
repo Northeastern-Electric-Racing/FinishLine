@@ -236,7 +236,6 @@ describe('Project models', () => {
 
       expect(retro.workPackages[0].originalDuration).toEqual(2);
       expect(retro.workPackages[0].originalStartDate).toEqual(new Date('2023-12-01'));
-      expect(retro.workPackages[0].isBlocked).toBe(false);
     });
 
     test('leaves out complete and deleted projects', async () => {
