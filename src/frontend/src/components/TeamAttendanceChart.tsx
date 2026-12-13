@@ -13,7 +13,12 @@ interface TeamAttendanceChartProps {
 }
 
 const RED = '#ef4345';
-const LINE_COLORS = [RED, '#F28C28', '#E8A0A0', '#9B3425', '#B3B3B3', '#5E9BD6', '#7BC47F', '#C58AE0'];
+
+const colorOf = (teamId: string): string => {
+  let hash = 0;
+  for (let i = 0; i < teamId.length; i++) hash = (hash * 31 + teamId.charCodeAt(i)) >>> 0;
+  return `hsl(${hash % 360}, 65%, 60%)`;
+};
 
 const monthLabel = (timestamp: number) => new Date(timestamp).toLocaleString('en-US', { month: 'short' });
 
@@ -37,8 +42,7 @@ const AttendanceTooltip: React.FC<AttendanceTooltipProps> = ({ active, label, se
   if (!active || label === undefined) return null;
   const rows = series
     .filter((s) => visible.has(s.teamId))
-    .map((s) => ({ teamName: s.teamName, week: s.weeks.find((w) => w.weekStart.getTime() === label) }))
-    .filter((row) => row.week);
+    .map((s) => ({ teamName: s.teamName, week: s.weeks.find((w) => w.weekStart.getTime() === label) }));
   if (rows.length === 0) return null;
 
   return (
@@ -48,7 +52,7 @@ const AttendanceTooltip: React.FC<AttendanceTooltipProps> = ({ active, label, se
       </Typography>
       {rows.map(({ teamName, week }) => (
         <Typography key={teamName} fontSize={13}>
-          • {teamName}: {week!.attended}/{week!.total} ({Math.round(week!.percent)}%)
+          • {teamName}: {week ? `${week.attended}/${week.total} (${Math.round(week.percent)}%)` : 'no meeting'}
         </Typography>
       ))}
     </Box>
@@ -57,7 +61,6 @@ const AttendanceTooltip: React.FC<AttendanceTooltipProps> = ({ active, label, se
 
 const TeamAttendanceChart: React.FC<TeamAttendanceChartProps> = ({ teamTypeName, series }) => {
   const sortedSeries = [...series].sort((a, b) => a.teamName.localeCompare(b.teamName));
-  const colorOf = (teamId: string) => LINE_COLORS[sortedSeries.findIndex((s) => s.teamId === teamId) % LINE_COLORS.length];
 
   const [hidden, setHidden] = useState<Set<string>>(new Set());
   const visible = new Set(sortedSeries.filter((s) => !hidden.has(s.teamId)).map((s) => s.teamId));
@@ -123,7 +126,7 @@ const TeamAttendanceChart: React.FC<TeamAttendanceChartProps> = ({ teamTypeName,
                         dataKey={s.teamId}
                         stroke={colorOf(s.teamId)}
                         strokeWidth={2}
-                        dot={false}
+                        dot
                         connectNulls
                         isAnimationActive={false}
                       />
