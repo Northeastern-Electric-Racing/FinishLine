@@ -95,7 +95,16 @@ const ExecutiveSummaryBudget: React.FC<ExecutiveSummaryBudgetProps> = ({ executi
         : 'Exactly on budget';
 
   return (
-    <Card sx={{ borderRadius: 5, backgroundColor: EXEC_SUMMARY_BACKGROUND, color: 'white', width: '100%', height: '100%', overflowY: 'auto' }}>
+    <Card
+      sx={{
+        borderRadius: 5,
+        backgroundColor: EXEC_SUMMARY_BACKGROUND,
+        color: 'white',
+        width: '100%',
+        height: '100%',
+        overflowY: 'auto'
+      }}
+    >
       <CardContent sx={{ p: 1.5, '&:last-child': { pb: 1.5 } }}>
         <Box display="flex" alignItems="center" justifyContent="center" gap={1} mb={1}>
           <Typography variant="h5" fontWeight="bold">

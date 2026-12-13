@@ -120,7 +120,16 @@ const ExecutiveSummariesPage: React.FC = () => {
           gridTemplateRows={{ lg: 'minmax(0, 1fr) minmax(0, 1fr)' }}
           gridTemplateColumns={{ xs: 'minmax(0, 1fr)', lg: 'minmax(0, 1fr) minmax(0, 1.33fr) minmax(0, 1fr)' }}
         >
-          <Card sx={{ borderRadius: 5, backgroundColor: EXEC_SUMMARY_BACKGROUND, color: 'white', p: 0, width: '100%', overflowY: 'auto' }}>
+          <Card
+            sx={{
+              borderRadius: 5,
+              backgroundColor: EXEC_SUMMARY_BACKGROUND,
+              color: 'white',
+              p: 0,
+              width: '100%',
+              overflowY: 'auto'
+            }}
+          >
             <CardContent sx={{ p: 1.5, '&:last-child': { pb: 1.5 } }}>
               <ExecSummaryOverview executiveSummary={executiveSummary} />
             </CardContent>
