@@ -486,14 +486,16 @@ model Change_Request {
 
 // a review that was cleared because the change request was edited and resubmitted
 model Change_Request_Review {
-  changeRequestReviewId String         @id @default(uuid())
-  changeRequestId       String
-  changeRequest         Change_Request @relation(fields: [changeRequestId], references: [crId], onDelete: Cascade)
-  reviewerId            String
-  reviewer              User           @relation(name: "previousChangeRequestReviews", fields: [reviewerId], references: [userId])
-  accepted              Boolean
-  reviewNotes           String?
-  dateReviewed          DateTime
+  changeRequestReviewId                    String                @id @default(uuid())
+  changeRequestId                          String
+  changeRequest                            Change_Request        @relation(fields: [changeRequestId], references: [crId], onDelete: Cascade)
+  reviewerId                               String
+  reviewer                                 User                  @relation(name: "previousChangeRequestReviews", fields: [reviewerId], references: [userId])
+  accepted                                 Boolean
+  reviewNotes                              String?
+  dateReviewed                             DateTime
+  wbsProposedChanges                       Wbs_Proposed_Changes? @relation(fields: [wbs_Proposed_ChangesWbsProposedChangesId], references: [wbsProposedChangesId])
+  wbs_Proposed_ChangesWbsProposedChangesId String?
 
   @@index([changeRequestId])
 }
@@ -1372,8 +1374,8 @@ model Wbs_Proposed_Changes {
   workPackageProposedChanges       Work_Package_Proposed_Changes? @relation(name: "wpProposedChanges")
   proposedDescriptionBulletChanges Description_Bullet[]           @relation(name: "proposedDescriptionBulletChanges")
   dateDeleted                      DateTime?
-
-  changeRequest Change_Request? @relation("wbsProposedChanges")
+  reviews                          Change_Request_Review[]
+  changeRequest                    Change_Request?                @relation("wbsProposedChanges")
 }
 
 model Project_Proposed_Changes {

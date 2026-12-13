@@ -189,10 +189,16 @@ const changeRequestTransformer = (
     accepted: changeRequest.accepted ?? undefined,
     reviewNotes: changeRequest.reviewNotes ?? undefined,
     previousReviews: changeRequest.previousReviews.map((review) => ({
-      reviewer: userTransformer(review.reviewer),
+      reviewer: review.reviewer,
       accepted: review.accepted,
       reviewNotes: review.reviewNotes ?? undefined,
-      dateReviewed: review.dateReviewed
+      dateReviewed: review.dateReviewed,
+      projectProposedChanges: review.wbsProposedChanges?.projectProposedChanges
+        ? projectProposedChangesTransformer(review.wbsProposedChanges)
+        : undefined,
+      workPackageProposedChanges: review.wbsProposedChanges?.workPackageProposedChanges
+        ? workPackageProposedChangesTransformer(review.wbsProposedChanges.workPackageProposedChanges)
+        : undefined
     })),
     dateImplemented: getDateImplemented(changeRequest),
     implementedChanges: changeRequest.changes.map((change) => ({

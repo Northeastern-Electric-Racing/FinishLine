@@ -24,7 +24,7 @@ import {
   HttpException
 } from '../../src/utils/errors.utils.js';
 import WorkPackagesService from '../../src/services/work-packages.services.js';
-import { WorkPackageProposedChangesCreateArgs } from 'shared';
+import { ProjectProposedChangesCreateArgs, WorkPackageProposedChangesCreateArgs } from 'shared';
 import { vi } from 'vitest';
 import * as slackUtils from '../../src/utils/slack.utils.js';
 import * as popUpUtils from '../../src/utils/pop-up.utils.js';
@@ -513,7 +513,9 @@ describe('Change Request Tests', () => {
         reviewerId: reviewerUser.userId,
         accepted: false,
         reviewNotes: 'Needs work',
-        dateReviewed: declined.dateReviewed
+        dateReviewed: declined.dateReviewed,
+        // the review keeps the proposed changes that were declined
+        wbsProposedChangesId: declined.wbsProposedChangesId
       });
 
       const oldProposedChanges = await prisma.wbs_Proposed_Changes.findUniqueOrThrow({
@@ -522,15 +524,24 @@ describe('Change Request Tests', () => {
       expect(oldProposedChanges.dateDeleted).not.toBeNull();
     });
 
-    it('returns the earlier decline with the change request', async () => {
+    it('returns the earlier decline, and what was declined, with the change request', async () => {
       await decline(crId);
 
-      await ChangeRequestsService.resubmitChangeRequest(user, crId, 'Edited why', organization);
+      await ChangeRequestsService.resubmitChangeRequest(
+        user,
+        crId,
+        'Edited why',
+        organization,
+        undefined,
+        wpChanges('Edited name')
+      );
 
       const shown = await ChangeRequestsService.getChangeRequestByID(crId, organization);
       expect(shown.previousReviews?.map((review) => [review.reviewer.userId, review.accepted, review.reviewNotes])).toEqual([
         [reviewerUser.userId, false, 'Needs work']
       ]);
+      expect(shown.previousReviews?.[0].workPackageProposedChanges?.name).toBe('Original name');
+      expect(shown.workPackageProposedChanges?.name).toBe('Edited name');
     });
 
     it('keeps the existing proposed changes when none are sent', async () => {
@@ -606,6 +617,79 @@ describe('Change Request Tests', () => {
 
       expect(results.filter((result) => result.status === 'fulfilled')).toHaveLength(1);
       expect(await prisma.change_Request_Review.count({ where: { changeRequestId: crId } })).toEqual(1);
+    });
+
+    it('rejects project changes on a change request for a work package', async () => {
+      await decline(crId);
+      const projectChanges: ProjectProposedChangesCreateArgs = {
+        name: 'Project',
+        budget: 0,
+        summary: 'summary',
+        teamIds: [],
+        workPackageProposedChanges: [],
+        descriptionBullets: [],
+        links: []
+      };
+
+      await expect(
+        ChangeRequestsService.resubmitChangeRequest(user, crId, 'Edited why', organization, projectChanges)
+      ).rejects.toThrow(new HttpException(400, 'A change request on a work package can only propose work package changes'));
+    });
+
+    it('rejects a different kind of proposed changes than the change request had', async () => {
+      // proposing a new work package on project 2.1.0, then trying to resubmit it as project changes
+      const newWorkPackageCR = await ChangeRequestsService.createStandardChangeRequest(
+        user,
+        2,
+        1,
+        0,
+        'Add a work package',
+        organization,
+        undefined,
+        undefined,
+        wpChanges('New work package')
+      );
+      await decline(newWorkPackageCR.crId);
+      const projectChanges: ProjectProposedChangesCreateArgs = {
+        name: 'Project',
+        budget: 0,
+        summary: 'summary',
+        teamIds: [],
+        workPackageProposedChanges: [],
+        descriptionBullets: [],
+        links: []
+      };
+
+      await expect(
+        ChangeRequestsService.resubmitChangeRequest(user, newWorkPackageCR.crId, 'Edited why', organization, projectChanges)
+      ).rejects.toThrow(
+        new HttpException(400, 'This change request proposes work package changes, so it can only be resubmitted with those')
+      );
+    });
+
+    it('pings the reviewer who declined it when no reviewers were requested', async () => {
+      // a CR on the work package with no requested reviewer
+      const cr = await ChangeRequestsService.createStandardChangeRequest(
+        user,
+        2,
+        1,
+        1,
+        'Original why',
+        organization,
+        undefined,
+        undefined,
+        wpChanges('Original name')
+      );
+      await decline(cr.crId);
+      const slackSpy = vi.spyOn(slackUtils, 'sendSlackCRResubmittedToThread').mockResolvedValue();
+      const popUpSpy = vi.spyOn(popUpUtils, 'sendCrRequestReviewPopUp').mockResolvedValue();
+
+      await ChangeRequestsService.resubmitChangeRequest(user, cr.crId, 'Edited why', organization);
+
+      const [[, , , slackReviewers]] = slackSpy.mock.calls;
+      expect(slackReviewers.map((reviewer) => reviewer.userId)).toEqual([reviewerUser.userId]);
+      const [[, popUpReviewers]] = popUpSpy.mock.calls;
+      expect(popUpReviewers.map((reviewer) => reviewer.userId)).toEqual([reviewerUser.userId]);
     });
 
     it('rejects guests', async () => {

@@ -1294,8 +1294,8 @@ export default class ChangeRequestsService {
 
   /**
    * Lets the creator of a declined standard change request edit it and resubmit it for review.
-   * Reopens the same CR (same identifier and Slack threads), keeps the decline in its review history,
-   * and re-notifies the requested reviewers.
+   * Reopens the same CR (same identifier and Slack threads), keeps the decline and what was declined in its review history,
+   * and re-notifies the requested reviewers, or the reviewer who declined it if none were requested.
    * @param submitter the user resubmitting (must be the CR's creator)
    * @param crId the id of the declined change request
    * @param why the edited reason for the change
@@ -1304,7 +1304,7 @@ export default class ChangeRequestsService {
    * @param workPackageProposedChanges optional edited work package proposed changes
    * @throws AccessDeniedGuestException if the submitter is a guest
    * @throws AccessDeniedException if the submitter is not the CR's creator
-   * @throws HttpException if the CR is not a standard CR or was not declined
+   * @throws HttpException if the CR is not a standard CR, was not declined, or the edited changes are the wrong kind
    */
   static async resubmitChangeRequest(
     submitter: User,
@@ -1365,9 +1365,20 @@ export default class ChangeRequestsService {
     if (!wbsElement) throw new HttpException(400, 'This change request is not attached to a WBS element');
     if (wbsElement.dateDeleted) throw new DeletedException('WBS Element', wbsPipe(wbsElement));
 
+    const currentChanges = foundCR.wbsProposedChanges;
+
+    if (wbsElement.workPackageNumber !== 0 && projectProposedChanges)
+      throw new HttpException(400, 'A change request on a work package can only propose work package changes');
+    if (currentChanges?.workPackageProposedChanges && projectProposedChanges)
+      throw new HttpException(
+        400,
+        'This change request proposes work package changes, so it can only be resubmitted with those'
+      );
+    if (currentChanges?.projectProposedChanges && workPackageProposedChanges)
+      throw new HttpException(400, 'This change request proposes project changes, so it can only be resubmitted with those');
+
     // when only why is edited the CR keeps its current proposed changes, so the exemption is decided from those
     const sendsNewChanges = !!projectProposedChanges || !!workPackageProposedChanges;
-    const currentChanges = foundCR.wbsProposedChanges;
     const isProjectChangeWithoutNewWorkPackages = sendsNewChanges
       ? projectProposedChanges?.workPackageProposedChanges.length === 0
       : currentChanges?.projectProposedChanges?._count.workPackageProposedChanges === 0;
@@ -1402,9 +1413,16 @@ export default class ChangeRequestsService {
         });
         if (count === 0) throw new HttpException(400, 'Only declined change requests can be resubmitted');
 
-        // keep the decline, so the CR still shows it was declined, edited and then reviewed again
+        // keep the decline and the proposed changes it declined, so the CR still shows what was declined and why
         await tx.change_Request_Review.create({
-          data: { changeRequestId: crId, reviewerId, accepted: false, reviewNotes: foundCR.reviewNotes, dateReviewed }
+          data: {
+            changeRequestId: crId,
+            reviewerId,
+            accepted: false,
+            reviewNotes: foundCR.reviewNotes,
+            dateReviewed,
+            wbsProposedChangesId: foundCR.wbsProposedChangesId
+          }
         });
 
         if (sendsNewChanges) {
@@ -1422,7 +1440,7 @@ export default class ChangeRequestsService {
             workPackageProposedChanges
           );
 
-          // soft-delete the old proposed changes, which are no longer linked to the CR
+          // soft-delete the old proposed changes, which are no longer linked to the CR but stay on the review
           if (foundCR.wbsProposedChangesId) {
             await tx.wbs_Proposed_Changes.update({
               where: { wbsProposedChangesId: foundCR.wbsProposedChangesId },
@@ -1437,8 +1455,11 @@ export default class ChangeRequestsService {
       { timeout: 20000 }
     );
 
-    // notifications only after the transaction commits, since slack messages can't be rolled back
-    const reviewers = await getUsersWithSettings(foundCR.requestedReviewers.map((reviewer) => reviewer.userId));
+    // notifications only after the transaction commits, since slack messages can't be rolled back.
+    // with no requested reviewers, the reviewer who declined it is the one who needs to look again
+    const reviewerIdsToNotify =
+      foundCR.requestedReviewers.length > 0 ? foundCR.requestedReviewers.map((reviewer) => reviewer.userId) : [reviewerId];
+    const reviewers = await getUsersWithSettings(reviewerIdsToNotify);
     await sendSlackCRResubmittedToThread(notificationSlackThreads, crId, foundCR.identifier, reviewers);
     if (reviewers.length > 0) await sendCrRequestReviewPopUp(foundCR, reviewers, organization.organizationId);
   }
