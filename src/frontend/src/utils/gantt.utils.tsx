@@ -5,6 +5,7 @@
 
 import {
   addWeeksToDate,
+  BaseDateMarker,
   BaseProject,
   BaseUser,
   BaseWbsElement,
@@ -371,6 +372,76 @@ export const formatColumnLabel = (columnStart: Date, unit: GanttTimeUnit) =>
 
 export const formatGroupLabel = (groupStart: Date, unit: GanttTimeUnit) =>
   format(groupStart, GANTT_TIME_UNIT_OPS[unit].groupLabel);
+
+// date marker labels are cut off with an ellipsis past this width (about 25 characters)
+export const GANTT_MARKER_LABEL_MAX_WIDTH_PX = 200;
+// space between a marker line and its label
+export const GANTT_MARKER_LABEL_GAP_PX = 4;
+// height of one row of marker labels
+export const GANTT_MARKER_LABEL_ROW_HEIGHT_PX = 20;
+// rough width of one bold caption character, used to guess how wide a label is without measuring it
+const MARKER_LABEL_CHAR_WIDTH_PX = 7.5;
+// left and right padding inside a label
+const MARKER_LABEL_PADDING_PX = 8;
+
+/**
+ * A vertical line on the chart for one day's date markers, with where its labels go
+ */
+export interface GanttDateMarkerLine {
+  dayTime: number; // start of the marker's day, in ms
+  offsetPx: number; // center of the day, in pixels from the start of the chart
+  markers: BaseDateMarker[]; // every marker on this day; their labels stack
+  labelOnLeft: boolean; // true near the end of the chart, so labels don't run past the last column
+  row: number; // first label row this line's labels use, so they don't overlap nearby lines' labels
+}
+
+/**
+ * Returns a guess of how wide a marker's label is, in pixels, from the length of its name
+ */
+export const estimateMarkerLabelWidthPx = (name: string) =>
+  Math.min(name.length * MARKER_LABEL_CHAR_WIDTH_PX + MARKER_LABEL_PADDING_PX, GANTT_MARKER_LABEL_MAX_WIDTH_PX);
+
+/**
+ * Lays out the date markers on the chart: one line per day, labels flipped to the left near the end of the chart,
+ * and each line's labels pushed down to the first rows that don't overlap the labels of lines before it
+ */
+export const getDateMarkerLines = (dateMarkers: BaseDateMarker[], scale: GanttScale): GanttDateMarkerLine[] => {
+  const markersByDay = new Map<number, BaseDateMarker[]>();
+  dateMarkers.forEach((marker) => {
+    const day = startOfDay(marker.date);
+    if (day < scale.start || day >= scale.end) return;
+    markersByDay.set(day.getTime(), [...(markersByDay.get(day.getTime()) ?? []), marker]);
+  });
+
+  // the horizontal span and rows each placed line's labels take up
+  const placed: { left: number; right: number; firstRow: number; lastRow: number }[] = [];
+
+  return [...markersByDay.entries()]
+    .sort(([a], [b]) => a - b)
+    .map(([dayTime, markers]) => {
+      // centered on the day, like the today line
+      const offsetPx = getDateOffsetPx(new Date(dayTime), scale.start, scale.pixelsPerDay) + scale.pixelsPerDay / 2;
+      const labelOnLeft = scale.widthPx - offsetPx < GANTT_MARKER_LABEL_MAX_WIDTH_PX + GANTT_MARKER_LABEL_GAP_PX;
+      const labelWidth = Math.max(...markers.map((marker) => estimateMarkerLabelWidthPx(marker.name)));
+      const left = labelOnLeft ? offsetPx - GANTT_MARKER_LABEL_GAP_PX - labelWidth : offsetPx + GANTT_MARKER_LABEL_GAP_PX;
+      const right = left + labelWidth;
+
+      // lowest row where all of this line's stacked labels fit without touching an earlier line's labels
+      let row = 0;
+      const overlapsPlaced = (firstRow: number) =>
+        placed.some(
+          (other) =>
+            left < other.right + GANTT_MARKER_LABEL_GAP_PX &&
+            other.left < right + GANTT_MARKER_LABEL_GAP_PX &&
+            firstRow <= other.lastRow &&
+            other.firstRow <= firstRow + markers.length - 1
+        );
+      while (overlapsPlaced(row)) row++;
+
+      placed.push({ left, right, firstRow: row, lastRow: row + markers.length - 1 });
+      return { dayTime, offsetPx, markers, labelOnLeft, row };
+    });
+};
 
 /**
  * Returns the earliest start and latest end of the given elements, or today for both if there are none

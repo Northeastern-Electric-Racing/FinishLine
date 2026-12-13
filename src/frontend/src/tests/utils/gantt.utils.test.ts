@@ -24,9 +24,10 @@ import {
   GanttTimeWindow,
   GANTT_MIN_ELEMENT_PX,
   getDrawnEnd,
+  getDateMarkerLines,
   transformRetrospectiveProjectToGanttTask
 } from '../../utils/gantt.utils';
-import { GanttProjectTask, RetrospectiveProject, RetrospectiveWorkPackage, WbsNumber } from 'shared';
+import { BaseDateMarker, GanttProjectTask, RetrospectiveProject, RetrospectiveWorkPackage, WbsNumber } from 'shared';
 
 const exampleWBS1: WbsNumber = {
   carNumber: 0,
@@ -459,5 +460,67 @@ describe('getRetroBoxOutlinePath', () => {
     expect(getRetroBoxOutlinePath(100, 24, [{ left: 0, width: 2 }], 4)).toBe(
       `M 2 24 L 2 24 A 2 2 0 0 1 0 22 ${top} L 100 24`
     );
+  });
+});
+
+describe('Date marker lines', () => {
+  // week view at 1400px is 100px a day; the chart runs Feb 18 to Jun 3, 2026
+  const scale = getGanttScale(new Date(2026, 2, 4), new Date(2026, 4, 20), GanttTimeWindow.Week, 1400);
+  const marker = (name: string, date: Date): BaseDateMarker => ({ dateMarkerId: name, name, date });
+
+  it('draws one line per day in date order, sharing a line for markers on the same day and skipping ones off the chart', () => {
+    const lines = getDateMarkerLines(
+      [
+        marker('comp', new Date(2026, 3, 10)),
+        marker('freeze', new Date(2026, 2, 2, 15)),
+        marker('cost report', new Date(2026, 2, 2)),
+        marker('last year', new Date(2025, 5, 1))
+      ],
+      scale
+    );
+    expect(lines.map((line) => line.markers.map((m) => m.name))).toEqual([['freeze', 'cost report'], ['comp']]);
+    expect(lines[0].offsetPx).toBe(12 * 100 + 50); // 12 days in, centered on the day
+  });
+
+  it('keeps short labels on nearby lines in the same row', () => {
+    const lines = getDateMarkerLines([marker('SES', new Date(2026, 2, 2)), marker('test', new Date(2026, 2, 3))], scale);
+    expect(lines.map((line) => line.row)).toEqual([0, 0]);
+  });
+
+  it("moves a line's labels down a row when they would overlap a nearby label", () => {
+    const lines = getDateMarkerLines(
+      [marker('super super long date marker name', new Date(2026, 2, 2)), marker('test', new Date(2026, 2, 3))],
+      scale
+    );
+    expect(lines.map((line) => line.row)).toEqual([0, 1]);
+  });
+
+  it('moves below every stacked label on a nearby line', () => {
+    const lines = getDateMarkerLines(
+      [
+        marker('design freeze', new Date(2026, 2, 2)),
+        marker('cost report', new Date(2026, 2, 2)),
+        marker('test', new Date(2026, 2, 3))
+      ],
+      scale
+    );
+    expect(lines.map((line) => line.row)).toEqual([0, 2]);
+  });
+
+  it('reuses the top row once the labels are far enough apart', () => {
+    const lines = getDateMarkerLines(
+      [
+        marker('super super long date marker name', new Date(2026, 2, 2)),
+        marker('test', new Date(2026, 2, 3)),
+        marker('comp', new Date(2026, 3, 10))
+      ],
+      scale
+    );
+    expect(lines.map((line) => line.row)).toEqual([0, 1, 0]);
+  });
+
+  it('puts labels on the left of lines near the end of the chart', () => {
+    const lines = getDateMarkerLines([marker('comp', new Date(2026, 4, 10)), marker('end', new Date(2026, 5, 2))], scale);
+    expect(lines.map((line) => line.labelOnLeft)).toEqual([false, true]);
   });
 });

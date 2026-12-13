@@ -70,6 +70,7 @@ import { useCurrentUser } from '../../../hooks/users.hooks';
 import { useGetRetrospectiveTimelines } from '../../../hooks/retrospective.hooks';
 import { useRetrospectiveMode } from '../../../hooks/gantt.hooks';
 import RetrospectiveToggle from './RetrospectiveToggle';
+import { useAllDateMarkers } from '../../../hooks/date-markers.hooks';
 
 const getElementId = (element: BaseWbsElement | GanttProjectTask) => {
   return (element as BaseWbsElement).id ?? (element as GanttProjectTask).taskId;
@@ -97,6 +98,12 @@ const ProjectGanttChartPage: FC = () => {
 
   const { selectedCar, allCars, isLoading: carFilterLoading } = useGlobalCarFilter();
   const { isLoading: teamsIsLoading, isError: teamsIsError, data: teams, error: teamsError } = useAllTeams();
+  const {
+    isLoading: dateMarkersIsLoading,
+    isError: dateMarkersIsError,
+    data: dateMarkers,
+    error: dateMarkersError
+  } = useAllDateMarkers();
   const [searchText, setSearchText] = useState<string>('');
   const [timeWindow, setTimeWindow] = useState<GanttTimeWindow>(DEFAULT_GANTT_TIME_WINDOW);
   // some view windows (Year) never show tasks, regardless of the filter
@@ -217,8 +224,18 @@ const ProjectGanttChartPage: FC = () => {
   if (projectsIsError) return <ErrorPage message={projectsError.message} />;
   if (teamTypesIsError) return <ErrorPage message={teamTypesError.message} />;
   if (teamsIsError) return <ErrorPage message={teamsError.message} />;
+  if (dateMarkersIsError) return <ErrorPage message={dateMarkersError.message} />;
   if (isRetro && retroProjectsIsError) return <ErrorPage message={retroProjectsError.message} />;
-  if (projectsIsLoading || teamTypesIsLoading || teamsIsLoading || carFilterLoading || !teams || !projects || !teamTypes)
+  if (
+    projectsIsLoading ||
+    teamTypesIsLoading ||
+    teamsIsLoading ||
+    carFilterLoading ||
+    dateMarkersIsLoading ||
+    !teams ||
+    !projects ||
+    !teamTypes
+  )
     return <LoadingIndicator />;
   if (isRetro && (retroProjectsIsLoading || !retroProjects)) return <LoadingIndicator />;
 
@@ -745,6 +762,7 @@ const ProjectGanttChartPage: FC = () => {
           timeWindow={timeWindow}
           startDate={startDate}
           endDate={endDate}
+          dateMarkers={dateMarkers}
           // the retrospective view is read-only
           editability={
             isRetro

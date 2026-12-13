@@ -12,9 +12,11 @@ import * as teamHooks from '../../../hooks/teams.hooks';
 import * as teamTypeHooks from '../../../hooks/team-types.hooks';
 import * as userHooks from '../../../hooks/users.hooks';
 import * as retrospectiveHooks from '../../../hooks/retrospective.hooks';
+import * as dateMarkerHooks from '../../../hooks/date-markers.hooks';
 import { RETROSPECTIVE_MODE_STORAGE_KEY } from '../../../hooks/gantt.hooks';
 import ProjectGanttChartPage from '../../../pages/GanttPage/ProjectGanttChart/ProjectGanttChartPage';
 import {
+  BaseDateMarker,
   ProjectGanttItem,
   RetrospectiveProject,
   RetrospectiveWorkPackage,
@@ -128,6 +130,7 @@ describe('ProjectGanttChartPage retrospective toggle', () => {
     vi.spyOn(retrospectiveHooks, 'useGetRetrospectiveTimelines').mockReturnValue(
       mockUseQueryResult<RetrospectiveProject[]>(false, false, [])
     );
+    vi.spyOn(dateMarkerHooks, 'useAllDateMarkers').mockReturnValue(mockUseQueryResult<BaseDateMarker[]>(false, false, []));
   });
 
   afterEach(() => {
