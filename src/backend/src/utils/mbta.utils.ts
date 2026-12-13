@@ -17,10 +17,17 @@ const ORANGE_ROUTE = 'Orange';
 const INBOUND_DIRECTION = 1; // toward Medford/Tufts (Green-E) or Oak Grove (Orange)
 const OUTBOUND_DIRECTION = 0; // toward Heath Street (Green-E) or Forest Hills (Orange)
 
-const DISRUPTIVE_EFFECTS = new Set(['SUSPENSION', 'SHUTTLE', 'NO_SERVICE', 'STATION_CLOSURE']);
+const DISRUPTIVE_EFFECTS = new Set(['SUSPENSION', 'SHUTTLE', 'NO_SERVICE', 'STATION_CLOSURE', 'DELAY']);
 const SKIPPED_SCHEDULE_RELATIONSHIPS = new Set(['CANCELLED', 'SKIPPED']);
 
 type MbtaRoute = typeof GREEN_E_ROUTE | typeof ORANGE_ROUTE;
+
+// every stop ID that matches our station on each line: the parent station plus its platforms.
+// MBTA alerts can name either one, e.g. a one-direction closure often names just the platform.
+const OUR_STOP_IDS_BY_ROUTE: Record<MbtaRoute, Set<string>> = {
+  [GREEN_E_ROUTE]: new Set([NORTHEASTERN_STOP, '70243', '70244']), // Heath Street, Park Street & North
+  [ORANGE_ROUTE]: new Set([RUGGLES_STOP, '70010', '70011']) // Forest Hills, Oak Grove
+};
 
 /**
  * Parts of the MBTA /predictions row we need for the dash
@@ -46,7 +53,7 @@ interface MbtaAlertResource {
     header: string;
     short_header: string | null;
     severity: number;
-    informed_entity: { route?: string }[];
+    informed_entity: { route?: string; stop?: string }[];
   };
 }
 
@@ -64,6 +71,7 @@ interface LineDepartures {
 interface MbtaSnapshot {
   departures: Record<MbtaRoute, LineDepartures>;
   alerts: Record<MbtaRoute, MbtaAlert | null>;
+  fetchedAt: number | null; // when the departures last came from MBTA; null if they never have
 }
 
 // Ensure that a route ID is only either Green-E or Orange, skip the rest
@@ -126,8 +134,8 @@ const groupDepartures = (predictions: MbtaPredictionResource[]): Record<MbtaRout
 };
 
 /**
- * Picks the most severe disruptive alert (suspension, shuttle, no service, station closure) for each line,
- * to determine what to display on the bay dashboard widget.
+ * Picks the most severe disruptive alert (suspension, shuttle, no service, station closure, delay) for each line,
+ * counting only alerts that affect the whole line or our station on it; a closure elsewhere on the line is ignored.
  */
 const pickLineAlerts = (alerts: MbtaAlertResource[]): Record<MbtaRoute, MbtaAlert | null> => {
   const mostSevere: Record<MbtaRoute, MbtaAlertResource | null> = { [GREEN_E_ROUTE]: null, [ORANGE_ROUTE]: null };
@@ -135,8 +143,10 @@ const pickLineAlerts = (alerts: MbtaAlertResource[]): Record<MbtaRoute, MbtaAler
   for (const alert of alerts) {
     if (!DISRUPTIVE_EFFECTS.has(alert.attributes.effect)) continue;
 
-    for (const { route } of alert.attributes.informed_entity) {
+    for (const { route, stop } of alert.attributes.informed_entity) {
       if (!isMbtaTVRoute(route)) continue;
+      // no stop means the whole line is affected; otherwise it has to be our station or one of its platforms
+      if (stop && !OUR_STOP_IDS_BY_ROUTE[route].has(stop)) continue;
       if (alert.attributes.severity > (mostSevere[route]?.attributes.severity ?? -1)) mostSevere[route] = alert;
     }
   }
@@ -148,35 +158,54 @@ const pickLineAlerts = (alerts: MbtaAlertResource[]): Record<MbtaRoute, MbtaAler
 };
 
 /**
- * Cache fetch for upcoming predictions and active alerts for Green-E and Orange line stops.
- * Returns sorted departure times and one alert per line, and runs at most once every 10 seconds.
+ * Fallback for when an MBTA request fails before any snapshot has been cached
+ * (e.g. right after a server restart): no departures and no alerts on either line.
  */
-const fetchMbtaSnapshot = async (): Promise<MbtaSnapshot> => {
+const EMPTY_SNAPSHOT: MbtaSnapshot = {
+  departures: groupDepartures([]),
+  alerts: pickLineAlerts([]),
+  fetchedAt: null
+};
+
+/**
+ * Cache fetch for upcoming predictions and active alerts for Green-E and Orange line stops.
+ * Predictions and alerts are separate requests, so if one fails, that half keeps the previous
+ * snapshot's data and the other half still updates.
+ * Returns sorted departure times and one alert per line, and runs at most once every 10 seconds.
+ * @param _key the cache key, unused but required since lru-cache passes the previous snapshot second
+ * @param previous the last cached snapshot; EMPTY_SNAPSHOT if nothing has been cached yet
+ */
+const fetchMbtaSnapshot = async (_key: string, previous: MbtaSnapshot = EMPTY_SNAPSHOT): Promise<MbtaSnapshot> => {
   const stops = `${NORTHEASTERN_STOP},${RUGGLES_STOP}`;
   const routes = `${GREEN_E_ROUTE},${ORANGE_ROUTE}`;
 
-  // requests are independent, so if alerts fail the TV still shows train times,
-  // and if predictions fail the TV still shows alerts
+  // a failed request resolves to null so it isn't mistaken for "no trains" or "no alerts"
   const [predictions, alerts] = await Promise.all([
     fetchMbtaJson<MbtaPredictionResource>(
       `/predictions?filter[stop]=${stops}&filter[route]=${routes}&sort=departure_time`
     ).catch((error) => {
-      console.error('Failed to fetch MBTA predictions:', error);
-      return [];
+      console.error('Failed to fetch MBTA predictions, keeping previous departures:', error);
+      return null;
     }),
     fetchMbtaJson<MbtaAlertResource>(`/alerts?filter[stop]=${stops}&filter[route]=${routes}&filter[datetime]=NOW`).catch(
       (error) => {
-        console.error('Failed to fetch MBTA alerts:', error);
-        return [];
+        console.error('Failed to fetch MBTA alerts, keeping previous alerts:', error);
+        return null;
       }
     )
   ]);
 
-  return { departures: groupDepartures(predictions), alerts: pickLineAlerts(alerts) };
+  // departures are timestamps, so kept ones still count down and drop off once those trains have departed
+  return {
+    departures: predictions ? groupDepartures(predictions) : previous.departures,
+    alerts: alerts ? pickLineAlerts(alerts) : previous.alerts,
+    fetchedAt: predictions ? Date.now() : previous.fetchedAt // tracks only train times, failed alerts don't affect the times
+  };
 };
 
 /**
- * Holds the latest MBTA snapshot for 10s
+ * Holds the latest MBTA snapshot for 10s.
+ * Expired snapshots stay in the cache until replaced, so fetchMbtaSnapshot can fall back to them.
  */
 const mbtaCache = new LRUCache<string, MbtaSnapshot>({
   max: 1,
@@ -199,15 +228,24 @@ const snapshotToTrains = (snapshot: MbtaSnapshot, now: Date): PublicBayDashboard
     alert: snapshot.alerts[route]
   });
 
-  return { greenLine: toLineStatus(GREEN_E_ROUTE), orangeLine: toLineStatus(ORANGE_ROUTE) };
+  return {
+    greenLine: toLineStatus(GREEN_E_ROUTE),
+    orangeLine: toLineStatus(ORANGE_ROUTE),
+    fetchedAt: snapshot.fetchedAt
+  };
 };
 
 const EMPTY_LINE_STATUS: MbtaLineStatus = { inbound: { seconds: null }, outbound: { seconds: null }, alert: null };
-const NO_TRAINS: PublicBayDashboardMbtaTrains = { greenLine: EMPTY_LINE_STATUS, orangeLine: EMPTY_LINE_STATUS };
+const NO_TRAINS: PublicBayDashboardMbtaTrains = {
+  greenLine: EMPTY_LINE_STATUS,
+  orangeLine: EMPTY_LINE_STATUS,
+  fetchedAt: null
+};
 
 /**
  * Seconds until the next Green Line (E) train at Northeastern University and Orange Line train at Ruggles, in both directions.
- * If MBTA_API_KEY isn't set or MBTA can't be reached, every line comes back with null seconds.
+ * If MBTA_API_KEY isn't set, every line comes back with null seconds. If an MBTA request fails,
+ * the last successful data for that half (times or alerts) is shown instead.
  */
 export const getMbtaTrains = async (): Promise<PublicBayDashboardMbtaTrains> => {
   if (!MBTA_API_KEY) return NO_TRAINS;
