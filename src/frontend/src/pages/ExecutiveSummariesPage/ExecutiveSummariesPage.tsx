@@ -24,6 +24,9 @@ import { routes } from '../../utils/routes';
 import { EXEC_SUMMARY_BACKGROUND } from '../../utils/exec-summary.utils';
 import ErrorPage from '../ErrorPage';
 
+// approximate height of the breadcrumbs, title and tabs above the grid
+const PAGE_HEADER_OFFSET = '136px';
+
 const ExecutiveSummariesPage: React.FC = () => {
   const user = useCurrentUser();
   const [tabValue, setTabValue] = useState<number>(0);
@@ -111,6 +114,10 @@ const ExecutiveSummariesPage: React.FC = () => {
           gap={1}
           pb={1}
           alignItems="stretch"
+          // on large screens fit the grid to the viewport (minus page header) so cards share the height and scroll internally
+          height={{ lg: `calc(100vh - ${PAGE_HEADER_OFFSET})` }}
+          minHeight={{ lg: 0 }}
+          gridTemplateRows={{ lg: 'minmax(0, 1fr) minmax(0, 1fr)' }}
           gridTemplateColumns={{ xs: 'minmax(0, 1fr)', lg: 'minmax(0, 1fr) minmax(0, 1.33fr) minmax(0, 1fr)' }}
         >
           <Card sx={{ borderRadius: 5, backgroundColor: EXEC_SUMMARY_BACKGROUND, color: 'white', p: 0, width: '100%' }}>
