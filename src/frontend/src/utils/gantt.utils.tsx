@@ -591,7 +591,7 @@ export const constructCollectionsFromTeamPreviewAndProjects = <T extends BasePro
   const hideTasks = filters.hideTasks ?? false;
 
   return teams.map((team) => ({
-    id: uuidv4(),
+    id: team.teamId, // keeps edit mode stable in each team section
     element: team,
     tasks: filterGanttProjects(projectMap.get(team.teamId) ?? [], filters, searchText, team, reviver).map((project) =>
       projectTransformation(project, hideTasks)

@@ -81,13 +81,14 @@ export default class RetrospectiveService {
                 ...getBaseTaskQueryArgs().select,
                 startDate: true,
                 createdBy: getBaseUserQueryArgs(),
-                blockedBy: { select: { taskId: true } }
+                blockedBy: { where: { dateDeleted: null }, select: { taskId: true } }
               }
             }
           }
         },
         workPackages: {
           where: { wbsElement: { dateDeleted: null } },
+          orderBy: { wbsElement: { workPackageNumber: 'asc' } },
           select: {
             ...getBaseWorkPackageQueryArgs().select,
             wbsElement: {

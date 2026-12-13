@@ -235,7 +235,16 @@ export const createFinanceTeamAndLead = async (organization?: Organization) => {
     organization.organizationId
   );
 
-  const team = await TeamsService.createTeam(head, 'Finance Team', head.userId, 'Finance Team', '', true, organization);
+  const team = await TeamsService.createTeam(
+    head,
+    'Finance Team',
+    head.userId,
+    'Finance Team',
+    '',
+    true,
+    false,
+    organization
+  );
 
   await TeamsService.setTeamLeads(head, team.teamId, [lead.userId], organization);
 
@@ -802,7 +811,7 @@ export const createTestTaskLabel = async (user: User, organizationId: string, na
 export const createTestTaskWithOrganization = async (user: User, organization?: Organization) => {
   if (!organization) organization = await createTestOrganization();
   const orgId = organization.organizationId;
-  const team = await TeamsService.createTeam(user, 'Test team', user.userId, 'Test', '', false, organization);
+  const team = await TeamsService.createTeam(user, 'Test team', user.userId, 'Test', '', false, false, organization);
   if (!team) throw new Error('Failed to create team');
   const project = await createTestProject(user, organization.organizationId);
   if (!project) throw new Error('Failed to create project');
@@ -1051,7 +1060,7 @@ export const createOpsTeamAndMember = async (organization?: Organization) => {
     organization.organizationId
   );
 
-  const team = await TeamsService.createTeam(head, 'Ops Team', head.userId, 'Ops Team', '', false, organization);
+  const team = await TeamsService.createTeam(head, 'Ops Team', head.userId, 'Ops Team', '', false, true, organization);
 
   await prisma.team.update({
     where: { teamId: team.teamId },
