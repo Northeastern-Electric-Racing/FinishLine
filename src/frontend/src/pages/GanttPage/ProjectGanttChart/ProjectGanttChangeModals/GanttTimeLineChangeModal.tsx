@@ -7,7 +7,7 @@ import {
   BaseWbsElement,
   GanttWorkPackage
 } from 'shared';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import dayjs from 'dayjs';
 import LoadingIndicator from '../../../../components/LoadingIndicator';
 import { useCreateStandardChangeRequest } from '../../../../hooks/change-requests.hooks';
@@ -26,6 +26,14 @@ interface GanttTimeLineChangeModalProps extends GanttRequestChangeModalProps {
 export const GanttTimeLineChangeModal = ({ change, handleClose, open, originalProject }: GanttTimeLineChangeModalProps) => {
   const toast = useToast();
   const [explanationForChange, setExplanationForChange] = useState('');
+  // keep track of changes that have already saved so that pressing Save again after a failure only retries what failed
+  const saved = useRef({
+    changeRequests: new Set<string>(), // moved WPs ids
+    workPackages: new Set<string>(), // new WPs placeholder ids
+    workPackageNumbers: new Map<number, number>(), // new WP placeholder number -> number the server assigned
+    createdTasks: new Set<string>(),
+    editedTasks: new Set<string>()
+  });
   const { isLoading: isLoadingWorkPackageCreate, mutateAsync: createSingleWorkPackage } = useCreateSingleWorkPackage();
   const { isLoading: isLoadingTaskCreate, mutateAsync: createTask } = useCreateTask();
   const { isLoading: isLoadingTaskEdit, mutateAsync: editTask } = useEditTask();
@@ -50,7 +58,7 @@ export const GanttTimeLineChangeModal = ({ change, handleClose, open, originalPr
     }
   });
 
-  // a moved work package becomes a change request, and approving it overwrites every field from the request, so the
+  // a moved WP becomes a CR, and approving it overwrites every field from the request, so the
   // fields the chart doesn't change come from the full project as it is now
   const {
     data: projectDetail,
@@ -125,8 +133,9 @@ export const GanttTimeLineChangeModal = ({ change, handleClose, open, originalPr
 
     // fetched again now rather than trusting the copy from when the modal opened
     // the old copy can be cached/out of date and approving a CR rewrites all its fields which would undo newer edits
+    const workPackagesToRequest = editedWorkPackages.filter((wp) => !saved.current.changeRequests.has(wp.id));
     let currentProject: ProjectDetail | undefined;
-    if (editedWorkPackages.length > 0) {
+    if (workPackagesToRequest.length > 0) {
       const { data, isError } = await refetchProjectDetail();
       // a failed fetch re-renders the modal with its load error
       if (isError) return;
@@ -137,13 +146,15 @@ export const GanttTimeLineChangeModal = ({ change, handleClose, open, originalPr
       currentProject = data;
     }
 
+    let failedCount = 0;
     try {
       // one change request per moved work package, scoped to it like the work package edit form's, so approving it
       // edits that work package. Only the dates come from the chart
       let createdChangeRequestCount = 0;
-      for (const workPackage of editedWorkPackages) {
+      for (const workPackage of workPackagesToRequest) {
         const current = currentProject?.workPackages.find((wp) => wp.id === workPackage.id);
         if (!current) {
+          failedCount++;
           toast.error(`Failed to request a change for ${workPackage.name}: it's no longer on the project`);
           continue;
         }
@@ -163,20 +174,22 @@ export const GanttTimeLineChangeModal = ({ change, handleClose, open, originalPr
               links: []
             }
           });
+          saved.current.changeRequests.add(workPackage.id);
           createdChangeRequestCount++;
         } catch (error) {
+          failedCount++;
           toast.error(`Failed to request a change for ${current.name}: ${error instanceof Error ? error.message : error}`);
         }
       }
       if (createdChangeRequestCount > 0)
         toast.success(`Successfully created ${createdChangeRequestCount} change request(s)`);
 
-      // one at a time, so each new work package gets the next number and the toasts reflect what actually happened
+      // one at a time, so each new wp gets the next number and the toasts reflect what actually happened
       // tasks added under a new wp carry its placeholder number, so record the number the server assigns
-      const savedWorkPackageNumbers = new Map<number, number>();
       const failedWorkPackageNumbers = new Set<number>();
       let createdWorkPackageCount = 0;
       for (const workPackage of createdWorkPackages) {
+        if (saved.current.workPackages.has(workPackage.id)) continue;
         try {
           const created = await createSingleWorkPackage({
             projectWbsNum: project.wbsNum,
@@ -187,9 +200,11 @@ export const GanttTimeLineChangeModal = ({ change, handleClose, open, originalPr
             blockedBy: [],
             descriptionBullets: []
           });
-          savedWorkPackageNumbers.set(workPackage.wbsNum.workPackageNumber, created.wbsNum.workPackageNumber);
+          saved.current.workPackages.add(workPackage.id);
+          saved.current.workPackageNumbers.set(workPackage.wbsNum.workPackageNumber, created.wbsNum.workPackageNumber);
           createdWorkPackageCount++;
         } catch (error) {
+          failedCount++;
           failedWorkPackageNumbers.add(workPackage.wbsNum.workPackageNumber);
           toast.error(
             `Failed to create work package ${workPackage.name}: ${error instanceof Error ? error.message : error}`
@@ -200,15 +215,17 @@ export const GanttTimeLineChangeModal = ({ change, handleClose, open, originalPr
 
       let createdTaskCount = 0;
       for (const task of createdTasks) {
+        if (saved.current.createdTasks.has(task.taskId)) continue;
         const placeholderNumber = task.wbsNum.workPackageNumber;
         if (failedWorkPackageNumbers.has(placeholderNumber)) {
+          failedCount++;
           toast.error(`Skipped task ${task.title}: its work package wasn't created`);
           continue;
         }
         const taskPayload: CreateTaskPayload = {
           wbsNum: {
             ...task.wbsNum,
-            workPackageNumber: savedWorkPackageNumbers.get(placeholderNumber) ?? placeholderNumber
+            workPackageNumber: saved.current.workPackageNumbers.get(placeholderNumber) ?? placeholderNumber
           },
           title: task.title,
           priority: task.priority,
@@ -223,8 +240,10 @@ export const GanttTimeLineChangeModal = ({ change, handleClose, open, originalPr
 
         try {
           await createTask(taskPayload);
+          saved.current.createdTasks.add(task.taskId);
           createdTaskCount++;
         } catch (error) {
+          failedCount++;
           console.error('Error creating task:', error);
           toast.error(`Failed to create task: ${task.title}`);
         }
@@ -233,6 +252,7 @@ export const GanttTimeLineChangeModal = ({ change, handleClose, open, originalPr
 
       let editedTaskCount = 0;
       for (const task of editedTasks) {
+        if (saved.current.editedTasks.has(task.taskId)) continue;
         const taskPayload: TaskPayload = {
           wbsNum: task.wbsNum,
           taskId: task.taskId,
@@ -247,14 +267,21 @@ export const GanttTimeLineChangeModal = ({ change, handleClose, open, originalPr
 
         try {
           await editTask(taskPayload);
+          saved.current.editedTasks.add(task.taskId);
           editedTaskCount++;
         } catch (error) {
+          failedCount++;
           console.error('Error editing task:', error);
           toast.error(`Failed to edit task: ${task.title}`);
         }
       }
       if (editedTaskCount > 0) toast.success(`Successfully updated ${editedTaskCount} task(s)`);
 
+      // stay open until everything has saved so that a failure doesn't throw away any edits
+      if (failedCount > 0) {
+        toast.error(`${failedCount} change(s) didn't save. Save again to retry them, or Cancel to discard them`);
+        return;
+      }
       handleClose(false);
     } catch (e) {
       if (e instanceof Error) {
