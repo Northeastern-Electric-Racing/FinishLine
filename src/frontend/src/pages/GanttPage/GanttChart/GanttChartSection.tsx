@@ -11,7 +11,7 @@ import {
   OnMouseOverOptions,
   RequestEventChange
 } from '../../../utils/gantt.utils';
-import { Box } from '@mui/material';
+import { Box, useTheme } from '@mui/material';
 import { MutableRefObject, useCallback, useEffect, useRef, useState } from 'react';
 import GanttTaskBar from './GanttChartComponents/GanttTaskBar/GanttTaskBar';
 import GanttToolTip from './GanttChartComponents/GanttToolTip';
@@ -70,6 +70,7 @@ const GanttChartSection = <T,>({
   toggleExpanded,
   expanded
 }: GanttChartSectionProps<T>) => {
+  const theme = useTheme();
   const treeContainerRef = useRef<HTMLDivElement>(null);
   const archerContainerRef = useRef<ArcherContainerRef>(null);
 
@@ -116,7 +117,7 @@ const GanttChartSection = <T,>({
   );
 
   return (
-    <ArcherContainer strokeColor="#ef4545" ref={archerContainerRef}>
+    <ArcherContainer strokeColor={theme.palette.warning.main} ref={archerContainerRef}>
       <Box sx={{ width: 'fit-content' }}>
         <Box ref={treeContainerRef} sx={{ mt: '1rem', width: 'fit-content' }}>
           {tasks.map((task) => {

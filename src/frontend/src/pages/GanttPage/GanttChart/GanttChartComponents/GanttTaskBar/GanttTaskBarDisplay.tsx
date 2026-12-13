@@ -128,7 +128,7 @@ const GanttTaskBarDisplay = <T,>({
   const retroBoxPosition = hasRetroBracket
     ? getElementPositionPx(task.retro!.comparativeStart!, task.retro!.comparativeEnd!, scale)
     : undefined;
-  const retroBorder = `${RETRO_BOX_BORDER_PX}px dotted ${theme.palette.warning.main}`;
+  const retroBorder = `${RETRO_BOX_BORDER_PX}px dotted ${theme.palette.primary.main}`;
 
   const retroBracketStyles = (position: { left: number; width: number }): CSSProperties => {
     return {
@@ -162,7 +162,7 @@ const GanttTaskBarDisplay = <T,>({
             {getRetroBoxBottomEdges(retroBoxPosition!, taskPosition).map((edge) => (
               <div key={edge.left} data-testid="retro-bracket-bottom-edge" style={retroBottomEdgeStyles(edge)} />
             ))}
-            <Typography sx={retroBracketLabelStyles(theme.palette.warning.main, theme.palette.background.default)}>
+            <Typography sx={retroBracketLabelStyles(theme.palette.text.primary, theme.palette.background.default)}>
               Original: {datePipe(task.retro!.comparativeStart!)} – {datePipe(task.retro!.comparativeEnd!)}
             </Typography>
           </div>
