@@ -235,7 +235,16 @@ export const createFinanceTeamAndLead = async (organization?: Organization) => {
     organization.organizationId
   );
 
-  const team = await TeamsService.createTeam(head, 'Finance Team', head.userId, 'Finance Team', '', true, false, organization);
+  const team = await TeamsService.createTeam(
+    head,
+    'Finance Team',
+    head.userId,
+    'Finance Team',
+    '',
+    true,
+    false,
+    organization
+  );
 
   await TeamsService.setTeamLeads(head, team.teamId, [lead.userId], organization);
 
