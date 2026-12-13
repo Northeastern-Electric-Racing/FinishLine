@@ -396,15 +396,15 @@ export const buildRetroGanttParams = (ganttFilters: RetroGanttFilters) => {
 
 export const buildGanttSearchParams = (ganttFilters: GanttFilters, additionalParams?: string): string => {
   const carFormat = (name: string) => {
-    return `&car=${name}`;
+    return `&car=${encodeURIComponent(name)}`;
   };
 
   const teamTypeFormat = (name: string) => {
-    return `&teamType=${name}`;
+    return `&teamType=${encodeURIComponent(name)}`;
   };
 
   const teamFormat = (name: string) => {
-    return `&team=${name}`;
+    return `&team=${encodeURIComponent(name)}`;
   };
 
   const newParams =
@@ -599,6 +599,14 @@ export const constructCollectionsFromTeamPreviewAndProjects = <T extends BasePro
     title: team.teamName
   }));
 };
+
+/**
+ * Whether there are teams to show but none of them has a project, e.g. after filtering.
+ * Collections start out empty until the data loads, so that case doesn't count as empty.
+ * @param collections The collections passed to the Gantt chart
+ */
+export const isGanttChartEmpty = <E, T>(collections: GanttCollection<E, T>[]) =>
+  collections.length > 0 && collections.every((collection) => collection.tasks.length === 0);
 
 /**
  * Comparator to sort WBS Numbers in ascending order.
