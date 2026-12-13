@@ -109,7 +109,7 @@ export const GanttTimeLineChangeModal = ({ change, handleClose, open, originalPr
   });
 
   const handleSubmit = async () => {
-    if (editedWorkPackages.length > 0 && !explanationForChange) return;
+    if (editedWorkPackages.length > 0 && !explanationForChange.trim()) return;
 
     // fetched again now rather than trusting the copy from when the modal opened
     // the old copy can be cached/out of date and approving a CR rewrites all its fields which would undo newer edits
@@ -138,7 +138,7 @@ export const GanttTimeLineChangeModal = ({ change, handleClose, open, originalPr
         try {
           await createStandardChangeRequest({
             wbsNum: current.wbsNum,
-            why: explanationForChange,
+            why: explanationForChange.trim(),
             workPackageProposedChanges: {
               name: current.name,
               stage: current.stage,
@@ -256,7 +256,7 @@ export const GanttTimeLineChangeModal = ({ change, handleClose, open, originalPr
       open={open}
       title={(change.element as BaseWbsElement).name ?? (change.element as GanttProjectTask).title}
       // also while the project is being fetched, so a second click can't send the change requests twice
-      disableSuccessButton={(editedWorkPackages.length > 0 && !explanationForChange) || isFetchingProjectDetail}
+      disableSuccessButton={(editedWorkPackages.length > 0 && !explanationForChange.trim()) || isFetchingProjectDetail}
       handleSubmit={handleSubmit}
       onHide={() => handleClose(true)}
     >
