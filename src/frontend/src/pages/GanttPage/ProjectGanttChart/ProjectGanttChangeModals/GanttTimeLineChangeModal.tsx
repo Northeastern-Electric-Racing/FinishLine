@@ -1,9 +1,8 @@
 import { Box, FormControl, InputLabel, TextField, Typography } from '@mui/material';
 import { dateToMidnightUTC, ProjectGanttItem, GanttProjectTask, BaseWbsElement, GanttWorkPackage } from 'shared';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import dayjs from 'dayjs';
 import LoadingIndicator from '../../../../components/LoadingIndicator';
-import ErrorPage from '../../../ErrorPage';
 import { useCreateStandardChangeRequest } from '../../../../hooks/change-requests.hooks';
 import { useSingleProject } from '../../../../hooks/projects.hooks';
 import { useCreateSingleWorkPackage } from '../../../../hooks/work-packages.hooks';
@@ -53,7 +52,14 @@ export const GanttTimeLineChangeModal = ({ change, handleClose, open, originalPr
     error: projectDetailError
   } = useSingleProject(editedWorkPackages.length > 0 ? project.wbsNum : undefined);
 
-  if (projectDetailIsError) return <ErrorPage error={projectDetailError} />;
+  // a failed load shouldn't take over the chart: say so once, and keep the modal open so it can still be cancelled
+  useEffect(() => {
+    if (projectDetailIsError) {
+      toast.error(`Couldn't load the project, so moved work packages can't be saved: ${projectDetailError?.message}`);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [projectDetailIsError, projectDetailError]);
+
   if (
     isLoadingWorkPackageCreate ||
     isLoadingTaskCreate ||
@@ -96,6 +102,11 @@ export const GanttTimeLineChangeModal = ({ change, handleClose, open, originalPr
 
   const handleSubmit = async () => {
     if (editedWorkPackages.length > 0 && !explanationForChange) return;
+    // without the project, a moved work package's change request would be missing the fields approval overwrites
+    if (editedWorkPackages.length > 0 && !projectDetail) {
+      toast.error(`Couldn't load the project, so moved work packages can't be saved`);
+      return;
+    }
 
     try {
       // one change request per moved work package, scoped to it like the work package edit form's, so approving it
