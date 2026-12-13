@@ -120,7 +120,7 @@ const ExecutiveSummariesPage: React.FC = () => {
           gridTemplateRows={{ lg: 'minmax(0, 1fr) minmax(0, 1fr)' }}
           gridTemplateColumns={{ xs: 'minmax(0, 1fr)', lg: 'minmax(0, 1fr) minmax(0, 1.33fr) minmax(0, 1fr)' }}
         >
-          <Card sx={{ borderRadius: 5, backgroundColor: EXEC_SUMMARY_BACKGROUND, color: 'white', p: 0, width: '100%' }}>
+          <Card sx={{ borderRadius: 5, backgroundColor: EXEC_SUMMARY_BACKGROUND, color: 'white', p: 0, width: '100%', overflowY: 'auto' }}>
             <CardContent sx={{ p: 1.5, '&:last-child': { pb: 1.5 } }}>
               <ExecSummaryOverview executiveSummary={executiveSummary} />
             </CardContent>
@@ -132,8 +132,12 @@ const ExecutiveSummariesPage: React.FC = () => {
             gap={1}
             gridRow={{ lg: '1 / span 2' }}
             gridColumn={{ lg: 3 }}
-            // the last card absorbs leftover height so this column ends level with the others
-            sx={{ '& > :last-child': { flexGrow: 1 } }}
+            // competition documents keeps its natural height; competition performance takes the rest and scrolls internally
+            sx={{
+              minHeight: 0,
+              '& > *': { flexShrink: 0 },
+              '& > :first-child': { flex: '1 1 0', minHeight: 0, overflowY: 'auto' }
+            }}
           >
             <CompetitionPerformanceSection competitionPerformances={executiveSummary.competitionPerformances} />
             {executiveSummary.competitionDocumentsSummary && (

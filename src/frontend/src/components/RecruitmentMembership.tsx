@@ -79,7 +79,7 @@ const RecruitmentMembership: React.FC<RecruitmentMembershipProps> = ({ executive
     })) ?? [];
 
   return (
-    <Card sx={{ borderRadius: 5, backgroundColor: EXEC_SUMMARY_BACKGROUND, color: 'white', p: 0, width: '100%' }}>
+    <Card sx={{ borderRadius: 5, backgroundColor: EXEC_SUMMARY_BACKGROUND, color: 'white', p: 0, width: '100%', overflowY: 'auto' }}>
       <CardContent sx={{ p: 1.5, '&:last-child': { pb: 1.5 } }}>
         <Box display="flex" alignItems="center" justifyContent="center" gap={1} mb={1}>
           <Typography variant="h5" fontWeight="bold">
