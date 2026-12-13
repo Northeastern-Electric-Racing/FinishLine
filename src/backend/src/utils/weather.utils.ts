@@ -5,6 +5,7 @@ import { HttpException } from './errors.utils.js';
 const OPEN_METEO_URL = 'https://api.open-meteo.com/v1/forecast';
 const WEATHER_FETCH_TIMEOUT_MS = 10000;
 const WEATHER_CACHE_TTL_MS = 10 * 60 * 1000;
+const WEATHER_MAX_AGE_MS = 30 * 60 * 1000; // 30 min max age for failed refreshes
 const WEATHER_CACHE_KEY = 'bay-weather';
 
 // Northeastern Richards geolocation
@@ -60,6 +61,11 @@ const fetchWeather = async (): Promise<PublicBayDashboardWeather> => {
 
   const { current }: OpenMeteoForecast = await res.json();
 
+  // ensure null values are not displayed as 0° by throwing an error instead
+  if (!Number.isFinite(current?.temperature_2m) || !Number.isFinite(current?.apparent_temperature)) {
+    throw new Error('Open-Meteo response temperature error');
+  }
+
   // round to the nearest whole number for display
   return {
     temperature: Math.round(current.temperature_2m),
@@ -69,27 +75,47 @@ const fetchWeather = async (): Promise<PublicBayDashboardWeather> => {
 };
 
 /**
- * Holds the latest weather for 10 minutes, so every TV shares one Open-Meteo call.
+ * Cached weather plus fetchedAt from Open-Meteo time
  */
-const weatherCache = new LRUCache<string, PublicBayDashboardWeather>({
+interface CachedWeather {
+  weather: PublicBayDashboardWeather;
+  fetchedAt: number;
+}
+
+/**
+ * Holds the latest weather for 10 minutes, so every TV shares one Open-Meteo call.
+ * If a refresh fails, the previous weather keeps being served until it's WEATHER_MAX_AGE_MS old.
+ */
+const weatherCache = new LRUCache<string, CachedWeather>({
   max: 1,
   ttl: WEATHER_CACHE_TTL_MS,
   allowStaleOnFetchRejection: true,
-  fetchMethod: fetchWeather
+  fetchMethod: async () => {
+    try {
+      // serves the old weather, or undefined if there's none yet
+      return { weather: await fetchWeather(), fetchedAt: Date.now() };
+    } catch (error) {
+      console.error('Failed to fetch weather from Open-Meteo:', error);
+      throw error;
+    }
+  }
 });
 
 /**
  * Current temp and feels-like temp at the bay.
- * Throws if Open-Meteo can't be reached and there's no earlier weather to fall back on.
+ * Throws if Open-Meteo can't be reached and there's no weather from the last 30 minutes to fall back on.
  */
 export const getBayWeather = async (): Promise<PublicBayDashboardWeather> => {
-  let weather: PublicBayDashboardWeather | undefined;
+  let cached: CachedWeather | undefined;
   try {
-    weather = await weatherCache.fetch(WEATHER_CACHE_KEY);
+    cached = await weatherCache.fetch(WEATHER_CACHE_KEY);
   } catch (error) {
     console.error('Failed to fetch weather:', error);
   }
 
-  if (!weather) throw new HttpException(502, 'Weather is unavailable');
-  return weather;
+  // too old to show as the current weather, +30 minutes
+  if (!cached || Date.now() - cached.fetchedAt > WEATHER_MAX_AGE_MS) {
+    throw new HttpException(502, 'Weather is unavailable');
+  }
+  return cached.weather;
 };

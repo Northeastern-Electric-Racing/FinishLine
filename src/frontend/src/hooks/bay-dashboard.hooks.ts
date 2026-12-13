@@ -102,7 +102,8 @@ export const useGetBayWeather = () => {
       const { data } = await getBayWeather();
       return data;
     },
-    { refetchInterval: 10 * 60 * 1000 } // refetches every 10 minutes
+    // every 5 minutes; with the backend's 10 minute cache the weather is at most ~15 minutes old
+    { refetchInterval: 5 * 60 * 1000 }
   );
 };
 

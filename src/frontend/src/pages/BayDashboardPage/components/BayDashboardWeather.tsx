@@ -6,7 +6,7 @@
 import { Stack, Typography } from '@mui/material';
 import { PublicBayDashboardWeather } from 'shared';
 import { useGetBayWeather } from '../../../hooks/bay-dashboard.hooks';
-import { weatherConditionIcons } from '../../../utils/bay-dashboard.utils';
+import { weatherConditionIcons } from './WeatherIcons';
 
 const MAIN_FONT_SIZE = '2.4cqw';
 const DETAIL_FONT_SIZE = '1.3cqw';
@@ -19,7 +19,8 @@ interface BayDashboardWeatherViewProps {
  * A current weather condition icon, the current temp, and the feels-like temp smaller to its right.
  */
 const BayDashboardWeatherView: React.FC<BayDashboardWeatherViewProps> = ({ weather }) => {
-  const { Icon, label } = weatherConditionIcons[weather.condition];
+  // falls back to cloudy in the rare case the backend sends an unknown condition
+  const { Icon, label } = weatherConditionIcons[weather.condition] ?? weatherConditionIcons.CLOUDY;
 
   return (
     <Stack direction="row" sx={{ alignItems: 'baseline', gap: '0.8cqw', color: 'white' }}>
@@ -35,7 +36,7 @@ const BayDashboardWeatherView: React.FC<BayDashboardWeatherViewProps> = ({ weath
 /**
  * Weather at the bay, in the top left of the TV.
  * Weather isn't critical, so nothing shows while it loads or if it can't load.
- * A failed refetch keeps showing the last weather.
+ * A failed refetch keeps showing the last weather for up to 30 minutes.
  */
 const BayDashboardWeather: React.FC = () => {
   const { data: weather } = useGetBayWeather();

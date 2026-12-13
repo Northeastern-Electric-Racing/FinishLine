@@ -4,6 +4,8 @@
  */
 
 import { SvgIcon, SvgIconProps } from '@mui/material';
+import { AcUnit, Bedtime, Cloud, ElectricBoltOutlined, NightsStay, WbSunny } from '@mui/icons-material';
+import { BayDashboardWeatherCondition } from 'shared';
 
 /*
  * Weather icons from Material Symbols that @mui/icons-material doesn't include.
@@ -28,3 +30,18 @@ export const PartlyCloudyDayIcon: React.FC<SvgIconProps> = (props) => (
     <path d="M240-160q-66 0-113-47T80-320q0-66 47-113t113-47q48 0 88.5 26t58.5 71l10 23h24q42 0 70.5 29t28.5 71q0 42-29 71t-71 29H240Zm359-112q-4-63-45.5-109T449-438q-31-54-83.5-85.5T250-560q26-73 89-116.5T480-720q100 0 170 70t70 170q0 65-32 120.5T599-272ZM440-760v-160h80v160h-80Zm266 110-56-56 112-114 57 57-113 113Zm54 210v-80h160v80H760Zm2 300L650-254l56-56 114 112-58 58ZM254-650 141-763l57-57 112 114-56 56Z" />
   </SvgIcon>
 );
+
+// the icons the TV header displays for the weather conditions with accessibility text
+export const weatherConditionIcons: Record<
+  BayDashboardWeatherCondition,
+  { Icon: React.ComponentType<SvgIconProps>; label: string }
+> = {
+  [BayDashboardWeatherCondition.SUNNY]: { Icon: WbSunny, label: 'Sunny' },
+  [BayDashboardWeatherCondition.CLEAR_NIGHT]: { Icon: Bedtime, label: 'Clear night' },
+  [BayDashboardWeatherCondition.PARTLY_CLOUDY]: { Icon: PartlyCloudyDayIcon, label: 'Partly cloudy' },
+  [BayDashboardWeatherCondition.PARTLY_CLOUDY_NIGHT]: { Icon: NightsStay, label: 'Partly cloudy night' },
+  [BayDashboardWeatherCondition.CLOUDY]: { Icon: Cloud, label: 'Cloudy' },
+  [BayDashboardWeatherCondition.RAIN]: { Icon: RainyIcon, label: 'Rain' },
+  [BayDashboardWeatherCondition.SNOW]: { Icon: AcUnit, label: 'Snow' },
+  [BayDashboardWeatherCondition.THUNDERSTORM]: { Icon: ElectricBoltOutlined, label: 'Thunderstorm' }
+};
