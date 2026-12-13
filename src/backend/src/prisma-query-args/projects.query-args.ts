@@ -71,7 +71,6 @@ export const getProjectOverviewCardQueryArgs = () =>
       // the card lists the active ones; all of them are still needed for the project's status and dates
       workPackages: {
         where: { wbsElement: { dateDeleted: null } },
-        orderBy: { wbsElement: { workPackageNumber: 'asc' } },
         select: {
           ...getBaseWorkPackageQueryArgs().select,
           wbsElement: {
