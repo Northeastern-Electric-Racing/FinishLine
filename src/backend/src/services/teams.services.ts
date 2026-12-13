@@ -387,12 +387,14 @@ export default class TeamsService {
 
     if (isFinanceTeam && financeTeam) throw new HttpException(400, 'There can only be one finance team in an organization');
 
-    const operationsTeam = await prisma.team.findFirst({
-      where: { operationsTeam: true, organizationId: organization.organizationId }
-    });
+    if (isOperationsTeam) {
+      const operationsTeam = await prisma.team.findFirst({
+        where: { operationsTeam: true, organizationId: organization.organizationId }
+      });
 
-    if (isOperationsTeam && operationsTeam)
-      throw new HttpException(400, 'There can only be one operations team in an organization');
+      if (isOperationsTeam && operationsTeam)
+        throw new HttpException(400, 'There can only be one operations team in an organization');
+    }
 
     const createdTeam = await prisma.team.create({
       data: {
