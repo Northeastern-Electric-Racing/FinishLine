@@ -7,3 +7,8 @@ ADD COLUMN     "retainedMembers" INTEGER;
 
 -- AlterTable
 ALTER TABLE "Recruitment_Division_Count" ADD COLUMN     "retainedMembers" INTEGER;
+
+-- Data migration: flag the existing "Operations" team as the operations team
+UPDATE "Team"
+SET "operationsTeam" = true
+WHERE "teamName" = 'Operations';

@@ -59,6 +59,7 @@ teamsRouter.post(
   nonEmptyString(body('slackId')),
   nonEmptyString(body('description')),
   body('isFinanceTeam').isBoolean(),
+  body('isOperationsTeam').isBoolean(),
   validateInputs,
   TeamsController.createTeam
 );
