@@ -287,7 +287,6 @@ describe('Retrospective project rows', () => {
     endDate: new Date(2026, 2, 16),
     blocking: [wbs(2)],
     events: [],
-    isBlocked: false,
     originalStartDate: new Date(2026, 1, 23),
     originalDuration: 2
   } as unknown as RetrospectiveWorkPackage;
@@ -299,7 +298,6 @@ describe('Retrospective project rows', () => {
     startDate: new Date(2026, 2, 16),
     endDate: new Date(2026, 2, 30),
     blocking: [],
-    isBlocked: true,
     originalStartDate: new Date(2026, 2, 9)
   } as unknown as RetrospectiveWorkPackage;
   const task = {
@@ -331,14 +329,8 @@ describe('Retrospective project rows', () => {
   it('gives each work package row its original dates', () => {
     const [wp1Row, wp2Row] = transformRetrospectiveProjectToGanttTask(project).children;
 
-    expect(wp1Row.retro).toEqual({
-      comparativeStart: new Date(2026, 1, 23),
-      comparativeEnd: new Date(2026, 2, 9)
-    });
-    expect(wp2Row.retro).toEqual({
-      comparativeStart: new Date(2026, 2, 9),
-      comparativeEnd: new Date(2026, 2, 23)
-    });
+    expect(wp1Row.retro).toEqual({ comparativeStart: new Date(2026, 1, 23), comparativeEnd: new Date(2026, 2, 9) });
+    expect(wp2Row.retro).toEqual({ comparativeStart: new Date(2026, 2, 9), comparativeEnd: new Date(2026, 2, 23) });
   });
 
   it('keeps the dependency arrow from a work package to the one waiting on it', () => {
@@ -351,6 +343,19 @@ describe('Retrospective project rows', () => {
     const rows = transformRetrospectiveProjectToGanttTask(project, true).children;
 
     expect(rows.map((row) => row.name)).toEqual(['WP 1', 'WP 2']);
+  });
+
+  it('builds the collapsed preview from the same retrospective rows', () => {
+    const { children, overlays } = transformRetrospectiveProjectToGanttTask(project);
+
+    expect(overlays.map((overlay) => overlay.name)).toEqual(['WP 1', 'WP 2', 'Order parts']);
+    expect(overlays.map((overlay) => overlay.retro)).toEqual(children.map((row) => row.retro));
+  });
+
+  it('leaves tasks out of the collapsed preview when they are hidden', () => {
+    const { overlays } = transformRetrospectiveProjectToGanttTask(project, true);
+
+    expect(overlays.map((overlay) => overlay.name)).toEqual(['WP 1', 'WP 2']);
   });
 
   it("gives the project row the project's original dates", () => {

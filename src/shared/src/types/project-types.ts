@@ -139,7 +139,6 @@ export interface ProjectDetail extends BaseProject {
 
 /** A work package on the retrospective chart, with its schedule before the chosen window's changes */
 export interface RetrospectiveWorkPackage extends GanttWorkPackage {
-  isBlocked: boolean;
   originalStartDate: Date;
   originalDuration: number;
 }

@@ -15,7 +15,6 @@ import {
   isWorkPackage,
   ProjectGanttItem,
   RetrospectiveProject,
-  RetrospectiveWorkPackage,
   TaskPriority,
   TaskStatus,
   TeamPreview,
@@ -812,38 +811,34 @@ export const transformProjectToGanttTask = (
   };
 };
 
-// a retrospective project has the same rows as on the standard chart (every work package, then its tasks), with each
-// work package also carrying its original dates
+// a retrospective project is the standard project bar, with the same rows and collapsed preview,
+// plus the original dates of the project and of each of its work packages
 export const transformRetrospectiveProjectToGanttTask = (
   project: RetrospectiveProject,
   hideTasks: boolean = false
 ): GanttTask<BaseWbsElement | GanttProjectTask> => {
   const projectTask = transformProjectToGanttTask(project, hideTasks);
-  const taskList = hideTasks ? [] : project.tasks;
+
+  // task rows have no original dates, so they're left as is
+  const addOriginalDates = (row: GanttTask<BaseWbsElement | GanttProjectTask>) => {
+    const workPackage = project.workPackages.find((wp) => wp.id === row.id);
+    if (!workPackage) return row;
+    return {
+      ...row,
+      retro: {
+        comparativeStart: workPackage.originalStartDate,
+        comparativeEnd: addWeeksToDate(workPackage.originalStartDate, workPackage.originalDuration)
+      }
+    };
+  };
 
   return {
     ...projectTask,
-    children: [
-      ...project.workPackages.map((wp) => transformRetrospectiveWorkPackageToGanttTask(wp, project.workPackages)),
-      ...taskList.map((task) => transformTaskToGanttTask(task, projectTask.end))
-    ],
+    children: projectTask.children.map(addOriginalDates),
+    overlays: projectTask.overlays.map(addOriginalDates),
     retro: {
-      comparativeEnd: project.originalEndDate,
-      comparativeStart: project.originalStartDate
-    }
-  };
-};
-
-export const transformRetrospectiveWorkPackageToGanttTask = (
-  workPackage: RetrospectiveWorkPackage,
-  allWorkPackages: RetrospectiveWorkPackage[]
-): GanttTask<RetrospectiveWorkPackage> => {
-  return {
-    ...transformWorkPackageToGanttTask(workPackage, allWorkPackages),
-    blocking: getBlockingGanttTasks(workPackage, allWorkPackages, transformRetrospectiveWorkPackageToGanttTask),
-    retro: {
-      comparativeEnd: addWeeksToDate(workPackage.originalStartDate, workPackage.originalDuration),
-      comparativeStart: workPackage.originalStartDate
+      comparativeStart: project.originalStartDate,
+      comparativeEnd: project.originalEndDate
     }
   };
 };

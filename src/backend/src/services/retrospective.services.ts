@@ -119,8 +119,6 @@ export default class RetrospectiveService {
                 }
               }
             },
-            // unblocked work packages start the chart's dependency trees
-            _count: { select: { blockedBy: { where: { dateDeleted: null } } } },
             events: { where: { dateDeleted: null }, ...getDesignReviewMarkerQueryArgs() }
           }
         }
@@ -140,7 +138,6 @@ export default class RetrospectiveService {
         events: wp.events.map((event) =>
           designReviewMarkerTransformer(event, `${project.wbsElement.name} - ${wp.wbsElement.name}`)
         ),
-        isBlocked: wp._count.blockedBy > 0,
         originalStartDate: wp.originalStartDate,
         originalDuration: wp.originalDuration
       }));
