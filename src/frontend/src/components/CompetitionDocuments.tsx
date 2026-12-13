@@ -19,6 +19,7 @@ import { useEditCompetitionDocumentsSummary } from '../hooks/exec-summaries.hook
 import { useToast } from '../hooks/toasts.hooks';
 import NERSuccessButton from './NERSuccessButton';
 import NERFailButton from './NERFailButton';
+import { EXEC_SUMMARY_BACKGROUND } from '../utils/exec-summary.utils';
 
 interface CompetitionDocumentsProps {
   competitionDocumentsSummary: CompetitionDocumentsSummary;
@@ -118,7 +119,7 @@ const CompetitionDocuments: React.FC<CompetitionDocumentsProps> = ({ competition
     <Card
       sx={{
         borderRadius: 5,
-        backgroundColor: '#1e1e1e',
+        backgroundColor: EXEC_SUMMARY_BACKGROUND,
         color: 'white',
         p: 0,
         width: '100%',
@@ -126,8 +127,8 @@ const CompetitionDocuments: React.FC<CompetitionDocumentsProps> = ({ competition
         flexDirection: 'column'
       }}
     >
-      <CardContent sx={{ p: 2, '&:last-child': { pb: 2 }, flexGrow: 1, display: 'flex', flexDirection: 'column' }}>
-        <Box display="flex" alignItems="center" justifyContent="center" gap={1} mb={2}>
+      <CardContent sx={{ p: 1.5, '&:last-child': { pb: 1.5 }, flexGrow: 1, display: 'flex', flexDirection: 'column' }}>
+        <Box display="flex" alignItems="center" justifyContent="center" gap={1} mb={1}>
           <Typography variant="h5" fontWeight="bold">
             Competition Documents
           </Typography>

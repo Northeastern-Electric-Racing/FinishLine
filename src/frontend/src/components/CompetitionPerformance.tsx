@@ -20,6 +20,7 @@ import { useEditCompetitionPerformance } from '../hooks/exec-summaries.hooks';
 import { useToast } from '../hooks/toasts.hooks';
 import NERSuccessButton from './NERSuccessButton';
 import NERFailButton from './NERFailButton';
+import { EXEC_SUMMARY_BACKGROUND } from '../utils/exec-summary.utils';
 
 interface CompetitionPerformanceProps {
   competitionPerformances: CompetitionPerformance[];
@@ -132,7 +133,7 @@ interface UnderlinedLabelProps {
 }
 
 const UnderlinedLabel: React.FC<UnderlinedLabelProps> = ({ label, value, editing = false, inputValue = '', onChange }) => (
-  <Typography component="div" sx={{ mb: 1 }}>
+  <Typography component="div" sx={{ mb: 0.5 }}>
     <Box component="span" sx={{ textDecoration: 'underline', fontWeight: 'bold' }}>
       {label}
     </Box>
@@ -273,8 +274,8 @@ const CompetitionPerformanceSection: React.FC<CompetitionPerformanceProps> = ({ 
 
   //NOTE: Width and height are currently hardcoded to emulate the full mock executive panel
   return (
-    <Card sx={{ borderRadius: 5, backgroundColor: '#1e1e1e', color: 'white', p: 0, width: '100%' }}>
-      <CardContent sx={{ p: 2, '&:last-child': { pb: 2 } }}>
+    <Card sx={{ borderRadius: 5, backgroundColor: EXEC_SUMMARY_BACKGROUND, color: 'white', p: 0, width: '100%' }}>
+      <CardContent sx={{ p: 1.5, '&:last-child': { pb: 1.5 } }}>
         <Box display="flex" alignItems="center" justifyContent="center" gap={1} mb={1}>
           <Typography variant="h5" fontWeight="bold">
             Competition Performance
@@ -296,7 +297,7 @@ const CompetitionPerformanceSection: React.FC<CompetitionPerformanceProps> = ({ 
           onChange={(_event, newValue: number) => setTabValue(newValue)}
           aria-label="competition-performance-tabs"
           sx={{
-            mb: 2,
+            mb: 1,
             '& .MuiTab-root': { color: 'white' },
             '& .MuiTab-root.Mui-selected': { color: '#ef4345' },
             '& .MuiTabs-indicator': { backgroundColor: '#ef4345' }
@@ -311,13 +312,13 @@ const CompetitionPerformanceSection: React.FC<CompetitionPerformanceProps> = ({ 
           <Typography>No data available for {selectedCompetition}.</Typography>
         ) : (
           <Box display="flex" flexWrap="wrap" gap={3}>
-            <Box flex="1 1 220px" maxWidth={300}>
+            <Box flex="1 1 200px" maxWidth={300}>
               <Box
                 sx={{
                   backgroundColor: '#ef4345',
                   borderRadius: 3,
-                  p: 2,
-                  mb: 2
+                  p: 1.5,
+                  mb: 1.5
                 }}
               >
                 <UnderlinedLabel
@@ -355,7 +356,7 @@ const CompetitionPerformanceSection: React.FC<CompetitionPerformanceProps> = ({ 
             </Box>
 
             {(isEditing || (performance.totalPointsEarned !== undefined && performance.maxPoints !== undefined)) && (
-              <Box flex="1 1 140px" display="flex" justifyContent="center" alignItems="flex-start">
+              <Box flex="0 1 120px" display="flex" justifyContent="center" alignItems="flex-start">
                 <PointsRing
                   earned={isEditing ? Number(form?.totalPointsEarned) || 0 : (performance.totalPointsEarned ?? 0)}
                   max={isEditing ? Number(form?.maxPoints) || 0 : (performance.maxPoints ?? 0)}
@@ -364,7 +365,7 @@ const CompetitionPerformanceSection: React.FC<CompetitionPerformanceProps> = ({ 
               </Box>
             )}
 
-            <Box display="flex" flexWrap="wrap" justifyContent="center" gap={3} width="100%">
+            <Box display="flex" flexWrap="wrap" justifyContent="center" gap={1.5} width="100%">
               <Box flexBasis="45%">
                 <StatBlock
                   value={formatTime(performance.accelerationTopTimeSeconds)}

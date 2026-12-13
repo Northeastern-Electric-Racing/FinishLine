@@ -21,6 +21,7 @@ import { useGetAllCars } from '../../hooks/cars.hooks';
 import { useGetAllExecutiveSummaries } from '../../hooks/exec-summaries.hooks';
 import { useCurrentUser } from '../../hooks/users.hooks';
 import { routes } from '../../utils/routes';
+import { EXEC_SUMMARY_BACKGROUND } from '../../utils/exec-summary.utils';
 import ErrorPage from '../ErrorPage';
 
 const ExecutiveSummariesPage: React.FC = () => {
@@ -107,13 +108,13 @@ const ExecutiveSummariesPage: React.FC = () => {
       ) : (
         <Box
           display="grid"
-          gap={2}
-          pb={2}
+          gap={1}
+          pb={1}
           alignItems="stretch"
-          gridTemplateColumns={{ xs: 'minmax(0, 1fr)', lg: 'repeat(3, minmax(0, 1fr))' }}
+          gridTemplateColumns={{ xs: 'minmax(0, 1fr)', lg: 'minmax(0, 1fr) minmax(0, 1.33fr) minmax(0, 1fr)' }}
         >
-          <Card sx={{ borderRadius: 5, backgroundColor: '#1e1e1e', color: 'white', p: 0, width: '100%' }}>
-            <CardContent sx={{ p: 2, '&:last-child': { pb: 2 } }}>
+          <Card sx={{ borderRadius: 5, backgroundColor: EXEC_SUMMARY_BACKGROUND, color: 'white', p: 0, width: '100%' }}>
+            <CardContent sx={{ p: 1.5, '&:last-child': { pb: 1.5 } }}>
               <ExecSummaryOverview executiveSummary={executiveSummary} />
             </CardContent>
           </Card>
@@ -121,7 +122,7 @@ const ExecutiveSummariesPage: React.FC = () => {
           <Box
             display="flex"
             flexDirection="column"
-            gap={2}
+            gap={1}
             gridRow={{ lg: '1 / span 2' }}
             gridColumn={{ lg: 3 }}
             // the last card absorbs leftover height so this column ends level with the others
