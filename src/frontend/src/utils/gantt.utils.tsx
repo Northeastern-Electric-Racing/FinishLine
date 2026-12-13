@@ -469,8 +469,6 @@ export const reviveRetrospectiveProject = (project: RetrospectiveProject): Retro
   ...project,
   startDate: reviveOptionalDate(project.startDate),
   endDate: reviveOptionalDate(project.endDate),
-  originalStartDate: reviveOptionalDate(project.originalStartDate),
-  originalEndDate: reviveOptionalDate(project.originalEndDate),
   workPackages: project.workPackages.map((workPackage) => ({
     ...reviveGanttWorkPackage(workPackage),
     originalStartDate: reviveDate(workPackage.originalStartDate)

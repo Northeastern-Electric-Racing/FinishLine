@@ -315,9 +315,7 @@ describe('Retrospective project rows', () => {
     wbsNum: wbs(0),
     teams: [],
     workPackages: [wp1, wp2],
-    tasks: [task],
-    originalStartDate: new Date(2026, 1, 23),
-    originalEndDate: new Date(2026, 2, 23)
+    tasks: [task]
   } as unknown as RetrospectiveProject;
 
   it('has a row for every work package, including ones waiting on another, then the tasks', () => {

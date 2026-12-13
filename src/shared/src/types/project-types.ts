@@ -145,8 +145,6 @@ export interface RetrospectiveWorkPackage extends GanttWorkPackage {
 
 /** The retrospective chart */
 export interface RetrospectiveProject extends BaseProject {
-  originalStartDate?: Date;
-  originalEndDate?: Date;
   tasks: GanttProjectTask[];
   workPackages: RetrospectiveWorkPackage[];
 }

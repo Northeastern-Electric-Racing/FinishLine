@@ -81,8 +81,6 @@ export const projectDetailTransformer = (project: ProjectDetail): ProjectDetail 
 
 export const retrospectiveProjectTransformer = (project: RetrospectiveProject): RetrospectiveProject => ({
   ...baseProjectTransformer(project),
-  originalStartDate: optionalDbDate(project.originalStartDate),
-  originalEndDate: optionalDbDate(project.originalEndDate),
   tasks: project.tasks.map((task) => ({ ...baseTaskTransformer(task), startDate: optionalDbDate(task.startDate) })),
   workPackages: project.workPackages.map((workPackage) => ({
     ...ganttWorkPackageTransformer(workPackage),

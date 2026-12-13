@@ -249,7 +249,6 @@ describe('Project models', () => {
       const [retroWp] = retro.workPackages;
       expect(retroWp.originalStartDate).toEqual(retroWp.startDate);
       expect(retroWp.originalDuration).toEqual(retroWp.duration);
-      expect(retro.originalStartDate).toEqual(retro.startDate);
     });
 
     test('leaves out complete and deleted projects', async () => {

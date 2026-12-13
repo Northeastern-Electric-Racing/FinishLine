@@ -1,10 +1,5 @@
 import prisma from '../prisma/prisma.js';
-import {
-  calculateProjectOriginalEndDate,
-  calculateProjectOriginalStartDate,
-  RetrospectiveProject,
-  RetrospectiveWorkPackage
-} from 'shared';
+import { RetrospectiveProject, RetrospectiveWorkPackage } from 'shared';
 import {
   getBaseProjectQueryArgs,
   getDesignReviewMarkerQueryArgs,
@@ -144,8 +139,6 @@ export default class RetrospectiveService {
 
       return {
         ...baseProjectTransformer({ ...project, workPackages }),
-        originalStartDate: calculateProjectOriginalStartDate(workPackages),
-        originalEndDate: calculateProjectOriginalEndDate(workPackages),
         tasks: project.wbsElement.tasks.map((task) => ({
           ...baseTaskTransformer(task),
           startDate: task.startDate ?? undefined,
