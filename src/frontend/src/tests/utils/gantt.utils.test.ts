@@ -16,6 +16,7 @@ import {
   getElementPositionPx,
   getHeaderGroups,
   getGanttDateBounds,
+  getRetroBoxBottomEdges,
   formatColumnLabel,
   formatGroupLabel,
   GanttTimeUnit,
@@ -381,5 +382,34 @@ describe('Retrospective project rows', () => {
       comparativeStart: undefined,
       comparativeEnd: undefined
     });
+  });
+});
+
+describe('getRetroBoxBottomEdges', () => {
+  const box = { left: 100, width: 200 }; // 100 to 300
+
+  it('draws no bottom edge when the bar covers the whole box', () => {
+    expect(getRetroBoxBottomEdges(box, { left: 100, width: 200 })).toEqual([]);
+    expect(getRetroBoxBottomEdges(box, { left: 50, width: 300 })).toEqual([]);
+  });
+
+  it('draws the whole bottom edge when the bar has moved completely away', () => {
+    expect(getRetroBoxBottomEdges(box, { left: 400, width: 50 })).toEqual([{ left: 0, width: 200 }]);
+    expect(getRetroBoxBottomEdges(box, { left: 0, width: 50 })).toEqual([{ left: 0, width: 200 }]);
+  });
+
+  it('draws the edge before the bar when the bar starts later', () => {
+    expect(getRetroBoxBottomEdges(box, { left: 180, width: 200 })).toEqual([{ left: 0, width: 80 }]);
+  });
+
+  it('draws the edge after the bar when the bar ends earlier', () => {
+    expect(getRetroBoxBottomEdges(box, { left: 60, width: 160 })).toEqual([{ left: 120, width: 80 }]);
+  });
+
+  it('draws both edges when the bar sits inside the box', () => {
+    expect(getRetroBoxBottomEdges(box, { left: 150, width: 50 })).toEqual([
+      { left: 0, width: 50 },
+      { left: 100, width: 100 }
+    ]);
   });
 });

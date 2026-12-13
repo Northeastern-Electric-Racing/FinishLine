@@ -293,6 +293,29 @@ export const getElementPositionPx = (start: Date, end: Date, scale: GanttScale):
 };
 
 /**
+ * The pieces of a retrospective box's bottom edge, measured from the box's left edge: everywhere along the box that
+ * the element's current bar isn't directly underneath. Where the bar is, the bar itself closes the box
+ */
+export const getRetroBoxBottomEdges = (
+  box: { left: number; width: number },
+  bar: { left: number; width: number }
+): { left: number; width: number }[] => {
+  const boxRight = box.left + box.width;
+  const barRight = bar.left + bar.width;
+  const edges: { left: number; width: number }[] = [];
+
+  // before the bar starts
+  const beforeEnd = Math.min(boxRight, bar.left);
+  if (beforeEnd > box.left) edges.push({ left: 0, width: beforeEnd - box.left });
+
+  // after the bar ends
+  const afterStart = Math.max(box.left, barRight);
+  if (boxRight > afterStart) edges.push({ left: afterStart - box.left, width: boxRight - afterStart });
+
+  return edges;
+};
+
+/**
  * Returns the span of time covered by a group in the top header row, clipped to the chart
  */
 export const getHeaderGroups = (scale: GanttScale): { start: Date; widthPx: number }[] =>

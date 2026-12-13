@@ -60,13 +60,30 @@ describe('GanttTaskBarDisplay retrospective bracket', () => {
     expect(bracket.style.width).toBe(`${width}px`);
   });
 
-  it('is open at the bottom', () => {
+  it('draws its top and sides, and leaves the bottom to the edge pieces', () => {
     renderBar(retroTask);
     const bracket = screen.getByTestId('retro-bracket');
     expect(bracket.style.borderTop).toContain('dotted');
     expect(bracket.style.borderLeft).toContain('dotted');
     expect(bracket.style.borderRight).toContain('dotted');
     expect(bracket.style.borderBottom).toBe('');
+  });
+
+  it('closes the bottom only where the bar is not underneath', () => {
+    // originally 02/02 – 02/16, now 02/09 – 03/02: the bottom edge runs from the box's start to where the bar starts
+    renderBar(retroTask);
+    const box = getElementPositionPx(originalStart, originalEnd, scale);
+    const bar = getElementPositionPx(retroTask.start, retroTask.end, scale);
+
+    const [edge, ...others] = screen.getAllByTestId('retro-bracket-bottom-edge');
+    expect(others).toHaveLength(0);
+    expect(edge.style.borderBottom).toContain('dotted');
+    expect(edge.style.width).toBe(`${bar.left - box.left}px`);
+  });
+
+  it('has no bottom edge when the bar sits right under it', () => {
+    renderBar(buildTask({ retro: { comparativeStart: new Date(2026, 1, 9), comparativeEnd: new Date(2026, 2, 2) } }));
+    expect(screen.queryByTestId('retro-bracket-bottom-edge')).not.toBeInTheDocument();
   });
 
   it('lets the mouse pass through to the bars underneath', () => {

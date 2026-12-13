@@ -65,6 +65,9 @@ export const taskNameContainerStyles = <T>(task: GanttTask<T>): CSSProperties =>
 // room above a bar for its original-dates bracket in the retrospective view
 export const RETRO_BRACKET_HEIGHT = '1.5rem';
 
+// thickness of the retrospective box's dotted outline
+export const RETRO_BOX_BORDER_PX = 2;
+
 // the label sits inside the top of the bracket, and runs past its right edge rather than being cut off when the
 // original span is short. Its background covers the bracket's edge and any dependency arrow passing behind it
 export const retroBracketLabelStyles = (color: string, backgroundColor: string): CSSProperties => {

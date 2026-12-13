@@ -10,7 +10,8 @@ import {
   RequestEventChange,
   GanttScale,
   getDrawnEnd,
-  getElementPositionPx
+  getElementPositionPx,
+  getRetroBoxBottomEdges
 } from '../../../../../utils/gantt.utils';
 import { addDaysToDate } from 'shared';
 import { datePipe } from '../../../../../utils/pipes';
@@ -18,6 +19,7 @@ import {
   ganttElementPositionStyles,
   ganttTaskBarBackgroundStyles,
   ganttTaskBarContainerStyles,
+  RETRO_BOX_BORDER_PX,
   RETRO_BRACKET_HEIGHT,
   retroActualDatesStyles,
   retroBracketLabelStyles,
@@ -122,18 +124,33 @@ const GanttTaskBarDisplay = <T,>({
 
   const hasRetroBracket = !!task.retro?.comparativeStart && !!task.retro?.comparativeEnd;
 
-  // a dotted bracket, open at the bottom, over the span the element was originally scheduled for; it's only a
-  // marker, so the mouse passes through it to the bars underneath
-  const retroBracketStyles = (comparativeStart: Date, comparativeEnd: Date): CSSProperties => {
+  // a dotted box over the span the element was originally scheduled for
+  const retroBoxPosition = hasRetroBracket
+    ? getElementPositionPx(task.retro!.comparativeStart!, task.retro!.comparativeEnd!, scale)
+    : undefined;
+  const retroBorder = `${RETRO_BOX_BORDER_PX}px dotted ${theme.palette.warning.main}`;
+
+  const retroBracketStyles = (position: { left: number; width: number }): CSSProperties => {
     return {
-      ...ganttElementPositionStyles(getElementPositionPx(comparativeStart, comparativeEnd, scale)),
+      ...ganttElementPositionStyles(position),
+      position: 'relative',
       height: RETRO_BRACKET_HEIGHT,
       boxSizing: 'border-box',
-      borderTop: `2px dotted ${theme.palette.warning.main}`,
-      borderLeft: `2px dotted ${theme.palette.warning.main}`,
-      borderRight: `2px dotted ${theme.palette.warning.main}`,
-      borderRadius: '0.25rem 0.25rem 0 0',
+      borderTop: retroBorder,
+      borderLeft: retroBorder,
+      borderRight: retroBorder,
       pointerEvents: 'none'
+    };
+  };
+
+  // positioned from the box's outer left edge, which sits one border width left of where its children start
+  const retroBottomEdgeStyles = (edge: { left: number; width: number }): CSSProperties => {
+    return {
+      position: 'absolute',
+      bottom: 0,
+      left: edge.left - RETRO_BOX_BORDER_PX,
+      width: edge.width,
+      borderBottom: retroBorder
     };
   };
 
@@ -141,10 +158,10 @@ const GanttTaskBarDisplay = <T,>({
     <div style={ganttTaskBarContainerStyles()}>
       {hasRetroBracket && (
         <Box sx={ganttTaskBarBackgroundStyles(scale.widthPx)}>
-          <div
-            data-testid="retro-bracket"
-            style={retroBracketStyles(task.retro!.comparativeStart!, task.retro!.comparativeEnd!)}
-          >
+          <div data-testid="retro-bracket" style={retroBracketStyles(retroBoxPosition!)}>
+            {getRetroBoxBottomEdges(retroBoxPosition!, taskPosition).map((edge) => (
+              <div key={edge.left} data-testid="retro-bracket-bottom-edge" style={retroBottomEdgeStyles(edge)} />
+            ))}
             <Typography sx={retroBracketLabelStyles(theme.palette.warning.main, theme.palette.background.default)}>
               Original: {datePipe(task.retro!.comparativeStart!)} – {datePipe(task.retro!.comparativeEnd!)}
             </Typography>
