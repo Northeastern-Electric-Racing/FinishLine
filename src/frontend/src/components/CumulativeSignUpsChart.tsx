@@ -33,7 +33,7 @@ const EventTooltip: React.FC<{ title: string; date: Date; signUps: number }> = (
   <Box sx={{ backgroundColor: RED, color: 'white', borderRadius: 2, p: 1.5, minWidth: 160, pointerEvents: 'none' }}>
     <Typography fontWeight="bold">{title}</Typography>
     <Typography fontSize={13}>{datePipe(date)}</Typography>
-    <Typography fontSize={13}>{signUps} # of New Sign-Ups After Event</Typography>
+    <Typography fontSize={13}># of New Sign-Ups After Event: {signUps}</Typography>
   </Box>
 );
 
@@ -50,9 +50,14 @@ const CumulativeSignUpsChart: React.FC<CumulativeSignUpsChartProps> = ({ events,
   };
   const data = buildCumulativeSignUps(events, executiveSummary).map((e) => ({ ...e, time: e.date.getTime() }));
   const { seasonStartDate, seasonEndDate } = executiveSummary;
+  // the season end date is inclusive, so the axis runs through the end of that day to keep late-day events in the domain
+  const endOfSeasonEndDay = (end: Date) => {
+    const day = dbDateToLocalDate(end);
+    return new Date(day.getFullYear(), day.getMonth(), day.getDate() + 1).getTime() - 1;
+  };
   const seasonBounds =
     seasonStartDate && seasonEndDate
-      ? ([dbDateToLocalDate(seasonStartDate).getTime(), dbDateToLocalDate(seasonEndDate).getTime()] as [number, number])
+      ? ([dbDateToLocalDate(seasonStartDate).getTime(), endOfSeasonEndDay(seasonEndDate)] as [number, number])
       : undefined;
   const hoveredEvent = data.find((e) => e.eventId === hovered);
 

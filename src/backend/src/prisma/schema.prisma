@@ -2084,11 +2084,11 @@ model Competition_Performance {
   worstStaticEvent           String?
   bestDynamicEvent           String?
   worstDynamicEvent          String?
-  accelerationTopTimeSeconds Int?
-  autocrossTopTimeSeconds    Int?
+  accelerationTopTimeSeconds Float?
+  autocrossTopTimeSeconds    Float?
   enduranceLapsCompleted     Int?
   maxLaps                    Int?
-  enduranceAvgLapTimeSeconds Int?
+  enduranceAvgLapTimeSeconds Float?
 
   @@unique([executiveSummaryId, competition], name: "uniqueExecSummaryCompetition")
   @@index([executiveSummaryId])

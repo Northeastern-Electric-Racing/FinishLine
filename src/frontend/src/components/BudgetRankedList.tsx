@@ -21,7 +21,7 @@ const BudgetRankedList: React.FC<BudgetRankedListProps> = ({ heading, items }) =
     ) : (
       <Box component="ol" sx={{ m: 0, p: 0, listStylePosition: 'inside', textAlign: 'center' }}>
         {items.map((item) => (
-          <li key={item.label}>
+          <li key={item.id}>
             {item.label} ({formatDollars(item.amount)})
           </li>
         ))}

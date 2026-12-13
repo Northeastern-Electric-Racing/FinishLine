@@ -60,6 +60,9 @@ import { v4 as uuidv4 } from 'uuid';
 import { projectWbsPipe } from '../../../utils/pipes';
 import { useCurrentUser } from '../../../hooks/users.hooks';
 
+// how long to wait after the last keystroke before rebuilding the chart for a search
+const SEARCH_DEBOUNCE_MS = 300;
+
 const getElementId = (element: BaseWbsElement | GanttProjectTask) => {
   return (element as BaseWbsElement).id ?? (element as GanttProjectTask).taskId;
 };
@@ -85,6 +88,11 @@ const ProjectGanttChartPage: FC = () => {
   const { selectedCar, allCars, isLoading: carFilterLoading } = useGlobalCarFilter();
   const { isLoading: teamsIsLoading, isError: teamsIsError, data: teams, error: teamsError } = useAllTeams();
   const [searchText, setSearchText] = useState<string>('');
+  const [debouncedSearchText, setDebouncedSearchText] = useState(searchText);
+  useEffect(() => {
+    const timeout = setTimeout(() => setDebouncedSearchText(searchText), SEARCH_DEBOUNCE_MS);
+    return () => clearTimeout(timeout);
+  }, [searchText]);
   const [addedProjects, setAddedProjects] = useState<ProjectGanttItem[]>([]);
   const [showAddProjectModal, setShowAddProjectModal] = useState(false);
   const [showAddWorkPackageModal, setShowAddWorkPackageModal] = useState(false);
@@ -103,12 +111,18 @@ const ProjectGanttChartPage: FC = () => {
   /******************** Filters ***************************/
   const { filters, setFilters } = useGanttFilters('project-gantt');
 
-  // Local car filter state — resets to global selection whenever global car filter changes
+  // Local car filter state — resets to global selection whenever global car filter changes,
+  // unless the link we arrived from specified cars (e.g. the executive summary), which take priority
   const [showCars, setShowCars] = useState<number[]>([]);
+  const urlCarsKey = filters.showCars.filter((car) => !isNaN(car)).join(',');
   useEffect(() => {
     if (carFilterLoading) return;
+    if (urlCarsKey) {
+      setShowCars(urlCarsKey.split(',').map(Number));
+      return;
+    }
     setShowCars(selectedCar === 'all-cars' ? allCars.map((car) => car.wbsNum.carNumber) : [selectedCar.wbsNum.carNumber]);
-  }, [carFilterLoading, selectedCar, allCars]);
+  }, [carFilterLoading, selectedCar, allCars, urlCarsKey]);
 
   useEffect(() => {
     const requestRefresh = (
@@ -141,7 +155,7 @@ const ProjectGanttChartPage: FC = () => {
     };
 
     if (projects && teams) {
-      requestRefresh(projects, teams, editedProjects, addedProjects, { ...filters, showCars }, searchText);
+      requestRefresh(projects, teams, editedProjects, addedProjects, { ...filters, showCars }, debouncedSearchText);
     }
   }, [
     teams,
@@ -152,7 +166,7 @@ const ProjectGanttChartPage: FC = () => {
     editedProjects,
     filters,
     showCars,
-    searchText,
+    debouncedSearchText,
     history
   ]);
 
@@ -295,7 +309,10 @@ const ProjectGanttChartPage: FC = () => {
     workPackageInfo: { name: string; stage?: WorkPackageStage },
     parentProject: ProjectGanttItem
   ) => {
-    const newWorkPackageNumber = parentProject.workPackages.length + 1;
+    // a placeholder until it's saved
+    // greater than every number on the chart, so tasks added under it can't be confused with an existing wp's
+    // saving swaps in the number the server actually assigns
+    const newWorkPackageNumber = Math.max(0, ...parentProject.workPackages.map((wp) => wp.wbsNum.workPackageNumber)) + 1;
     const id = uuidv4();
     const workPackage: GanttWorkPackage = {
       id,

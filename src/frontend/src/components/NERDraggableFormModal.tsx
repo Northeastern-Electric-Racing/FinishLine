@@ -48,7 +48,7 @@ export const NERDraggableFormModal = ({
               left: '50%',
               backgroundColor: theme.palette.background.paper,
               boxShadow: 24,
-              zIndex: 6,
+              zIndex: theme.zIndex.modal, // stack above every gantt layer
               width: '40%',
               borderRadius: '8px'
             }}

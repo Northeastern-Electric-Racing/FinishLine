@@ -61,11 +61,11 @@ execSummaryRouter.post(
   body('worstStaticEvent').optional({ nullable: true }).isString(),
   body('bestDynamicEvent').optional({ nullable: true }).isString(),
   body('worstDynamicEvent').optional({ nullable: true }).isString(),
-  body('accelerationTopTimeSeconds').optional({ nullable: true }).isInt(),
-  body('autocrossTopTimeSeconds').optional({ nullable: true }).isInt(),
+  body('accelerationTopTimeSeconds').optional({ nullable: true }).isFloat({ min: 0 }),
+  body('autocrossTopTimeSeconds').optional({ nullable: true }).isFloat({ min: 0 }),
   body('enduranceLapsCompleted').optional({ nullable: true }).isInt(),
   body('maxLaps').optional({ nullable: true }).isInt(),
-  body('enduranceAvgLapTimeSeconds').optional({ nullable: true }).isInt(),
+  body('enduranceAvgLapTimeSeconds').optional({ nullable: true }).isFloat({ min: 0 }),
   validateInputs,
   ExecSummaryController.editCompetitionPerformance
 );

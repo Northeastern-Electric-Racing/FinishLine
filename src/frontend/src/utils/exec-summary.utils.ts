@@ -74,12 +74,8 @@ export const buildNewMemberJourneyData = (executiveSummaries: ExecutiveSummary[]
       const termLabel = cycle.term === Term.FALL ? 'Fall' : 'Spring';
       const label = `${termLabel} ${year}`;
 
-      // sortKey is anchored on seasonStartDate's year regardless of term, so Fall and its own
-      // Spring always sort together - using seasonEndDate's year for Spring's sortKey would make
-      // it collide with the NEXT season's Fall.
-      if (!executiveSummary.seasonStartDate) return;
-      const academicYearAnchor = new Date(executiveSummary.seasonStartDate).getFullYear();
-      const sortKey = academicYearAnchor * 10 + (cycle.term === Term.FALL ? 0 : 1);
+      // Same chronological ordering used everywhere else term labels are sorted
+      const sortKey = termLabelSortKey(label);
 
       const newActiveMembers = cycle.divisionCounts.reduce((sum, division) => sum + (division.newMembers ?? 0), 0);
 
@@ -147,17 +143,20 @@ export const getEventsInCycle = (
 
 /**
  * Derives the recruitment cycle's events held and total sign ups from its events.
- * Only events that have already happened count as held.
+ * Only events that have already happened count as held. If any held event has no recorded sign ups yet,
+ * the total is left undefined rather than reported as a misleadingly low number.
  *
  * @param eventsInCycle the events in the cycle
  * @param now the current time
- * @returns the number of events held and the sum of their recorded sign ups
+ * @returns the number of events held and the sum of their sign ups (undefined while any held event is unrecorded)
  */
 export const deriveCycleTotals = (eventsInCycle: NewMemberCalendarEvent[], now: Date) => {
   const heldEvents = eventsInCycle.filter((event) => event.date.getTime() <= now.getTime());
   return {
     eventsHeld: heldEvents.length,
-    signUps: heldEvents.reduce((sum, event) => sum + (event.signUps ?? 0), 0)
+    signUps: heldEvents.some((event) => event.signUps === undefined)
+      ? undefined
+      : heldEvents.reduce((sum, event) => sum + (event.signUps ?? 0), 0)
   };
 };
 
