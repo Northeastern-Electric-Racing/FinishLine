@@ -18,6 +18,7 @@ import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Legend, Responsive
 import { isAdmin, RecruitmentCycle, Term } from 'shared';
 import { useCurrentUser } from '../hooks/users.hooks';
 import { routes } from '../utils/routes';
+import { EXEC_SUMMARY_BACKGROUND } from '../utils/exec-summary.utils';
 import { displayEnum } from '../utils/pipes';
 import RecruitmentMembershipModal from './RecruitmentMembershipModal';
 
@@ -78,8 +79,17 @@ const RecruitmentMembership: React.FC<RecruitmentMembershipProps> = ({ executive
     })) ?? [];
 
   return (
-    <Card sx={{ borderRadius: 5, backgroundColor: '#1e1e1e', color: 'white', p: 0, width: '100%' }}>
-      <CardContent sx={{ p: 2, '&:last-child': { pb: 2 } }}>
+    <Card
+      sx={{
+        borderRadius: 5,
+        backgroundColor: EXEC_SUMMARY_BACKGROUND,
+        color: 'white',
+        p: 0,
+        width: '100%',
+        overflowY: 'auto'
+      }}
+    >
+      <CardContent sx={{ p: 1.5, '&:last-child': { pb: 1.5 } }}>
         <Box display="flex" alignItems="center" justifyContent="center" gap={1} mb={1}>
           <Typography variant="h5" fontWeight="bold">
             Recruitment &amp; Membership
@@ -119,7 +129,7 @@ const RecruitmentMembership: React.FC<RecruitmentMembershipProps> = ({ executive
         {!cycle ? (
           <Typography textAlign="center">No recruitment data available for {displayEnum(selectedTerm)}.</Typography>
         ) : (
-          <Box display="flex" flexWrap="wrap" justifyContent="center" gap={4}>
+          <Box display="flex" flexWrap="wrap" justifyContent="center" gap={3}>
             <Box flex="0 0 220px">
               <Typography variant="h5" fontWeight="bold" textAlign="center" sx={{ textDecoration: 'underline', mb: 2 }}>
                 Recruitment Stats
@@ -132,7 +142,7 @@ const RecruitmentMembership: React.FC<RecruitmentMembershipProps> = ({ executive
               </Box>
             </Box>
 
-            <Box flex="1 1 300px" minWidth={300}>
+            <Box flex="1 1 260px" minWidth={260}>
               <Typography variant="h5" fontWeight="bold" textAlign="center" sx={{ textDecoration: 'underline', mb: 1 }}>
                 Total Active Members By Division
               </Typography>

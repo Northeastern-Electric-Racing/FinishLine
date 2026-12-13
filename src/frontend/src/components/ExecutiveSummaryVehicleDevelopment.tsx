@@ -21,7 +21,7 @@ import { routes } from '../utils/routes';
 
 Chart.register(BarElement, CategoryScale, LinearScale, Legend, Tooltip);
 
-const ROW_HEIGHT = 34;
+const ROW_HEIGHT = 28;
 const ALL_TEAMS = 'all';
 const ELAPSED_COLOR = '#ef4345';
 const REMAINING_COLOR = '#9B3425';
@@ -146,7 +146,9 @@ const ExecutiveSummaryVehicleDevelopment: React.FC<ExecutiveSummaryVehicleDevelo
 
   return (
     <Card sx={{ borderRadius: 5, backgroundColor: EXEC_SUMMARY_BACKGROUND, color: 'white', width: '100%', height: '100%' }}>
-      <CardContent sx={{ p: 2, '&:last-child': { pb: 2 } }}>
+      <CardContent
+        sx={{ p: 1.5, '&:last-child': { pb: 1.5 }, height: '100%', display: 'flex', flexDirection: 'column', minHeight: 0 }}
+      >
         <Box display="flex" justifyContent="space-between" alignItems="center" flexWrap="wrap" gap={2} mb={1}>
           <Typography variant="h5" fontWeight="bold" sx={{ flexGrow: 1, textAlign: 'center' }}>
             Vehicle Development
@@ -179,12 +181,14 @@ const ExecutiveSummaryVehicleDevelopment: React.FC<ExecutiveSummaryVehicleDevelo
         ) : projects.length === 0 ? (
           <Typography>No projects to show.</Typography>
         ) : (
-          <Box sx={{ position: 'relative', height: projects.length * ROW_HEIGHT + 80 }}>
-            <Bar key={teamId} data={chartData} options={chartOptions} plugins={[dateLabels]} />
+          <Box sx={{ flex: 1, minHeight: 0, overflowY: 'auto' }}>
+            <Box sx={{ position: 'relative', height: projects.length * ROW_HEIGHT + 70 }}>
+              <Bar key={teamId} data={chartData} options={chartOptions} plugins={[dateLabels]} />
+            </Box>
           </Box>
         )}
 
-        <Box display="flex" justifyContent="center" mt={2}>
+        <Box display="flex" justifyContent="center" mt={1}>
           <Button variant="contained" color="primary" component={RouterLink} to={ganttLink}>
             View more
           </Button>

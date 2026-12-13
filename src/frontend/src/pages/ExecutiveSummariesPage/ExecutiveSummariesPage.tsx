@@ -21,7 +21,11 @@ import { useGetAllCars } from '../../hooks/cars.hooks';
 import { useGetAllExecutiveSummaries } from '../../hooks/exec-summaries.hooks';
 import { useCurrentUser } from '../../hooks/users.hooks';
 import { routes } from '../../utils/routes';
+import { EXEC_SUMMARY_BACKGROUND } from '../../utils/exec-summary.utils';
 import ErrorPage from '../ErrorPage';
+
+// approximate height of the breadcrumbs, title and tabs above the grid
+const PAGE_HEADER_OFFSET = '136px';
 
 const ExecutiveSummariesPage: React.FC = () => {
   const user = useCurrentUser();
@@ -107,13 +111,26 @@ const ExecutiveSummariesPage: React.FC = () => {
       ) : (
         <Box
           display="grid"
-          gap={2}
-          pb={2}
+          gap={1}
+          pb={1}
           alignItems="stretch"
-          gridTemplateColumns={{ xs: 'minmax(0, 1fr)', lg: 'repeat(3, minmax(0, 1fr))' }}
+          // on large screens fit the grid to the viewport (minus page header) so cards share the height and scroll internally
+          height={{ lg: `calc(100vh - ${PAGE_HEADER_OFFSET})` }}
+          minHeight={{ lg: 0 }}
+          gridTemplateRows={{ lg: 'minmax(0, 1fr) minmax(0, 1fr)' }}
+          gridTemplateColumns={{ xs: 'minmax(0, 1fr)', lg: 'minmax(0, 1fr) minmax(0, 1.33fr) minmax(0, 1fr)' }}
         >
-          <Card sx={{ borderRadius: 5, backgroundColor: '#1e1e1e', color: 'white', p: 0, width: '100%' }}>
-            <CardContent sx={{ p: 2, '&:last-child': { pb: 2 } }}>
+          <Card
+            sx={{
+              borderRadius: 5,
+              backgroundColor: EXEC_SUMMARY_BACKGROUND,
+              color: 'white',
+              p: 0,
+              width: '100%',
+              overflowY: 'auto'
+            }}
+          >
+            <CardContent sx={{ p: 1.5, '&:last-child': { pb: 1.5 } }}>
               <ExecSummaryOverview executiveSummary={executiveSummary} />
             </CardContent>
           </Card>
@@ -121,11 +138,15 @@ const ExecutiveSummariesPage: React.FC = () => {
           <Box
             display="flex"
             flexDirection="column"
-            gap={2}
+            gap={1}
             gridRow={{ lg: '1 / span 2' }}
             gridColumn={{ lg: 3 }}
-            // the last card absorbs leftover height so this column ends level with the others
-            sx={{ '& > :last-child': { flexGrow: 1 } }}
+            // competition documents keeps its natural height; competition performance takes the rest and scrolls internally
+            sx={{
+              minHeight: 0,
+              '& > *': { flexShrink: 0 },
+              '& > :first-child': { flex: '1 1 0', minHeight: 0, overflowY: 'auto' }
+            }}
           >
             <CompetitionPerformanceSection competitionPerformances={executiveSummary.competitionPerformances} />
             {executiveSummary.competitionDocumentsSummary && (
