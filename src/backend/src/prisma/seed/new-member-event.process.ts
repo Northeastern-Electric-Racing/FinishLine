@@ -72,6 +72,7 @@ export class NewMemberEventProcess extends SeedProcess<NewMemberEventInput, Reco
             [],
             generateEventDateCreated(this.faker, date),
             undefined,
+            [],
             generateNewMemberSignUps(this.faker)
           )
         });
