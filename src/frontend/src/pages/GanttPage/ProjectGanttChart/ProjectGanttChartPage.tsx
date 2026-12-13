@@ -278,7 +278,10 @@ const ProjectGanttChartPage: FC = () => {
     workPackageInfo: { name: string; stage?: WorkPackageStage },
     parentProject: ProjectGanttItem
   ) => {
-    const newWorkPackageNumber = parentProject.workPackages.length + 1;
+    // a placeholder until it's saved
+    // greater than every number on the chart, so tasks added under it can't be confused with an existing wp's
+    // saving swaps in the number the server actually assigns
+    const newWorkPackageNumber = Math.max(0, ...parentProject.workPackages.map((wp) => wp.wbsNum.workPackageNumber)) + 1;
     const id = uuidv4();
     const workPackage: GanttWorkPackage = {
       id,

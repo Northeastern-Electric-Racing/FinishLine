@@ -143,10 +143,13 @@ export const GanttTimeLineChangeModal = ({ change, handleClose, open, originalPr
         toast.success(`Successfully created ${createdChangeRequestCount} change request(s)`);
 
       // one at a time, so each new work package gets the next number and the toasts reflect what actually happened
+      // tasks added under a new wp carry its placeholder number, so record the number the server assigns
+      const savedWorkPackageNumbers = new Map<number, number>();
+      const failedWorkPackageNumbers = new Set<number>();
       let createdWorkPackageCount = 0;
       for (const workPackage of createdWorkPackages) {
         try {
-          await createSingleWorkPackage({
+          const created = await createSingleWorkPackage({
             projectWbsNum: project.wbsNum,
             name: workPackage.name,
             startDate: dateToMidnightUTC(workPackage.startDate).toISOString(),
@@ -155,8 +158,10 @@ export const GanttTimeLineChangeModal = ({ change, handleClose, open, originalPr
             blockedBy: [],
             descriptionBullets: []
           });
+          savedWorkPackageNumbers.set(workPackage.wbsNum.workPackageNumber, created.wbsNum.workPackageNumber);
           createdWorkPackageCount++;
         } catch (error) {
+          failedWorkPackageNumbers.add(workPackage.wbsNum.workPackageNumber);
           toast.error(
             `Failed to create work package ${workPackage.name}: ${error instanceof Error ? error.message : error}`
           );
@@ -166,8 +171,16 @@ export const GanttTimeLineChangeModal = ({ change, handleClose, open, originalPr
 
       let createdTaskCount = 0;
       for (const task of createdTasks) {
+        const placeholderNumber = task.wbsNum.workPackageNumber;
+        if (failedWorkPackageNumbers.has(placeholderNumber)) {
+          toast.error(`Skipped task ${task.title}: its work package wasn't created`);
+          continue;
+        }
         const taskPayload: CreateTaskPayload = {
-          wbsNum: task.wbsNum,
+          wbsNum: {
+            ...task.wbsNum,
+            workPackageNumber: savedWorkPackageNumbers.get(placeholderNumber) ?? placeholderNumber
+          },
           title: task.title,
           priority: task.priority,
           status: task.status,

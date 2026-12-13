@@ -60,12 +60,18 @@ export const GanttProjectCreateModal = ({ change, handleClose, open }: GanttProj
 
       // the project exists now, so a failure from here on only skips that item; stopping would leave the modal open,
       // and saving again would create a second project
+      // tasks added under a new wp carry its placeholder number, so record the number the server assigns
+      const savedWorkPackageNumbers = new Map<number, number>();
+      const failedWorkPackageNumbers = new Set<number>();
       let createdWorkPackageCount = 0;
-      for (const workPackage of workPackagePayloads) {
+      for (const [index, workPackage] of workPackagePayloads.entries()) {
+        const placeholderNumber = project.workPackages[index].wbsNum.workPackageNumber;
         try {
-          await createWorkPackage({ ...workPackage, projectWbsNum: createdProject.wbsNum });
+          const created = await createWorkPackage({ ...workPackage, projectWbsNum: createdProject.wbsNum });
+          savedWorkPackageNumbers.set(placeholderNumber, created.wbsNum.workPackageNumber);
           createdWorkPackageCount++;
         } catch (error) {
+          failedWorkPackageNumbers.add(placeholderNumber);
           toast.error(
             `Failed to create work package ${workPackage.name}: ${error instanceof Error ? error.message : error}`
           );
@@ -75,10 +81,19 @@ export const GanttProjectCreateModal = ({ change, handleClose, open }: GanttProj
 
       let createdTaskCount = 0;
       for (const task of project.tasks) {
+        const placeholderNumber = task.wbsNum.workPackageNumber;
+        if (failedWorkPackageNumbers.has(placeholderNumber)) {
+          toast.error(`Skipped task ${task.title}: its work package wasn't created`);
+          continue;
+        }
         try {
           await createSingleTask({
-            // the task was added under the chart's placeholder project number
-            wbsNum: { ...task.wbsNum, projectNumber: createdProject.wbsNum.projectNumber },
+            // the task was added under the chart's placeholder project and work package numbers
+            wbsNum: {
+              ...task.wbsNum,
+              projectNumber: createdProject.wbsNum.projectNumber,
+              workPackageNumber: savedWorkPackageNumbers.get(placeholderNumber) ?? placeholderNumber
+            },
             title: task.title,
             priority: task.priority,
             status: task.status,
