@@ -18,8 +18,8 @@ const EditDateMarkerModal: React.FC<EditDateMarkerModalProps> = ({ open, onClose
   };
 
   const onSubmit = async (data: DateMarkerFormValues) => {
-    // date is never null here: the form schema requires it before submit runs
-    await editDateMarker({ name: data.name, date: data.date! });
+    if (!data.date) return;
+    await editDateMarker({ name: data.name, date: data.date });
   };
 
   return <DateMarkerModal open={open} onClose={onClose} onSubmit={onSubmit} initialValues={initialValues} />;

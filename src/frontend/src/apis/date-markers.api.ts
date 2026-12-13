@@ -3,12 +3,20 @@ import axios from '../utils/axios';
 import { apiUrls } from '../utils/urls';
 import { baseDateMarkerTransformer } from './transformers/date-markers.transformer';
 
+// error responses pass through transformResponse too, so only transform when the body is the expected shape
+const parseList =
+  <T>(transform: (item: T) => T) =>
+  (data: string) => {
+    const parsed = JSON.parse(data);
+    return Array.isArray(parsed) ? parsed.map(transform) : parsed;
+  };
+
 /**
  * Gets all of the organization's date markers, sorted by date.
  */
 export const getAllDateMarkers = () => {
   return axios.get<BaseDateMarker[]>(apiUrls.dateMarkers(), {
-    transformResponse: (data) => (JSON.parse(data) as BaseDateMarker[]).map(baseDateMarkerTransformer)
+    transformResponse: parseList(baseDateMarkerTransformer)
   });
 };
 

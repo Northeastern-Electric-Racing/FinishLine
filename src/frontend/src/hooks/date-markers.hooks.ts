@@ -61,7 +61,6 @@ export const useEditDateMarker = (dateMarkerId: string) => {
  */
 export const useDeleteDateMarker = () => {
   const queryClient = useQueryClient();
-  const toast = useToast();
   return useMutation<void, Error, string>(
     async (dateMarkerId) => {
       await postDeleteDateMarker(dateMarkerId);
@@ -69,10 +68,6 @@ export const useDeleteDateMarker = () => {
     {
       onSuccess: () => {
         queryClient.invalidateQueries(DATE_MARKERS_KEY);
-        toast.success('Date marker deleted successfully!');
-      },
-      onError: (error) => {
-        toast.error(error.message, 5000);
       }
     }
   );
