@@ -701,7 +701,12 @@ const ProjectGanttChartPage: FC = () => {
               <GanttChartEmptyState
                 activeFilters={activeFilters}
                 onReset={resetAllFilters}
-                note={selectedCar === 'all-cars' ? undefined : `Showing ${selectedCar.name} from the global car selector`}
+                note={
+                  // only show note while the global car filter is what's actually applied
+                  selectedCar !== 'all-cars' && !carsDifferFromGlobal
+                    ? `Showing ${selectedCar.name} from the global car selector`
+                    : undefined
+                }
               />
             </Box>
           )}
