@@ -6,7 +6,16 @@ import { wbsNamePipe, wbsPipe } from 'shared';
 import { routes } from '../../utils/routes';
 import Box from '@mui/material/Box';
 import Grid from '@mui/material/Grid';
-import { FormControl, FormLabel } from '@mui/material';
+import { Checkbox, FormControl, FormControlLabel, FormLabel } from '@mui/material';
+import {
+  Controller,
+  UseFormRegister,
+  UseFormHandleSubmit,
+  UseFormWatch,
+  UseFormSetValue,
+  FormState,
+  Control
+} from 'react-hook-form';
 import ReactHookTextField from '../../components/ReactHookTextField';
 import NERAutocomplete from '../../components/NERAutocomplete';
 import { useProjectsDropdown, useWorkPackagesDropdown } from '../../hooks/dropdowns.hooks';
@@ -18,11 +27,11 @@ import NERFailButton from '../../components/NERFailButton';
 import NERSuccessButton from '../../components/NERSuccessButton';
 import PageLayout from '../../components/PageLayout';
 import { wbsNumComparator } from 'shared';
-import { UseFormRegister, UseFormHandleSubmit, UseFormWatch, UseFormSetValue, FormState, Control } from 'react-hook-form';
 
 export interface FormInput {
   why: string;
   requestedReviewerId?: string;
+  timelineChangeFromUnmarkedBlocker?: boolean;
 }
 
 export interface ChangeRequestFormReturn {
@@ -41,6 +50,7 @@ interface CreateChangeRequestViewProps {
   handleCancel: () => void;
   modalView?: boolean;
   changeRequestFormReturn: ChangeRequestFormReturn;
+  showUnmarkedBlockerCheckbox?: boolean;
 }
 
 const CreateChangeRequestsView: React.FC<CreateChangeRequestViewProps> = ({
@@ -49,7 +59,8 @@ const CreateChangeRequestsView: React.FC<CreateChangeRequestViewProps> = ({
   onSubmit,
   handleCancel,
   modalView = false,
-  changeRequestFormReturn
+  changeRequestFormReturn,
+  showUnmarkedBlockerCheckbox = false
 }) => {
   const {
     handleSubmit,
@@ -161,6 +172,20 @@ const CreateChangeRequestsView: React.FC<CreateChangeRequestViewProps> = ({
                 />
               </FormControl>
             </Grid>
+            {showUnmarkedBlockerCheckbox && (
+              <Grid item xs={12}>
+                <Controller
+                  name="timelineChangeFromUnmarkedBlocker"
+                  control={control}
+                  render={({ field: { onChange, value } }) => (
+                    <FormControlLabel
+                      control={<Checkbox checked={!!value} onChange={(event) => onChange(event.target.checked)} />}
+                      label="Timeline changing due to another WP being delayed that wasn't marked as blocking."
+                    />
+                  )}
+                />
+              </Grid>
+            )}
             <Grid item xs={12}>
               <FormLabel>Requested Reviewer (optional)</FormLabel>
               <NERAutocomplete

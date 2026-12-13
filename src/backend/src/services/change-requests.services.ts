@@ -15,6 +15,7 @@ import {
   User,
   isHead,
   isWithinBuffer,
+  isSameDayUTC,
   GuestChangeRequest
 } from 'shared';
 import prisma, { PrismaTransactionClient } from '../prisma/prisma.js';
@@ -55,7 +56,9 @@ import {
   sendSlackCRResubmittedToThread,
   sendSlackCRStatusToThread,
   sendSlackRequestedReviewNotification,
-  sendStandardCRCreatedNotification
+  sendStandardCRCreatedNotification,
+  sendCascadeTimelineChangeNotification,
+  WorkPackageTimelineChange
 } from '../utils/slack.utils.js';
 import {
   ChangeRequestWithProjectAndWorkPackageQueryArgs,
@@ -65,7 +68,32 @@ import {
   getManyChangeRequestQueryArgs
 } from '../prisma-query-args/change-requests.query-args.js';
 import { sendCrRequestReviewPopUp, sendCrReviewedPopUp } from '../utils/pop-up.utils.js';
+import { wbsNumOf } from '../utils/utils.js';
 export default class ChangeRequestsService {
+  /**
+   * Describes a change to the work package a change request is on, for the cascade notification
+   * @param foundCR the change request, on a work package
+   * @returns the work package's old and new timeline
+   */
+  private static timelineChangeOf(
+    foundCR: Prisma.Change_RequestGetPayload<ChangeRequestWithProjectAndWorkPackageQueryArgs>,
+    oldStartDate: Date,
+    oldDuration: number,
+    newStartDate: Date,
+    newDuration: number
+  ): WorkPackageTimelineChange | undefined {
+    if (!foundCR.wbsElement) return undefined;
+    return {
+      wbsElementId: foundCR.wbsElement.wbsElementId,
+      organizationId: foundCR.organizationId,
+      name: foundCR.wbsElement.name,
+      wbsNum: wbsNumOf(foundCR.wbsElement),
+      oldStartDate,
+      oldDuration,
+      newStartDate,
+      newDuration
+    };
+  }
   /**
    * Gets the change request for the given Id
    * @param crId The change request id
@@ -278,7 +306,7 @@ export default class ChangeRequestsService {
 
     // mark as reviewed and apply the changes together, so a failure leaves the CR unreviewed and reviewable again.
     // the review is saved first so validateChangeRequestAccepted, reading through tx, sees the CR as accepted
-    const updated = await prisma.$transaction(
+    const { updated, timelineChange } = await prisma.$transaction(
       async (tx) => {
         const reviewedCR = await tx.change_Request.update({
           where: { crId },
@@ -294,17 +322,18 @@ export default class ChangeRequestsService {
           }
         });
 
+        let timelineChange: WorkPackageTimelineChange | undefined;
         if (accepted && foundCR.type === CR_Type.STAGE_GATE) {
-          await this.reviewStageGateChangeRequest(foundCR, reviewer, new Date(), tx);
+          timelineChange = await this.reviewStageGateChangeRequest(foundCR, reviewer, new Date(), tx);
         } else if (foundCR.type === CR_Type.ACTIVATION && foundCR.activationChangeRequest && accepted) {
-          await this.reviewActivationChangeRequest(foundCR, reviewer, tx);
+          timelineChange = await this.reviewActivationChangeRequest(foundCR, reviewer, tx);
         } else if (foundCR.type === CR_Type.BUDGET && foundCR.budgetChangeRequest && accepted) {
           await this.reviewBudgetChangeRequest(foundCR, reviewer, tx);
         } else if (foundCR.type === CR_Type.STANDARD && accepted) {
-          await this.reviewStandardChangeRequest(foundCR, reviewer, organization, tx);
+          timelineChange = await this.reviewStandardChangeRequest(foundCR, reviewer, organization, tx);
         }
 
-        return reviewedCR;
+        return { updated: reviewedCR, timelineChange };
       },
       // approving a standard CR can create a project and all its work packages, which takes longer than the 5 second default
       { timeout: 20000 }
@@ -313,6 +342,7 @@ export default class ChangeRequestsService {
     await sendCRSubmitterReviewedNotification(updated);
     await sendCrReviewedPopUp(foundCR, updated.submitter, accepted, organization.organizationId);
     await sendSlackCRStatusToThread(updated.notificationSlackThreads, foundCR.crId, foundCR.identifier, accepted);
+    if (timelineChange) await sendCascadeTimelineChangeNotification(timelineChange);
 
     return updated.crId;
   }
@@ -329,7 +359,7 @@ export default class ChangeRequestsService {
     reviewer: User,
     organization: Organization,
     tx: PrismaTransactionClient
-  ): Promise<void> {
+  ): Promise<WorkPackageTimelineChange | undefined> {
     if (!foundCR.wbsProposedChanges) return;
 
     const { wbsProposedChanges } = foundCR;
@@ -359,6 +389,17 @@ export default class ChangeRequestsService {
         organization,
         tx
       );
+
+      // only an edit to an existing work package can move a timeline that others depend on
+      if (associatedWorkPackage) {
+        return ChangeRequestsService.timelineChangeOf(
+          foundCR,
+          associatedWorkPackage.startDate,
+          associatedWorkPackage.duration,
+          workPackageProposedChanges.startDate,
+          workPackageProposedChanges.duration
+        );
+      }
     } else if (projectProposedChanges) {
       // CR is on a project — edit it or create it
       await applyProjectProposedChanges(
@@ -372,6 +413,8 @@ export default class ChangeRequestsService {
         tx
       );
     }
+
+    return undefined;
   }
 
   /**
@@ -386,7 +429,7 @@ export default class ChangeRequestsService {
     reviewer: User,
     dateCompleted: Date,
     tx: PrismaTransactionClient
-  ): Promise<void> {
+  ): Promise<WorkPackageTimelineChange | undefined> {
     if (!foundCR.wbsElement?.workPackage) {
       throw new HttpException(400, 'Stage gate can only be made on work packages!');
     }
@@ -433,6 +476,14 @@ export default class ChangeRequestsService {
         }
       }
     });
+
+    return ChangeRequestsService.timelineChangeOf(
+      foundCR,
+      workPackage.startDate,
+      workPackage.duration,
+      workPackage.startDate,
+      newDuration
+    );
   }
 
   /**
@@ -445,9 +496,14 @@ export default class ChangeRequestsService {
     foundCR: Prisma.Change_RequestGetPayload<ChangeRequestWithProjectAndWorkPackageQueryArgs>,
     reviewer: User,
     tx: PrismaTransactionClient
-  ): Promise<void> {
+  ): Promise<WorkPackageTimelineChange | undefined> {
     const { activationChangeRequest } = foundCR;
     if (!activationChangeRequest) throw new HttpException(400, 'No activation change request found!');
+
+    const workPackage = foundCR.wbsElement?.workPackage;
+    // copied before shouldChangeStartDate below, whose setHours calls change these dates in place
+    const oldStartDate = workPackage ? new Date(workPackage.startDate) : undefined;
+    const newStartDate = new Date(activationChangeRequest.startDate);
 
     const shouldUpdateProjLead = activationChangeRequest.leadId !== foundCR.wbsElement?.leadId;
     const shouldUpdateProjManager = activationChangeRequest.managerId !== foundCR.wbsElement?.managerId;
@@ -509,6 +565,15 @@ export default class ChangeRequestsService {
         status: WBS_Element_Status.ACTIVE
       }
     });
+
+    if (!workPackage || !oldStartDate) return undefined;
+    return ChangeRequestsService.timelineChangeOf(
+      foundCR,
+      oldStartDate,
+      workPackage.duration,
+      newStartDate,
+      workPackage.duration
+    );
   }
 
   /**
@@ -634,7 +699,7 @@ export default class ChangeRequestsService {
       : null;
 
     // create the CR and apply the activation together, so a failure doesn't leave an unapplied CR behind
-    const createdCR = await prisma.$transaction(async (tx) => {
+    const { createdCR, timelineChange } = await prisma.$transaction(async (tx) => {
       const cr = await tx.change_Request.create({
         data: {
           submitter: { connect: { userId: submitter.userId } },
@@ -657,9 +722,9 @@ export default class ChangeRequestsService {
         ...getChangeRequestWithProjectAndWorkPackageQueryArgs(organization.organizationId)
       });
 
-      await ChangeRequestsService.reviewActivationChangeRequest(cr, submitter, tx);
+      const timelineChange = await ChangeRequestsService.reviewActivationChangeRequest(cr, submitter, tx);
 
-      return cr;
+      return { createdCR: cr, timelineChange };
     });
 
     const teams = createdCR.wbsElement?.workPackage?.project.teams;
@@ -691,6 +756,13 @@ export default class ChangeRequestsService {
           createdCR.wbsElement?.name
         );
       }
+    }
+    // only after the activation is saved, since slack messages can't be rolled back
+    if (
+      timelineChange &&
+      !isWithinBuffer(timelineChange.oldStartDate, timelineChange.newStartDate, organization.activationBufferDays)
+    ) {
+      await sendCascadeTimelineChangeNotification(timelineChange);
     }
 
     return createdCR.crId;
@@ -762,7 +834,7 @@ export default class ChangeRequestsService {
       where: { organizationId: organization.organizationId }
     });
 
-    const createdChangeRequest = await prisma.$transaction(async (tx) => {
+    const { createdChangeRequest, timelineChange } = await prisma.$transaction(async (tx) => {
       const cr = await tx.change_Request.create({
         data: {
           submitter: { connect: { userId: submitter.userId } },
@@ -780,9 +852,9 @@ export default class ChangeRequestsService {
         ...getChangeRequestWithProjectAndWorkPackageQueryArgs(organization.organizationId)
       });
 
-      await ChangeRequestsService.reviewStageGateChangeRequest(cr, submitter, dateCompleted, tx);
+      const timelineChange = await ChangeRequestsService.reviewStageGateChangeRequest(cr, submitter, dateCompleted, tx);
 
-      return cr;
+      return { createdChangeRequest: cr, timelineChange };
     });
 
     const teams = createdChangeRequest.wbsElement?.workPackage?.project.teams;
@@ -796,6 +868,8 @@ export default class ChangeRequestsService {
       );
       await addSlackThreadsToChangeRequest(createdChangeRequest.crId, notifications);
     }
+    // only after the stage gate is saved, since slack messages can't be rolled back
+    if (timelineChange) await sendCascadeTimelineChangeNotification(timelineChange);
 
     return createdChangeRequest.crId;
   }
@@ -1031,6 +1105,7 @@ export default class ChangeRequestsService {
           submitter,
           organization,
           wbsElement.status,
+          wbsElement.workPackage,
           carNumber,
           projectNumber,
           workPackageNumber,
@@ -1106,6 +1181,7 @@ export default class ChangeRequestsService {
    * @param submitter the user creating the proposed changes
    * @param organization the organization the user is currently in
    * @param currentStatus the status of the WBS element the CR is on
+   * @param currentWorkPackage the current timeline of the work package the CR is on, if it is on one
    * @param carNumber the car number of the WBS element, which blockers must be on
    * @param projectNumber the project number of the WBS element
    * @param workPackageNumber the work package number of the WBS element
@@ -1118,6 +1194,7 @@ export default class ChangeRequestsService {
     submitter: User,
     organization: Organization,
     currentStatus: WBS_Element_Status,
+    currentWorkPackage: { startDate: Date; duration: number } | null,
     carNumber: number,
     projectNumber: number,
     workPackageNumber: number,
@@ -1227,7 +1304,7 @@ export default class ChangeRequestsService {
           projectProposedChanges: { update: { carId: validationResult.carId } }
         }
       });
-    } else if (workPackageProposedChanges) {
+       } else if (workPackageProposedChanges) {
       const { name, leadId, managerId, duration, startDate, stage, descriptionBullets, blockedBy } =
         workPackageProposedChanges;
 
@@ -1244,6 +1321,11 @@ export default class ChangeRequestsService {
       );
 
       const isCreatingNewWorkPackage = workPackageNumber === 0;
+
+      // the unmarked blocker checkbox only counts if the timeline actually changed
+      const timelineChanged =
+        !!currentWorkPackage &&
+        (!isSameDayUTC(new Date(startDate), currentWorkPackage.startDate) || duration !== currentWorkPackage.duration);
 
       const changes = await tx.wbs_Proposed_Changes.create({
         data: {
@@ -1270,6 +1352,8 @@ export default class ChangeRequestsService {
               duration,
               startDate: new Date(startDate),
               stage,
+              timelineChangeFromUnmarkedBlocker:
+                timelineChanged && (workPackageProposedChanges.timelineChangeFromUnmarkedBlocker ?? false),
               blockedBy: {
                 connect: validationResult.validatedBlockedBys.map((wbsNumber) => ({
                   wbsNumber: {
@@ -1340,7 +1424,8 @@ export default class ChangeRequestsService {
             workPackageNumber: true,
             status: true,
             dateDeleted: true,
-            project: { select: { budget: true } }
+            project: { select: { budget: true } },
+            workPackage: { select: { startDate: true, duration: true } }
           }
         },
         wbsProposedChanges: {
@@ -1433,6 +1518,7 @@ export default class ChangeRequestsService {
             submitter,
             organization,
             wbsElement.status,
+            wbsElement.workPackage,
             wbsElement.carNumber,
             wbsElement.projectNumber,
             wbsElement.workPackageNumber,
