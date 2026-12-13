@@ -16,6 +16,8 @@ import {
   getElementPositionPx,
   getHeaderGroups,
   getGanttDateBounds,
+  getRetroBoxBottomEdges,
+  getRetroBoxOutlinePath,
   formatColumnLabel,
   formatGroupLabel,
   GanttTimeUnit,
@@ -315,9 +317,7 @@ describe('Retrospective project rows', () => {
     wbsNum: wbs(0),
     teams: [],
     workPackages: [wp1, wp2],
-    tasks: [task],
-    originalStartDate: new Date(2026, 1, 23),
-    originalEndDate: new Date(2026, 2, 23)
+    tasks: [task]
   } as unknown as RetrospectiveProject;
 
   it('has a row for every work package, including ones waiting on another, then the tasks', () => {
@@ -358,10 +358,106 @@ describe('Retrospective project rows', () => {
     expect(overlays.map((overlay) => overlay.name)).toEqual(['WP 1', 'WP 2']);
   });
 
-  it("gives the project row the project's original dates", () => {
+  it("gives the project row its work packages' original span", () => {
     expect(transformRetrospectiveProjectToGanttTask(project).retro).toEqual({
       comparativeStart: new Date(2026, 1, 23),
       comparativeEnd: new Date(2026, 2, 23)
     });
+  });
+
+  // like the project bar itself, so a project whose schedule never changed gets a bracket that matches its bar
+  it("stretches the project's original span to its tasks, even hidden ones", () => {
+    const earlyTask = { ...task, startDate: new Date(2026, 1, 2), deadline: new Date(2026, 3, 6) };
+    const projectWithEarlyTask = { ...project, tasks: [earlyTask] } as RetrospectiveProject;
+
+    const projectRow = transformRetrospectiveProjectToGanttTask(projectWithEarlyTask, true);
+
+    expect(projectRow.retro).toEqual({ comparativeStart: new Date(2026, 1, 2), comparativeEnd: new Date(2026, 3, 6) });
+    expect(projectRow.retro).toEqual({ comparativeStart: projectRow.start, comparativeEnd: projectRow.end });
+  });
+
+  it('gives a project without work packages no bracket', () => {
+    const tasksOnly = { ...project, workPackages: [] } as RetrospectiveProject;
+
+    expect(transformRetrospectiveProjectToGanttTask(tasksOnly).retro).toEqual({
+      comparativeStart: undefined,
+      comparativeEnd: undefined
+    });
+  });
+});
+
+describe('getRetroBoxBottomEdges', () => {
+  const box = { left: 100, width: 200 }; // 100 to 300
+
+  it('draws no bottom edge when the bar covers the whole box', () => {
+    expect(getRetroBoxBottomEdges(box, { left: 100, width: 200 })).toEqual([]);
+    expect(getRetroBoxBottomEdges(box, { left: 50, width: 300 })).toEqual([]);
+  });
+
+  it('draws the whole bottom edge when the bar has moved completely away', () => {
+    expect(getRetroBoxBottomEdges(box, { left: 400, width: 50 })).toEqual([{ left: 0, width: 200 }]);
+    expect(getRetroBoxBottomEdges(box, { left: 0, width: 50 })).toEqual([{ left: 0, width: 200 }]);
+  });
+
+  it('draws the edge before the bar when the bar starts later', () => {
+    expect(getRetroBoxBottomEdges(box, { left: 180, width: 200 })).toEqual([{ left: 0, width: 80 }]);
+  });
+
+  it('draws the edge after the bar when the bar ends earlier', () => {
+    expect(getRetroBoxBottomEdges(box, { left: 60, width: 160 })).toEqual([{ left: 120, width: 80 }]);
+  });
+
+  it('draws both edges when the bar sits inside the box', () => {
+    expect(getRetroBoxBottomEdges(box, { left: 150, width: 50 })).toEqual([
+      { left: 0, width: 50 },
+      { left: 100, width: 100 }
+    ]);
+  });
+});
+
+describe('getRetroBoxOutlinePath', () => {
+  // a 100 x 24 box with 4px corners
+  const top = 'L 0 4 A 4 4 0 0 1 4 0 L 96 0 A 4 4 0 0 1 100 4';
+
+  it('leaves the bottom open, with square bottom corners, when the bar is right under the box', () => {
+    expect(getRetroBoxOutlinePath(100, 24, [], 4)).toBe(`M 0 24 ${top} L 100 24`);
+  });
+
+  it('closes the box with all four corners rounded when the bar has moved away', () => {
+    expect(getRetroBoxOutlinePath(100, 24, [{ left: 0, width: 100 }], 4)).toBe(
+      `M 96 24 L 4 24 A 4 4 0 0 1 0 20 ${top} L 100 20 A 4 4 0 0 1 96 24`
+    );
+  });
+
+  it('rounds only the bottom-left corner when the bar starts later', () => {
+    expect(getRetroBoxOutlinePath(100, 24, [{ left: 0, width: 30 }], 4)).toBe(
+      `M 30 24 L 4 24 A 4 4 0 0 1 0 20 ${top} L 100 24`
+    );
+  });
+
+  it('rounds only the bottom-right corner when the bar ends earlier', () => {
+    expect(getRetroBoxOutlinePath(100, 24, [{ left: 70, width: 30 }], 4)).toBe(
+      `M 0 24 ${top} L 100 20 A 4 4 0 0 1 96 24 L 70 24`
+    );
+  });
+
+  it('rounds both bottom corners when the bar sits inside the box', () => {
+    expect(
+      getRetroBoxOutlinePath(
+        100,
+        24,
+        [
+          { left: 0, width: 30 },
+          { left: 70, width: 30 }
+        ],
+        4
+      )
+    ).toBe(`M 30 24 L 4 24 A 4 4 0 0 1 0 20 ${top} L 100 20 A 4 4 0 0 1 96 24 L 70 24`);
+  });
+
+  it('only rounds a bottom corner as much as the edge leading into it is long', () => {
+    expect(getRetroBoxOutlinePath(100, 24, [{ left: 0, width: 2 }], 4)).toBe(
+      `M 2 24 L 2 24 A 2 2 0 0 1 0 22 ${top} L 100 24`
+    );
   });
 });
