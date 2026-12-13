@@ -28,7 +28,13 @@ import {
 } from '../utils/errors.utils.js';
 import { userHasPermission } from '../utils/users.utils.js';
 import { getUserQueryArgs } from '../prisma-query-args/user.query-args.js';
-import { buildWeeklyAttendance, calculateBudgetSummary, isUserOnOpsTeam } from '../utils/exec-summaries.utils.js';
+import {
+  buildWeeklyAttendance,
+  calculateBudgetSummary,
+  getTermOfDate,
+  isDateInSeason,
+  isUserOnOpsTeam
+} from '../utils/exec-summaries.utils.js';
 import {
   getBaseCompetitionDocumentsSummaryQueryArgs,
   getBaseCompetitionPerformanceQueryArgs,
@@ -413,12 +419,20 @@ export default class ExecSummaryServices {
       throw new AccessDeniedException('Only members can view new member events');
     }
 
+    return ExecSummaryServices.findNewMemberCalendarEvents(organization.organizationId);
+  }
+
+  /**
+   * Finds every non-deleted event on the organization's new member calendar, oldest first.
+   * @param organizationId the organization to find events for
+   */
+  private static async findNewMemberCalendarEvents(organizationId: string): Promise<NewMemberCalendarEvent[]> {
     const events = await prisma.event.findMany({
       where: {
         dateDeleted: null,
         eventType: {
           calendars: {
-            some: { isNewMemberCalendar: true, dateDeleted: null, organizationId: organization.organizationId }
+            some: { isNewMemberCalendar: true, dateDeleted: null, organizationId }
           }
         }
       },
@@ -506,12 +520,62 @@ export default class ExecSummaryServices {
       }
     });
 
+    const date = updated.scheduledTimes[0]?.startTime ?? updated.initialDateScheduled ?? updated.dateCreated;
+
+    // the cycle's stored sign up total is an aggregate of its events, so keep it in step with the edit
+    if (signUps !== undefined) await ExecSummaryServices.syncRecruitmentCycleSignUps(organization.organizationId, date);
+
     return {
       eventId: updated.eventId,
       title: updated.title,
-      date: updated.scheduledTimes[0]?.startTime ?? updated.initialDateScheduled ?? updated.dateCreated,
+      date,
       signUps: updated.newMemberSignUps ?? undefined
     };
+  }
+
+  /**
+   * Recomputes the stored sign up total of every recruitment cycle an event date counts toward: the cycles of the
+   * date's term whose season contains it. A cycle's total is the sum of the sign ups of its events that have already
+   * happened, matching what the edit recruitment cycle form derives.
+   * @param organizationId the organization the event belongs to
+   * @param eventDate the date of the event whose sign ups changed
+   */
+  private static async syncRecruitmentCycleSignUps(organizationId: string, eventDate: Date) {
+    const term = getTermOfDate(eventDate);
+    const cycles = await prisma.recruitment_Cycle.findMany({
+      where: {
+        term,
+        executiveSummary: { dateDeleted: null, car: { wbsElement: { organizationId } } }
+      },
+      select: {
+        recruitmentCycleId: true,
+        executiveSummary: { select: { seasonStartDate: true, seasonEndDate: true } }
+      }
+    });
+    const affected = cycles.filter(({ executiveSummary }) =>
+      isDateInSeason(eventDate, executiveSummary.seasonStartDate, executiveSummary.seasonEndDate)
+    );
+    if (affected.length === 0) return;
+
+    const events = await ExecSummaryServices.findNewMemberCalendarEvents(organizationId);
+    const now = Date.now();
+    await prisma.$transaction(
+      affected.map(({ recruitmentCycleId, executiveSummary }) =>
+        prisma.recruitment_Cycle.update({
+          where: { recruitmentCycleId },
+          data: {
+            signUps: events
+              .filter(
+                (event) =>
+                  getTermOfDate(event.date) === term &&
+                  isDateInSeason(event.date, executiveSummary.seasonStartDate, executiveSummary.seasonEndDate) &&
+                  event.date.getTime() <= now
+              )
+              .reduce((sum, event) => sum + (event.signUps ?? 0), 0)
+          }
+        })
+      )
+    );
   }
 
   static async getAllExecutiveSummaries(organization: Organization, viewer: User) {

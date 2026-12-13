@@ -100,6 +100,7 @@ const ExecutiveSummaryBudgetModal: React.FC<ExecutiveSummaryBudgetModalProps> = 
     <Dialog
       open={open}
       onClose={onHide}
+      aria-labelledby="executive-summary-budget-title"
       maxWidth={false}
       fullWidth
       PaperProps={{
@@ -117,7 +118,15 @@ const ExecutiveSummaryBudgetModal: React.FC<ExecutiveSummaryBudgetModalProps> = 
       }}
     >
       <Box display="flex" justifyContent="space-between" alignItems="flex-start" gap={2} mb={3}>
-        <Typography fontSize={36} fontWeight={700} lineHeight={1.2} noWrap minWidth={0}>
+        <Typography
+          id="executive-summary-budget-title"
+          component="h2"
+          fontSize={36}
+          fontWeight={700}
+          lineHeight={1.2}
+          noWrap
+          minWidth={0}
+        >
           {title}
         </Typography>
         <Box display="flex" gap={1} alignItems="flex-start" flexShrink={0}>

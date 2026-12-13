@@ -74,12 +74,8 @@ export const buildNewMemberJourneyData = (executiveSummaries: ExecutiveSummary[]
       const termLabel = cycle.term === Term.FALL ? 'Fall' : 'Spring';
       const label = `${termLabel} ${year}`;
 
-      // sortKey is anchored on seasonStartDate's year regardless of term, so Fall and its own
-      // Spring always sort together - using seasonEndDate's year for Spring's sortKey would make
-      // it collide with the NEXT season's Fall.
-      if (!executiveSummary.seasonStartDate) return;
-      const academicYearAnchor = new Date(executiveSummary.seasonStartDate).getFullYear();
-      const sortKey = academicYearAnchor * 10 + (cycle.term === Term.FALL ? 0 : 1);
+      // Same chronological ordering used everywhere else term labels are sorted
+      const sortKey = termLabelSortKey(label);
 
       const newActiveMembers = cycle.divisionCounts.reduce((sum, division) => sum + (division.newMembers ?? 0), 0);
 

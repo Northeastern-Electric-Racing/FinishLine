@@ -39,7 +39,7 @@ const formatOrdinal = (place?: number): string => {
 // Formats a raw seconds value as m:ss (e.g. 112 -> "1:52"),
 const formatTime = (seconds?: number): string => {
   if (seconds === undefined) return 'N/A';
-  if (seconds < 60) return seconds.toFixed(2);
+  if (seconds < 60) return `${seconds}`;
   const minutes = Math.floor(seconds / 60);
   const remainingSeconds = Math.round(seconds % 60);
   return `${minutes}:${remainingSeconds.toString().padStart(2, '0')}`;
@@ -83,18 +83,23 @@ const parseNumber = (input: string, label: string): number | null => {
   const trimmed = input.trim();
   if (trimmed === '') return null;
   const value = Number(trimmed);
-  if (Number.isNaN(value)) throw new Error(`${label} must be a number`);
+  if (!Number.isFinite(value)) throw new Error(`${label} must be a number`);
   return value;
 };
 
-// Parses a time input as either raw seconds ("52.3") or m:ss ("1:52") into seconds.
+// Parses a time input as either whole seconds ("52") or m:ss ("1:52") into seconds.
+// The backend stores whole seconds, so fractional values are rejected.
 const parseTime = (input: string, label: string): number | null => {
   const trimmed = input.trim();
   if (trimmed === '') return null;
-  const match = /^(\d+):(\d{1,2}(?:\.\d+)?)$/.exec(trimmed);
-  if (match) return Number(match[1]) * 60 + Number(match[2]);
+  const error = new Error(`${label} must be a whole number of seconds or a time like 1:52`);
+  const match = /^(\d+):(\d{1,2})$/.exec(trimmed);
+  if (match) {
+    if (Number(match[2]) >= 60) throw error;
+    return Number(match[1]) * 60 + Number(match[2]);
+  }
   const value = Number(trimmed);
-  if (Number.isNaN(value)) throw new Error(`${label} must be a time like 1:52 or 52.3`);
+  if (!Number.isInteger(value) || value < 0) throw error;
   return value;
 };
 
@@ -222,8 +227,9 @@ const PointsRing: React.FC<PointsRingProps> = ({ earned, max, maxContent }) => {
 
 const CompetitionPerformanceSection: React.FC<CompetitionPerformanceProps> = ({ competitionPerformances }) => {
   const [tabValue, setTabValue] = useState<number>(0);
-  const [isEditing, setIsEditing] = useState(false);
-  const [form, setForm] = useState<CompetitionPerformanceForm | null>(null);
+  // The draft is tied to the performance record it was started from, so editing state
+  // can never carry over to a different record (e.g. when the exec summary changes).
+  const [draft, setDraft] = useState<{ performanceId: string; form: CompetitionPerformanceForm } | null>(null);
   const user = useCurrentUser();
   const toast = useToast();
   const canEdit = isAdmin(user.role) || !!user.isOperations;
@@ -231,31 +237,33 @@ const CompetitionPerformanceSection: React.FC<CompetitionPerformanceProps> = ({ 
   const selectedCompetition = COMPETITIONS[tabValue];
   const performance = competitionPerformances.find((cp) => cp.competition === selectedCompetition);
 
+  const isEditing = !!performance && draft?.performanceId === performance.competitionPerformanceId;
+  const form = isEditing ? draft.form : null;
+
   const { mutateAsync: editCompetitionPerformance, isLoading: isSaving } = useEditCompetitionPerformance(
     performance?.competitionPerformanceId ?? ''
   );
 
   const startEditing = () => {
     if (!performance) return;
-    setForm(toFormValues(performance));
-    setIsEditing(true);
+    setDraft({ performanceId: performance.competitionPerformanceId, form: toFormValues(performance) });
   };
 
-  const handleCancel = () => setIsEditing(false);
+  const handleCancel = () => setDraft(null);
 
   const handleSave = async () => {
     if (!form || !performance) return;
     try {
       await editCompetitionPerformance(toEditArgs(form));
       toast.success('Competition performance updated');
-      setIsEditing(false);
+      setDraft(null);
     } catch (e) {
       toast.error(e instanceof Error ? e.message : 'Failed to save competition performance');
     }
   };
 
   const updateField = (key: keyof CompetitionPerformanceForm) => (value: string) =>
-    setForm((prev) => (prev ? { ...prev, [key]: value } : prev));
+    setDraft((prev) => (prev ? { ...prev, form: { ...prev.form, [key]: value } } : prev));
 
   const labelEditProps = (key: keyof CompetitionPerformanceForm) => ({
     editing: isEditing,

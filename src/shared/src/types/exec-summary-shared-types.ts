@@ -218,6 +218,8 @@ export interface VehicleDevelopmentSummary {
 }
 
 export interface BudgetHighlight {
+  /** stable, sibling-unique id of the project, division, team, or the synthetic unassigned bucket */
+  id: string;
   label: string;
   amount: number;
 }

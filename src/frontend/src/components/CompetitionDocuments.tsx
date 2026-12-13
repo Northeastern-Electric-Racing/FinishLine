@@ -44,7 +44,7 @@ const PillInput = styled(InputBase)({
 const NUMERIC_REGEX = /^\d*$/;
 
 const numberToInput = (value?: number): string => (value === undefined ? '' : `${value}`);
-const inputToNumber = (value: string): number | undefined => (value === '' ? undefined : Number(value));
+const inputToNumber = (value: string): number | null => (value === '' ? null : Number(value));
 
 interface StatBlockProps {
   value: string;
@@ -65,7 +65,7 @@ const StatBlock: React.FC<StatBlockProps> = ({ value, label, editingContent }) =
   </Box>
 );
 
-const CompetitionDocuments: React.FC<CompetitionDocumentsProps> = ({ competitionDocumentsSummary }) => {
+const CompetitionDocumentsContent: React.FC<CompetitionDocumentsProps> = ({ competitionDocumentsSummary }) => {
   const user = useCurrentUser();
   const toast = useToast();
   const canEdit = isAdmin(user.role) || !!user.isOperations;
@@ -181,5 +181,13 @@ const CompetitionDocuments: React.FC<CompetitionDocumentsProps> = ({ competition
     </Card>
   );
 };
+
+// keyed by executiveSummaryId so edit mode and draft values reset when switching summaries
+const CompetitionDocuments: React.FC<CompetitionDocumentsProps> = ({ competitionDocumentsSummary }) => (
+  <CompetitionDocumentsContent
+    key={competitionDocumentsSummary.executiveSummaryId}
+    competitionDocumentsSummary={competitionDocumentsSummary}
+  />
+);
 
 export default CompetitionDocuments;

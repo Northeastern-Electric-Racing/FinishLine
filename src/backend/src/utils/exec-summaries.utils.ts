@@ -9,6 +9,7 @@ import {
   calculateProjectEndDate,
   calculateProjectStartDate,
   TeamAttendanceWeek,
+  Term,
   User,
   wbsPipe
 } from 'shared';
@@ -88,14 +89,18 @@ export const calculateBudgetSummary = async (
 
   // each project's budget (and reimbursed spending) is split evenly across the distinct divisions of its active
   // teams so that it is never counted more than once; projects with no active team are reported as unassigned
+  const UNASSIGNED_ID = 'unassigned';
   const UNASSIGNED_LABEL = 'Unassigned';
-  const buckets = new Map<string, { label: string; budget: number; spent: number }>(
-    divisions.map((division) => [division.teamTypeId, { label: division.name, budget: 0, spent: 0 }])
+  const buckets = new Map<string, { id: string; label: string; budget: number; spent: number }>(
+    divisions.map((division) => [
+      division.teamTypeId,
+      { id: division.teamTypeId, label: division.name, budget: 0, spent: 0 }
+    ])
   );
-  const unassigned = { label: UNASSIGNED_LABEL, budget: 0, spent: 0 };
-  const teamBuckets = new Map<string, { label: string; budget: number; spent: number }>();
+  const unassigned = { id: UNASSIGNED_ID, label: UNASSIGNED_LABEL, budget: 0, spent: 0 };
+  const teamBuckets = new Map<string, { id: string; label: string; budget: number; spent: number }>();
   let mostOverbudgetProject: BudgetHighlight | undefined;
-  const projectEntries: { label: string; overage: number; spent: number }[] = [];
+  const projectEntries: { id: string; label: string; overage: number; spent: number }[] = [];
   projectsInSeason.forEach((project) => {
     // spending is charged to the project itself or to any of its work packages
     // reimbursement product costs are stored in cents
@@ -118,7 +123,7 @@ export const calculateBudgetSummary = async (
       const typeTeams = project.teams.filter((team) => !team.dateArchived && team.teamTypeId === teamTypeId);
       const divisionCount = Math.max(divisionIds.size, 1);
       typeTeams.forEach((team) => {
-        const bucket = teamBuckets.get(team.teamId) ?? { label: team.teamName, budget: 0, spent: 0 };
+        const bucket = teamBuckets.get(team.teamId) ?? { id: team.teamId, label: team.teamName, budget: 0, spent: 0 };
         bucket.budget += project.budget / divisionCount / typeTeams.length;
         bucket.spent += spent / divisionCount / typeTeams.length;
         teamBuckets.set(team.teamId, bucket);
@@ -129,11 +134,13 @@ export const calculateBudgetSummary = async (
       const projectOverage = roundToCents(scaledSpent - scaledBudget);
       if (projectOverage > (mostOverbudgetProject?.amount ?? 0)) {
         mostOverbudgetProject = {
+          id: project.projectId,
           label: `${wbsPipe(project.wbsElement)} - ${project.wbsElement.name}`,
           amount: projectOverage
         };
       }
       projectEntries.push({
+        id: project.projectId,
         label: `${wbsPipe(project.wbsElement)} - ${project.wbsElement.name}`,
         overage: projectOverage,
         spent: roundToCents(scaledSpent)
@@ -144,11 +151,13 @@ export const calculateBudgetSummary = async (
     const projectOverage = roundToCents(spent - project.budget);
     if (projectOverage > (mostOverbudgetProject?.amount ?? 0)) {
       mostOverbudgetProject = {
+        id: project.projectId,
         label: `${wbsPipe(project.wbsElement)} - ${project.wbsElement.name}`,
         amount: projectOverage
       };
     }
     projectEntries.push({
+      id: project.projectId,
       label: `${wbsPipe(project.wbsElement)} - ${project.wbsElement.name}`,
       overage: projectOverage,
       spent: roundToCents(spent)
@@ -166,12 +175,12 @@ export const calculateBudgetSummary = async (
     .filter((p) => p.overage > 0)
     .sort((a, b) => b.overage - a.overage)
     .slice(0, RANKED_LIST_SIZE)
-    .map(({ label, overage }) => ({ label, amount: overage }));
+    .map(({ id, label, overage }) => ({ id, label, amount: overage }));
   const mostExpensiveProjects: BudgetHighlight[] = projectEntries
     .filter((p) => p.spent > 0)
     .sort((a, b) => b.spent - a.spent)
     .slice(0, RANKED_LIST_SIZE)
-    .map(({ label, spent }) => ({ label, amount: spent }));
+    .map(({ id, label, spent }) => ({ id, label, amount: spent }));
 
   // when filtering to one division, report that division's teams (ordered by name) instead of the divisions
   const allBuckets = teamTypeId
@@ -193,17 +202,17 @@ export const calculateBudgetSummary = async (
   let mostOverbudgetDivision: BudgetHighlight | undefined;
   const overbudgetDivisions: BudgetHighlight[] = [];
   const expensiveDivisions: BudgetHighlight[] = [];
-  allBuckets.forEach(({ label, budget, spent }) => {
+  allBuckets.forEach(({ id, label, budget, spent }) => {
     const roundedSpent = roundToCents(spent);
     const overage = roundToCents(spent - budget);
     if (roundedSpent > (mostExpensiveDivision?.amount ?? 0)) {
-      mostExpensiveDivision = { label, amount: roundedSpent };
+      mostExpensiveDivision = { id, label, amount: roundedSpent };
     }
     if (overage > (mostOverbudgetDivision?.amount ?? 0)) {
-      mostOverbudgetDivision = { label, amount: overage };
+      mostOverbudgetDivision = { id, label, amount: overage };
     }
-    if (overage > 0) overbudgetDivisions.push({ label, amount: overage });
-    if (roundedSpent > 0) expensiveDivisions.push({ label, amount: roundedSpent });
+    if (overage > 0) overbudgetDivisions.push({ id, label, amount: overage });
+    if (roundedSpent > 0) expensiveDivisions.push({ id, label, amount: roundedSpent });
   });
   // most overbudget / most expensive first; the sorts are stable so ties keep the division name order
   overbudgetDivisions.sort((a, b) => b.amount - a.amount);
@@ -274,4 +283,23 @@ export const buildWeeklyAttendance = (
       total,
       percent: total === 0 ? 0 : Math.round((attended / total) * 1000) / 10
     }));
+};
+
+// Events from August onward belong to the fall term, earlier ones to the spring term.
+const FALL_START_MONTH = 7;
+
+/** The term an event date falls in; mirrors the frontend's grouping of new member events into recruitment cycles. */
+export const getTermOfDate = (date: Date): Term => (date.getUTCMonth() >= FALL_START_MONTH ? Term.FALL : Term.SPRING);
+
+/**
+ * Whether a date's calendar day falls inside a season. Both season bounds are inclusive and a missing bound is open.
+ * @param date the date to check
+ * @param seasonStartDate start of the season, stored as a UTC-midnight date-only value, if set
+ * @param seasonEndDate end of the season, stored as a UTC-midnight date-only value, if set
+ */
+export const isDateInSeason = (date: Date, seasonStartDate: Date | null, seasonEndDate: Date | null): boolean => {
+  const day = Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate());
+  if (seasonStartDate && day < seasonStartDate.getTime()) return false;
+  if (seasonEndDate && day > seasonEndDate.getTime()) return false;
+  return true;
 };

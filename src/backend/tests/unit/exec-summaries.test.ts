@@ -14,6 +14,7 @@ import {
   NotFoundException
 } from '../../src/utils/errors.utils.js';
 import prisma from '../../src/prisma/prisma.js';
+import { getTermOfDate } from '../../src/utils/exec-summaries.utils.js';
 import {
   getBaseCompetitionDocumentsSummaryQueryArgs,
   getBaseCompetitionPerformanceQueryArgs,
@@ -850,7 +851,7 @@ describe('Executive Summary Tests', () => {
       const result = await ExecSummaryServices.getBudgetSummary(organization, summary.executiveSummaryId, superman);
 
       expect(result.totalSpent).toBe(350);
-      expect(result.mostExpensiveDivision).toEqual({ label: 'aTeam', amount: 350 });
+      expect(result.mostExpensiveDivision).toEqual({ id: expect.any(String), label: 'aTeam', amount: 350 });
     });
 
     it('includes unassigned spending in the totals and highlights', async () => {
@@ -865,8 +866,8 @@ describe('Executive Summary Tests', () => {
       expect(getDivisionValue(result, 'Unassigned')).toBe(0);
       expect(result.totalSpent).toBe(500);
       expect(result.totalBudget).toBe(0);
-      expect(result.mostExpensiveDivision).toEqual({ label: 'Unassigned', amount: 500 });
-      expect(result.mostOverbudgetDivision).toEqual({ label: 'Unassigned', amount: 500 });
+      expect(result.mostExpensiveDivision).toEqual({ id: expect.any(String), label: 'Unassigned', amount: 500 });
+      expect(result.mostOverbudgetDivision).toEqual({ id: expect.any(String), label: 'Unassigned', amount: 500 });
       expect(result.mostOverbudgetProject?.amount).toBe(500);
     });
 
@@ -945,18 +946,18 @@ describe('Executive Summary Tests', () => {
       const result = await ExecSummaryServices.getBudgetSummary(organization, summary.executiveSummaryId, superman);
 
       expect(result.mostOverbudgetProjects).toEqual([
-        { label: '0.2.0 - Genesis', amount: 500 },
-        { label: '0.5.0 - Genesis', amount: 400 },
-        { label: '0.3.0 - Genesis', amount: 300 },
-        { label: '0.4.0 - Genesis', amount: 200 }
+        { id: expect.any(String), label: '0.2.0 - Genesis', amount: 500 },
+        { id: expect.any(String), label: '0.5.0 - Genesis', amount: 400 },
+        { id: expect.any(String), label: '0.3.0 - Genesis', amount: 300 },
+        { id: expect.any(String), label: '0.4.0 - Genesis', amount: 200 }
       ]);
       expect(result.mostExpensiveProjects).toEqual([
-        { label: '0.2.0 - Genesis', amount: 1500 },
-        { label: '0.6.0 - Genesis', amount: 1000 },
-        { label: '0.5.0 - Genesis', amount: 400 },
-        { label: '0.3.0 - Genesis', amount: 300 }
+        { id: expect.any(String), label: '0.2.0 - Genesis', amount: 1500 },
+        { id: expect.any(String), label: '0.6.0 - Genesis', amount: 1000 },
+        { id: expect.any(String), label: '0.5.0 - Genesis', amount: 400 },
+        { id: expect.any(String), label: '0.3.0 - Genesis', amount: 300 }
       ]);
-      expect(result.mostOverbudgetProject).toEqual({ label: '0.2.0 - Genesis', amount: 500 });
+      expect(result.mostOverbudgetProject).toEqual({ id: expect.any(String), label: '0.2.0 - Genesis', amount: 500 });
     });
 
     it('returns no overbudget projects when every project is within budget', async () => {
@@ -966,7 +967,7 @@ describe('Executive Summary Tests', () => {
       const result = await ExecSummaryServices.getBudgetSummary(organization, summary.executiveSummaryId, superman);
 
       expect(result.mostOverbudgetProjects).toEqual([]);
-      expect(result.mostExpensiveProjects).toEqual([{ label: '0.1.0 - Genesis', amount: 100 }]);
+      expect(result.mostExpensiveProjects).toEqual([{ id: expect.any(String), label: '0.1.0 - Genesis', amount: 100 }]);
       expect(result.mostOverbudgetProject).toBeUndefined();
     });
 
@@ -988,18 +989,18 @@ describe('Executive Summary Tests', () => {
       const result = await ExecSummaryServices.getBudgetSummary(organization, summary.executiveSummaryId, superman);
 
       expect(result.mostExpensiveDivisions).toEqual([
-        { label: 'Brakes', amount: 500 },
-        { label: 'Electrical', amount: 400 },
-        { label: 'Chassis', amount: 300 },
-        { label: 'Drivetrain', amount: 200 }
+        { id: expect.any(String), label: 'Brakes', amount: 500 },
+        { id: expect.any(String), label: 'Electrical', amount: 400 },
+        { id: expect.any(String), label: 'Chassis', amount: 300 },
+        { id: expect.any(String), label: 'Drivetrain', amount: 200 }
       ]);
       expect(result.mostOverbudgetDivisions).toEqual([
-        { label: 'Brakes', amount: 250 },
-        { label: 'Electrical', amount: 150 },
-        { label: 'Chassis', amount: 50 }
+        { id: expect.any(String), label: 'Brakes', amount: 250 },
+        { id: expect.any(String), label: 'Electrical', amount: 150 },
+        { id: expect.any(String), label: 'Chassis', amount: 50 }
       ]);
-      expect(result.mostExpensiveDivision).toEqual({ label: 'Brakes', amount: 500 });
-      expect(result.mostOverbudgetDivision).toEqual({ label: 'Brakes', amount: 250 });
+      expect(result.mostExpensiveDivision).toEqual({ id: expect.any(String), label: 'Brakes', amount: 500 });
+      expect(result.mostOverbudgetDivision).toEqual({ id: expect.any(String), label: 'Brakes', amount: 250 });
       expect(result.overbudgetDivisions).toEqual(result.mostOverbudgetDivisions);
     });
 
@@ -1019,18 +1020,18 @@ describe('Executive Summary Tests', () => {
       const result = await ExecSummaryServices.getBudgetSummary(organization, summary.executiveSummaryId, superman, mechId);
 
       expect(result.mostExpensiveDivisions).toEqual([
-        { label: 'Chassis', amount: 300 },
-        { label: 'Brakes', amount: 200 },
-        { label: 'Suspension', amount: 100 }
+        { id: expect.any(String), label: 'Chassis', amount: 300 },
+        { id: expect.any(String), label: 'Brakes', amount: 200 },
+        { id: expect.any(String), label: 'Suspension', amount: 100 }
       ]);
       expect(result.mostOverbudgetDivisions).toEqual([
-        { label: 'Chassis', amount: 300 },
-        { label: 'Suspension', amount: 100 }
+        { id: expect.any(String), label: 'Chassis', amount: 300 },
+        { id: expect.any(String), label: 'Suspension', amount: 100 }
       ]);
       // projects without a team of the filtered type are left out entirely
       expect(result.mostOverbudgetProjects).toEqual([
-        { label: '0.1.0 - Genesis', amount: 300 },
-        { label: '0.2.0 - Genesis', amount: 100 }
+        { id: expect.any(String), label: '0.1.0 - Genesis', amount: 300 },
+        { id: expect.any(String), label: '0.2.0 - Genesis', amount: 100 }
       ]);
     });
 
@@ -1050,12 +1051,12 @@ describe('Executive Summary Tests', () => {
       const result = await ExecSummaryServices.getBudgetSummary(organization, summary.executiveSummaryId, superman, mechId);
 
       expect(result.mostExpensiveDivisions).toEqual([
-        { label: 'Chassis', amount: 250 },
-        { label: 'Suspension', amount: 250 }
+        { id: expect.any(String), label: 'Chassis', amount: 250 },
+        { id: expect.any(String), label: 'Suspension', amount: 250 }
       ]);
 
-      expect(result.mostExpensiveProjects).toEqual([{ label: '0.1.0 - Genesis', amount: 250 }]);
-      expect(result.mostOverbudgetProjects).toEqual([{ label: '0.1.0 - Genesis', amount: 250 }]);
+      expect(result.mostExpensiveProjects).toEqual([{ id: expect.any(String), label: '0.1.0 - Genesis', amount: 250 }]);
+      expect(result.mostOverbudgetProjects).toEqual([{ id: expect.any(String), label: '0.1.0 - Genesis', amount: 250 }]);
       expect(result.totalSpent).toBe(500);
     });
   });
@@ -2141,6 +2142,51 @@ describe('Executive Summary Tests', () => {
 
         expect(unchanged.signUps).toBe(9);
         expect((await prisma.event.findUniqueOrThrow({ where: { eventId: event.eventId } })).newMemberSignUps).toBe(9);
+      });
+
+      it('Updates the stored sign up total of the cycle the event belongs to', async () => {
+        const term = getTermOfDate(new Date());
+        const summary = await createTestExecutiveSummary(organization, car.carId, superman.userId);
+        await prisma.executive_Summary.update({
+          where: { executiveSummaryId: summary.executiveSummaryId },
+          data: { seasonStartDate: new Date('2000-01-01'), seasonEndDate: new Date('2100-01-01') }
+        });
+        const cycle = await createTestRecruitmentCycle(summary.executiveSummaryId, term);
+        const otherTerm = term === Term.FALL ? Term.SPRING : Term.FALL;
+        const otherCycle = await createTestRecruitmentCycle(summary.executiveSummaryId, otherTerm);
+        const first = await createEventOnCalendar(superman.userId, orgId, { isNewMemberCalendar: true });
+        const second = await createEventOnCalendar(superman.userId, orgId, { isNewMemberCalendar: true });
+
+        await ExecSummaryServices.editNewMemberSignUps(superman, organization, first.eventId, 7);
+        await ExecSummaryServices.editNewMemberSignUps(superman, organization, second.eventId, 5);
+        const stored = () =>
+          prisma.recruitment_Cycle.findUniqueOrThrow({ where: { recruitmentCycleId: cycle.recruitmentCycleId } });
+        expect((await stored()).signUps).toBe(12);
+
+        await ExecSummaryServices.editNewMemberSignUps(superman, organization, first.eventId, null);
+        expect((await stored()).signUps).toBe(5);
+
+        const other = await prisma.recruitment_Cycle.findUniqueOrThrow({
+          where: { recruitmentCycleId: otherCycle.recruitmentCycleId }
+        });
+        expect(other.signUps).toBeNull();
+      });
+
+      it('Does not update a cycle whose season does not contain the event', async () => {
+        const summary = await createTestExecutiveSummary(organization, car.carId, superman.userId);
+        await prisma.executive_Summary.update({
+          where: { executiveSummaryId: summary.executiveSummaryId },
+          data: { seasonStartDate: new Date('2000-01-01'), seasonEndDate: new Date('2000-12-31') }
+        });
+        const cycle = await createTestRecruitmentCycle(summary.executiveSummaryId, getTermOfDate(new Date()));
+        const event = await createEventOnCalendar(superman.userId, orgId, { isNewMemberCalendar: true });
+
+        await ExecSummaryServices.editNewMemberSignUps(superman, organization, event.eventId, 4);
+
+        const stored = await prisma.recruitment_Cycle.findUniqueOrThrow({
+          where: { recruitmentCycleId: cycle.recruitmentCycleId }
+        });
+        expect(stored.signUps).toBeNull();
       });
 
       it('Succeeds as an ops team member', async () => {

@@ -18,6 +18,7 @@ import ErrorPage from '../pages/ErrorPage';
 import Button from '@mui/material/Button';
 import { Link as RouterLink } from 'react-router-dom';
 import { routes } from '../utils/routes';
+import { useGlobalCarFilter } from '../app/AppGlobalCarFilterContext';
 
 Chart.register(BarElement, CategoryScale, LinearScale, Legend, Tooltip);
 
@@ -33,6 +34,7 @@ interface ExecutiveSummaryVehicleDevelopmentProps {
 const ExecutiveSummaryVehicleDevelopment: React.FC<ExecutiveSummaryVehicleDevelopmentProps> = ({ executiveSummary }) => {
   const accent = useTheme().palette.primary.main;
   const today = new Date();
+  const { allCars } = useGlobalCarFilter();
   const [teamId, setTeamId] = useState<string>(ALL_TEAMS);
   const { data: teams, isLoading: teamsIsLoading, isError: teamsIsError, error: teamsError } = useAllTeams();
   const {
@@ -142,7 +144,12 @@ const ExecutiveSummaryVehicleDevelopment: React.FC<ExecutiveSummaryVehicleDevelo
   };
 
   const teamName = teams?.find((t) => t.teamId === teamId)?.teamName;
-  const ganttLink = teamName ? `${routes.GANTT}?&team=${encodeURIComponent(teamName)}` : `${routes.GANTT}?`;
+  // pass the summary's car along so the Gantt page shows it instead of the global car selection
+  const summaryCar = allCars.find((car) => car.name === executiveSummary.car.name);
+  const carParam = summaryCar ? `&car=${summaryCar.wbsNum.carNumber}` : '';
+  const ganttLink = teamName
+    ? `${routes.GANTT}?${carParam}&team=${encodeURIComponent(teamName)}`
+    : `${routes.GANTT}?restoreFilters=false${carParam}`; // any query param stops useGanttFilters from restoring a saved filter
 
   return (
     <Card sx={{ borderRadius: 5, backgroundColor: EXEC_SUMMARY_BACKGROUND, color: 'white', width: '100%', height: '100%' }}>

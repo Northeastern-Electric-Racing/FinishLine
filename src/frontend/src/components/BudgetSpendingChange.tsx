@@ -22,7 +22,8 @@ const BudgetSpendingChange: React.FC<BudgetSpendingChangeProps> = ({ budgetSumma
   const dollars = `${change >= 0 ? '+' : '-'}${formatDollars(Math.abs(change))}`;
   const percentValue = previousTotalSpent ? (Math.abs(change) / previousTotalSpent) * 100 : undefined;
   const percent = percentValue === undefined ? 'no prior spending' : `${percentValue.toFixed(showDollars ? 1 : 0)}%`;
-  const text = showDollars ? `${dollars} (${percent})` : percent;
+  const signedPercent = percentValue === undefined ? percent : `${change >= 0 ? '+' : '-'}${percent}`;
+  const text = showDollars ? `${dollars} (${percent})` : signedPercent;
 
   return (
     <Box

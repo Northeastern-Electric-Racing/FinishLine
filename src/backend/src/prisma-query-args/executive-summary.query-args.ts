@@ -122,6 +122,7 @@ const reimbursedProductReasonsSelect = Prisma.validator<Prisma.WBS_ElementSelect
 export const getBudgetProjectQueryArgs = () =>
   Prisma.validator<Prisma.ProjectDefaultArgs>()({
     select: {
+      projectId: true,
       budget: true,
       wbsElement: {
         select: {
