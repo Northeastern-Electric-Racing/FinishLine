@@ -161,7 +161,7 @@ const EditRecruitmentCycleView: React.FC<EditRecruitmentCycleViewProps> = ({
       await onMutate({
         term,
         eventsHeld,
-        signUps,
+        signUps: signUps ?? null,
         onboarded: toNullableNumber(data.onboarded),
         activeMembers: toNullableNumber(data.activeMembers),
         activeNewMembers: toNullableNumber(data.activeNewMembers),
@@ -235,7 +235,7 @@ const EditRecruitmentCycleView: React.FC<EditRecruitmentCycleViewProps> = ({
                 </Box>
                 <Box>
                   <Typography variant="h4" fontWeight="bold">
-                    {signUps}
+                    {signUps ?? 'N/A'}
                   </Typography>
                   <Typography variant="body2">Total Sign-Ups</Typography>
                 </Box>

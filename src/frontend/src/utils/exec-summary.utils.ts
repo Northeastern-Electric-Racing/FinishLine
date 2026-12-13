@@ -143,17 +143,20 @@ export const getEventsInCycle = (
 
 /**
  * Derives the recruitment cycle's events held and total sign ups from its events.
- * Only events that have already happened count as held.
+ * Only events that have already happened count as held. If any held event has no recorded sign ups yet,
+ * the total is left undefined rather than reported as a misleadingly low number.
  *
  * @param eventsInCycle the events in the cycle
  * @param now the current time
- * @returns the number of events held and the sum of their recorded sign ups
+ * @returns the number of events held and the sum of their sign ups (undefined while any held event is unrecorded)
  */
 export const deriveCycleTotals = (eventsInCycle: NewMemberCalendarEvent[], now: Date) => {
   const heldEvents = eventsInCycle.filter((event) => event.date.getTime() <= now.getTime());
   return {
     eventsHeld: heldEvents.length,
-    signUps: heldEvents.reduce((sum, event) => sum + (event.signUps ?? 0), 0)
+    signUps: heldEvents.some((event) => event.signUps === undefined)
+      ? undefined
+      : heldEvents.reduce((sum, event) => sum + (event.signUps ?? 0), 0)
   };
 };
 

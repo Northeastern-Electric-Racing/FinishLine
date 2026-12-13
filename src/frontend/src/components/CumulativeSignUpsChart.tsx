@@ -33,7 +33,7 @@ const EventTooltip: React.FC<{ title: string; date: Date; signUps: number }> = (
   <Box sx={{ backgroundColor: RED, color: 'white', borderRadius: 2, p: 1.5, minWidth: 160, pointerEvents: 'none' }}>
     <Typography fontWeight="bold">{title}</Typography>
     <Typography fontSize={13}>{datePipe(date)}</Typography>
-    <Typography fontSize={13}>{signUps} # of New Sign-Ups After Event</Typography>
+    <Typography fontSize={13}># of New Sign-Ups After Event: {signUps}</Typography>
   </Box>
 );
 

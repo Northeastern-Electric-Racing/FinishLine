@@ -560,21 +560,19 @@ export default class ExecSummaryServices {
     const events = await ExecSummaryServices.findNewMemberCalendarEvents(organizationId);
     const now = Date.now();
     await prisma.$transaction(
-      affected.map(({ recruitmentCycleId, executiveSummary }) =>
-        prisma.recruitment_Cycle.update({
-          where: { recruitmentCycleId },
-          data: {
-            signUps: events
-              .filter(
-                (event) =>
-                  getTermOfDate(event.date) === term &&
-                  isDateInSeason(event.date, executiveSummary.seasonStartDate, executiveSummary.seasonEndDate) &&
-                  event.date.getTime() <= now
-              )
-              .reduce((sum, event) => sum + (event.signUps ?? 0), 0)
-          }
-        })
-      )
+      affected.map(({ recruitmentCycleId, executiveSummary }) => {
+        const heldEvents = events.filter(
+          (event) =>
+            getTermOfDate(event.date) === term &&
+            isDateInSeason(event.date, executiveSummary.seasonStartDate, executiveSummary.seasonEndDate) &&
+            event.date.getTime() <= now
+        );
+        // leave sign ups unset while any held event is unrecorded, rather than reporting a misleadingly low total
+        const signUps = heldEvents.some((event) => event.signUps === undefined || event.signUps === null)
+          ? null
+          : heldEvents.reduce((sum, event) => sum + (event.signUps ?? 0), 0);
+        return prisma.recruitment_Cycle.update({ where: { recruitmentCycleId }, data: { signUps } });
+      })
     );
   }
 

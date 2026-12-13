@@ -11,7 +11,8 @@ import {
   getElapsedDays,
   NewMemberJourneyPoint,
   termLabelShort,
-  termLabelSortKey
+  termLabelSortKey,
+  deriveCycleTotals
 } from '../../utils/exec-summary.utils';
 
 const project = (startDate: Date, plannedEndDate: Date): VehicleDevelopmentProjectSummary => ({
@@ -174,5 +175,24 @@ describe('buildCumulativeSignUps', () => {
 
   it('returns nothing when there are no events', () => {
     expect(buildCumulativeSignUps([], season)).toEqual([]);
+  });
+});
+
+describe('deriveCycleTotals', () => {
+  const now = new Date(2025, 5, 1);
+  const event = (eventId: string, date: Date, signUps?: number) => ({ eventId, title: eventId, date, signUps });
+
+  it('sums sign ups of held events and ignores future ones', () => {
+    const events = [
+      event('a', new Date(2025, 4, 1), 3),
+      event('b', new Date(2025, 4, 2), 4),
+      event('c', new Date(2025, 6, 1))
+    ];
+    expect(deriveCycleTotals(events, now)).toEqual({ eventsHeld: 2, signUps: 7 });
+  });
+
+  it('leaves sign ups undefined while a held event is unrecorded', () => {
+    const events = [event('a', new Date(2025, 4, 1), 3), event('b', new Date(2025, 4, 2))];
+    expect(deriveCycleTotals(events, now)).toEqual({ eventsHeld: 2, signUps: undefined });
   });
 });

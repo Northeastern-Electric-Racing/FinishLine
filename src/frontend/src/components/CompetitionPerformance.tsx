@@ -36,13 +36,17 @@ const formatOrdinal = (place?: number): string => {
   return `${place}${suffix}`;
 };
 
-// Formats a raw seconds value as m:ss (e.g. 112 -> "1:52"),
+// Rounds to at most 2 decimal places, dropping trailing zeros (e.g. 4.50 -> "4.5")
+const trimDecimals = (value: number): string => `${Math.round(value * 100) / 100}`;
+
+// Formats a raw seconds value as m:ss, keeping any decimals (e.g. 112 -> "1:52", 4.23 -> "4.23", 61.5 -> "1:01.5")
 const formatTime = (seconds?: number): string => {
   if (seconds === undefined) return 'N/A';
-  if (seconds < 60) return `${seconds}`;
-  const minutes = Math.floor(seconds / 60);
-  const remainingSeconds = Math.round(seconds % 60);
-  return `${minutes}:${remainingSeconds.toString().padStart(2, '0')}`;
+  const rounded = Math.round(seconds * 100) / 100;
+  if (rounded < 60) return trimDecimals(rounded);
+  const minutes = Math.floor(rounded / 60);
+  const remainingSeconds = trimDecimals(rounded - minutes * 60);
+  return `${minutes}:${remainingSeconds.padStart(remainingSeconds.includes('.') ? 4 : 2, '0')}`;
 };
 
 interface CompetitionPerformanceForm {
@@ -87,19 +91,18 @@ const parseNumber = (input: string, label: string): number | null => {
   return value;
 };
 
-// Parses a time input as either whole seconds ("52") or m:ss ("1:52") into seconds.
-// The backend stores whole seconds, so fractional values are rejected.
+// Parses a time input as either seconds ("52" or "4.23") or m:ss ("1:52" or "1:01.5") into seconds.
 const parseTime = (input: string, label: string): number | null => {
   const trimmed = input.trim();
   if (trimmed === '') return null;
-  const error = new Error(`${label} must be a whole number of seconds or a time like 1:52`);
-  const match = /^(\d+):(\d{1,2})$/.exec(trimmed);
+  const error = new Error(`${label} must be a number of seconds or a time like 1:52`);
+  const match = /^(\d+):(\d{1,2}(?:\.\d+)?)$/.exec(trimmed);
   if (match) {
     if (Number(match[2]) >= 60) throw error;
     return Number(match[1]) * 60 + Number(match[2]);
   }
   const value = Number(trimmed);
-  if (!Number.isInteger(value) || value < 0) throw error;
+  if (!Number.isFinite(value) || value < 0) throw error;
   return value;
 };
 

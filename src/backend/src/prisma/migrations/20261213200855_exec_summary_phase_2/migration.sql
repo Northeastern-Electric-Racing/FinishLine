@@ -1,4 +1,9 @@
 -- AlterTable
+ALTER TABLE "Competition_Performance" ALTER COLUMN "accelerationTopTimeSeconds" SET DATA TYPE DOUBLE PRECISION,
+ALTER COLUMN "autocrossTopTimeSeconds" SET DATA TYPE DOUBLE PRECISION,
+ALTER COLUMN "enduranceAvgLapTimeSeconds" SET DATA TYPE DOUBLE PRECISION;
+
+-- AlterTable
 ALTER TABLE "Event" ADD COLUMN     "newMemberSignUps" INTEGER;
 
 -- AlterTable

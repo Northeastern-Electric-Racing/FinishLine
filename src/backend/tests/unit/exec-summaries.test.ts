@@ -2163,8 +2163,12 @@ describe('Executive Summary Tests', () => {
           prisma.recruitment_Cycle.findUniqueOrThrow({ where: { recruitmentCycleId: cycle.recruitmentCycleId } });
         expect((await stored()).signUps).toBe(12);
 
+        // the total is left unset while any held event is unrecorded, rather than reporting a low number
         await ExecSummaryServices.editNewMemberSignUps(superman, organization, first.eventId, null);
-        expect((await stored()).signUps).toBe(5);
+        expect((await stored()).signUps).toBeNull();
+
+        await ExecSummaryServices.editNewMemberSignUps(superman, organization, first.eventId, 3);
+        expect((await stored()).signUps).toBe(8);
 
         const other = await prisma.recruitment_Cycle.findUniqueOrThrow({
           where: { recruitmentCycleId: otherCycle.recruitmentCycleId }
