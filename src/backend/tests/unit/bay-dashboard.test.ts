@@ -603,13 +603,13 @@ describe('Bay Dashboard Tier List Tests', () => {
     });
 
     it("returns only the team name, the head's first and last name, the overdue count and the tier", async () => {
-      await createTeamWithOverdue('Software', 3);
+      await createTeamWithOverdue('Software', 6);
 
       expect(await getTierList()).toEqual([
         {
           teamName: 'Software',
           head: { firstName: head.firstName, lastName: head.lastName },
-          overdueCount: 3,
+          overdueCount: 6,
           tier: BayDashboardTier.A
         }
       ]);
@@ -776,12 +776,13 @@ describe('Bay Dashboard Tier List Tests', () => {
       });
     });
 
+    // each count is the lowest in its tier; the exact boundaries are covered by the getTier unit tests
     it('assigns each team the tier for its overdue count', async () => {
-      await createTeamWithOverdue('S team', 1);
-      await createTeamWithOverdue('A team', 2);
-      await createTeamWithOverdue('B team', 5);
-      await createTeamWithOverdue('D team', 9);
-      await createTeamWithOverdue('F team', 10);
+      await createTeamWithOverdue('S team', 0);
+      await createTeamWithOverdue('A team', 6);
+      await createTeamWithOverdue('B team', 11);
+      await createTeamWithOverdue('D team', 16);
+      await createTeamWithOverdue('F team', 26);
 
       const tierList = await getTierList();
 

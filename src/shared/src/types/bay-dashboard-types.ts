@@ -156,10 +156,10 @@ export enum BayDashboardTier {
  * A team gets the first tier its overdue count fits in; anything above every tier is F.
  */
 export const BAY_DASHBOARD_TIER_THRESHOLDS: { tier: BayDashboardTier; maxOverdueCount: number }[] = [
-  { tier: BayDashboardTier.S, maxOverdueCount: 1 },
-  { tier: BayDashboardTier.A, maxOverdueCount: 3 },
-  { tier: BayDashboardTier.B, maxOverdueCount: 5 },
-  { tier: BayDashboardTier.D, maxOverdueCount: 9 }
+  { tier: BayDashboardTier.S, maxOverdueCount: 5 },
+  { tier: BayDashboardTier.A, maxOverdueCount: 10 },
+  { tier: BayDashboardTier.B, maxOverdueCount: 15 },
+  { tier: BayDashboardTier.D, maxOverdueCount: 25 }
 ];
 
 /**
