@@ -1304,7 +1304,7 @@ export default class ChangeRequestsService {
           projectProposedChanges: { update: { carId: validationResult.carId } }
         }
       });
-       } else if (workPackageProposedChanges) {
+    } else if (workPackageProposedChanges) {
       const { name, leadId, managerId, duration, startDate, stage, descriptionBullets, blockedBy } =
         workPackageProposedChanges;
 
