@@ -20,6 +20,7 @@ import {
   GanttTimeWindow,
   GANTT_TIME_WINDOWS,
   getGanttDateBounds,
+  isGanttChartEmpty,
   isProjectPreview,
   reviveProjectGanttItem,
   reviveRetrospectiveProject,
@@ -38,6 +39,7 @@ import GanttChartColorLegend from './GanttChartColorLegend';
 import GanttChartFiltersButton from './GanttChartFiltersButton';
 import GanttTimeWindowDropdown from './GanttTimeWindowDropdown';
 import GanttChart from '../GanttChart/GanttChart';
+import GanttChartEmptyState, { GanttActiveFilter } from '../GanttChart/GanttChartEmptyState';
 import {
   ProjectGanttItem,
   GanttProjectTask,
@@ -71,6 +73,9 @@ import { useGetRetrospectiveTimelines } from '../../../hooks/retrospective.hooks
 import { useRetrospectiveMode } from '../../../hooks/gantt.hooks';
 import RetrospectiveToggle from './RetrospectiveToggle';
 import { useAllDateMarkers } from '../../../hooks/date-markers.hooks';
+
+// how long to wait after the last keystroke before rebuilding the chart for a search
+const SEARCH_DEBOUNCE_MS = 300;
 
 const getElementId = (element: BaseWbsElement | GanttProjectTask) => {
   return (element as BaseWbsElement).id ?? (element as GanttProjectTask).taskId;
@@ -108,6 +113,11 @@ const ProjectGanttChartPage: FC = () => {
   const [timeWindow, setTimeWindow] = useState<GanttTimeWindow>(DEFAULT_GANTT_TIME_WINDOW);
   // some view windows (Year) never show tasks, regardless of the filter
   const windowShowsTasks = GANTT_TIME_WINDOWS[timeWindow].showTasks;
+  const [debouncedSearchText, setDebouncedSearchText] = useState(searchText);
+  useEffect(() => {
+    const timeout = setTimeout(() => setDebouncedSearchText(searchText), SEARCH_DEBOUNCE_MS);
+    return () => clearTimeout(timeout);
+  }, [searchText]);
   const [addedProjects, setAddedProjects] = useState<ProjectGanttItem[]>([]);
   const [showAddProjectModal, setShowAddProjectModal] = useState(false);
   const [showAddWorkPackageModal, setShowAddWorkPackageModal] = useState(false);
@@ -195,10 +205,10 @@ const ProjectGanttChartPage: FC = () => {
 
     if (isRetro) {
       if (retroProjects && teams) {
-        requestRetrospectiveRefresh(retroProjects, teams, ganttFilters, searchText);
+        requestRetrospectiveRefresh(retroProjects, teams, ganttFilters, debouncedSearchText);
       }
     } else if (projects && teams) {
-      requestRefresh(projects, teams, editedProjects, addedProjects, ganttFilters, searchText);
+      requestRefresh(projects, teams, editedProjects, addedProjects, ganttFilters, debouncedSearchText);
     }
   }, [
     isRetro,
@@ -211,7 +221,7 @@ const ProjectGanttChartPage: FC = () => {
     editedProjects,
     filters,
     showCars,
-    searchText,
+    debouncedSearchText,
     history,
     windowShowsTasks
   ]);
@@ -312,10 +322,33 @@ const ProjectGanttChartPage: FC = () => {
       };
     });
 
+  // the cars the global car selector shows, which is where reset puts the local car filter back to
+  const globalCarNumbers =
+    selectedCar === 'all-cars' ? allCars.map((car) => car.wbsNum.carNumber) : [selectedCar.wbsNum.carNumber];
+
   const resetHandler = () => {
     history.push(routes.GANTT);
-    localStorage.removeItem('ganttURL');
-    setShowCars(selectedCar === 'all-cars' ? allCars.map((car) => car.wbsNum.carNumber) : [selectedCar.wbsNum.carNumber]);
+    localStorage.removeItem('project-gantt');
+    setShowCars(globalCarNumbers);
+  };
+
+  // only a car selection that differs from the global selector counts as a filter, since reset can't clear the global one
+  const carsDifferFromGlobal =
+    showCars.length !== globalCarNumbers.length || globalCarNumbers.some((car) => !showCars.includes(car));
+
+  const activeFilters: GanttActiveFilter[] = [
+    ...(carsDifferFromGlobal
+      ? allCars.filter((car) => showCars.includes(car.wbsNum.carNumber)).map((car) => ({ label: 'Car', value: car.name }))
+      : []),
+    ...filters.showTeamTypes.map((teamType) => ({ label: 'Division', value: teamType })),
+    ...filters.showTeams.map((team) => ({ label: 'Team', value: team })),
+    ...(filters.showOnlyOverdue ? [{ label: 'Overdue', value: 'only' }] : []),
+    ...(searchText ? [{ label: 'Search', value: searchText }] : [])
+  ];
+
+  const resetAllFilters = () => {
+    resetHandler();
+    setSearchText('');
   };
 
   /* **************************************************** */
@@ -362,7 +395,10 @@ const ProjectGanttChartPage: FC = () => {
     workPackageInfo: { name: string; stage?: WorkPackageStage },
     parentProject: ProjectGanttItem
   ) => {
-    const newWorkPackageNumber = parentProject.workPackages.length + 1;
+    // a placeholder until it's saved
+    // greater than every number on the chart, so tasks added under it can't be confused with an existing wp's
+    // saving swaps in the number the server actually assigns
+    const newWorkPackageNumber = Math.max(0, ...parentProject.workPackages.map((wp) => wp.wbsNum.workPackageNumber)) + 1;
     const id = uuidv4();
     const workPackage: GanttWorkPackage = {
       id,
@@ -757,30 +793,50 @@ const ProjectGanttChartPage: FC = () => {
         headerRight={headerRight}
         titleColumns={3}
       >
-        <GanttChart
-          collections={collections}
-          timeWindow={timeWindow}
-          startDate={startDate}
-          endDate={endDate}
-          dateMarkers={dateMarkers}
-          // the retrospective view is read-only
-          editability={
-            isRetro
-              ? undefined
-              : {
-                  onEditPressed: (collection) => setSelectedTeam(collection.element),
-                  onCancelChanges: handleCancel,
-                  onCreateChange: createChangeHandler,
-                  highlightedChange: requestEventChanges[requestEventChanges.length - 1],
-                  onNewTaskPressed: onAddNewTask,
-                  onNewSubTaskPressed: onAddNewSubtask,
-                  createTaskTitle: 'Create New Project',
-                  onSavePressed: saveChanges,
-                  highlightSubtaskComparator: highlightWorkPackageComparator,
-                  highlightTaskComparator: highlightProjectComparator
+        <Box sx={{ position: 'relative' }}>
+          {/* The chart stays mounted under the empty state so its expanded rows and edit mode survive,
+              and isolation keeps the chart's own z-index layers beneath the empty state */}
+          <Box sx={{ isolation: 'isolate' }}>
+            <GanttChart
+              collections={collections}
+              timeWindow={timeWindow}
+              startDate={startDate}
+              endDate={endDate}
+              dateMarkers={dateMarkers}
+              // the retrospective view is read-only
+              editability={
+                isRetro
+                  ? undefined
+                  : {
+                      onEditPressed: (collection) => setSelectedTeam(collection.element),
+                      onCancelChanges: handleCancel,
+                      onCreateChange: createChangeHandler,
+                      highlightedChange: requestEventChanges[requestEventChanges.length - 1],
+                      onNewTaskPressed: onAddNewTask,
+                      onNewSubTaskPressed: onAddNewSubtask,
+                      createTaskTitle: 'Create New Project',
+                      onSavePressed: saveChanges,
+                      highlightSubtaskComparator: highlightWorkPackageComparator,
+                      highlightTaskComparator: highlightProjectComparator
+                    }
+              }
+            />
+          </Box>
+          {isGanttChartEmpty(collections) && (
+            <Box sx={{ position: 'absolute', inset: 0, bgcolor: 'background.default' }}>
+              <GanttChartEmptyState
+                activeFilters={activeFilters}
+                onReset={resetAllFilters}
+                note={
+                  // only show note while the global car filter is what's actually applied
+                  selectedCar !== 'all-cars' && !carsDifferFromGlobal
+                    ? `Showing ${selectedCar.name} from the global car selector`
+                    : undefined
                 }
-          }
-        />
+              />
+            </Box>
+          )}
+        </Box>
       </PageLayout>
     </>
   );

@@ -4,6 +4,7 @@
  */
 
 import {
+  buildGanttSearchParams,
   sortWbs,
   getColumns,
   isCurrentColumn,
@@ -522,5 +523,23 @@ describe('Date marker lines', () => {
   it('puts labels on the left of lines near the end of the chart', () => {
     const lines = getDateMarkerLines([marker('comp', new Date(2026, 4, 10)), marker('end', new Date(2026, 5, 2))], scale);
     expect(lines.map((line) => line.labelOnLeft)).toEqual([false, true]);
+  });
+});
+
+describe('buildGanttSearchParams', () => {
+  const specialNames = ['R&D', 'C++', 'Team #1', 'a=b', '100%', 'Plain Team'];
+
+  it('round-trips team, team type and car values through URLSearchParams', () => {
+    const params = new URLSearchParams(
+      buildGanttSearchParams({
+        showCars: [0, 1],
+        showTeamTypes: specialNames,
+        showTeams: specialNames
+      })
+    );
+
+    expect(params.getAll('team')).toEqual(specialNames);
+    expect(params.getAll('teamType')).toEqual(specialNames);
+    expect(params.getAll('car')).toEqual(['0', '1']);
   });
 });
