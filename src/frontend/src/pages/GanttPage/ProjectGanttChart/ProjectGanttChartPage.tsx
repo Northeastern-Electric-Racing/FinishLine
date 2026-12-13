@@ -61,6 +61,7 @@ import { useToast } from '../../../hooks/toasts.hooks';
 import { v4 as uuidv4 } from 'uuid';
 import { projectWbsPipe } from '../../../utils/pipes';
 import { useCurrentUser } from '../../../hooks/users.hooks';
+import { useAllDateMarkers } from '../../../hooks/date-markers.hooks';
 
 const getElementId = (element: BaseWbsElement | GanttProjectTask) => {
   return (element as BaseWbsElement).id ?? (element as GanttProjectTask).taskId;
@@ -86,6 +87,12 @@ const ProjectGanttChartPage: FC = () => {
 
   const { selectedCar, allCars, isLoading: carFilterLoading } = useGlobalCarFilter();
   const { isLoading: teamsIsLoading, isError: teamsIsError, data: teams, error: teamsError } = useAllTeams();
+  const {
+    isLoading: dateMarkersIsLoading,
+    isError: dateMarkersIsError,
+    data: dateMarkers,
+    error: dateMarkersError
+  } = useAllDateMarkers();
   const [searchText, setSearchText] = useState<string>('');
   const [timeWindow, setTimeWindow] = useState<GanttTimeWindow>(DEFAULT_GANTT_TIME_WINDOW);
   // some view windows (Year) never show tasks, regardless of the filter
@@ -167,11 +174,21 @@ const ProjectGanttChartPage: FC = () => {
     setFilters(newFilters);
   };
 
-  if (projectsIsLoading || teamTypesIsLoading || teamsIsLoading || carFilterLoading || !teams || !projects || !teamTypes)
+  if (
+    projectsIsLoading ||
+    teamTypesIsLoading ||
+    teamsIsLoading ||
+    carFilterLoading ||
+    dateMarkersIsLoading ||
+    !teams ||
+    !projects ||
+    !teamTypes
+  )
     return <LoadingIndicator />;
   if (projectsIsError) return <ErrorPage message={projectsError.message} />;
   if (teamTypesIsError) return <ErrorPage message={teamTypesError.message} />;
   if (teamsIsError) return <ErrorPage message={teamsError.message} />;
+  if (dateMarkersIsError) return <ErrorPage message={dateMarkersError.message} />;
 
   const carFilterHandler = (car: number) => {
     return (event: ChangeEvent<HTMLInputElement>) => {
@@ -645,6 +662,7 @@ const ProjectGanttChartPage: FC = () => {
           timeWindow={timeWindow}
           startDate={startDate}
           endDate={endDate}
+          dateMarkers={dateMarkers}
           editability={{
             onEditPressed: (collection) => setSelectedTeam(collection.element),
             onCancelChanges: handleCancel,
