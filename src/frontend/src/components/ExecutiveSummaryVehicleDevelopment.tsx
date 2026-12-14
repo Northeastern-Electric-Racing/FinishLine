@@ -133,7 +133,7 @@ const ExecutiveSummaryVehicleDevelopment: React.FC<ExecutiveSummaryVehicleDevelo
         ticks: {
           color: 'white',
           // long project names are shortened on the axis; the tooltip still shows the full name
-          callback: function (value) {
+          callback(value) {
             return truncateLabel(this.getLabelForValue(Number(value)));
           }
         },
