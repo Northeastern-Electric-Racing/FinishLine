@@ -102,5 +102,12 @@
       { "weight": 19, "min": 25, "max": 50 },
       { "weight": 6, "min": 51, "max": 80 }
     ]
+  },
+  "event": {
+    "workPackageLinkWeights": [
+      { "weight": 40, "value": 0 },
+      { "weight": 45, "value": 1 },
+      { "weight": 15, "value": 2 }
+    ]
   }
 }
