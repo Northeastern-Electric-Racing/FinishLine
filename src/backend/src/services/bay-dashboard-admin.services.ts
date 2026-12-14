@@ -370,22 +370,18 @@ export default class BayDashboardAdminService {
       throw new AccessDeniedException('Only heads and above can edit bay dashboard rotation times');
     }
 
-    const rotation = await prisma.bay_Dashboard_Rotation.findFirst({
-      where: { organizationId: organization.organizationId, size, dateDeleted: null },
-      select: { bayDashboardRotationId: true }
-    });
+    const updatedRotation = await prisma.$transaction(async (tx) => {
+      // soft-delete the active rotation
+      await tx.bay_Dashboard_Rotation.updateMany({
+        where: { organizationId: organization.organizationId, size, dateDeleted: null },
+        data: { dateDeleted: new Date(), userDeletedId: submitter.userId }
+      });
 
-    // an organization has no rotation for a size until one is first set
-    const updatedRotation = rotation
-      ? await prisma.bay_Dashboard_Rotation.update({
-          where: { bayDashboardRotationId: rotation.bayDashboardRotationId },
-          data: { rotationSeconds },
-          ...getBayDashboardRotationQueryArgs()
-        })
-      : await prisma.bay_Dashboard_Rotation.create({
-          data: { size, rotationSeconds, organizationId: organization.organizationId, userCreatedId: submitter.userId },
-          ...getBayDashboardRotationQueryArgs()
-        });
+      return tx.bay_Dashboard_Rotation.create({
+        data: { size, rotationSeconds, organizationId: organization.organizationId, userCreatedId: submitter.userId },
+        ...getBayDashboardRotationQueryArgs()
+      });
+    });
 
     return bayDashboardRotationTransformer(updatedRotation);
   }
