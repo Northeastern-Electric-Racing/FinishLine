@@ -35,9 +35,8 @@ export interface ChangeRequestReview {
   accepted: boolean;
   reviewNotes?: string;
   dateReviewed: Date;
-  // what the review was on, so you can see what was declined
-  projectProposedChanges?: ProjectProposedChanges;
-  workPackageProposedChanges?: WorkPackageProposedChanges;
+  // the proposed changes that were declined in this review
+  wbsProposedChangesId?: string;
 }
 
 export const ChangeRequestType = {

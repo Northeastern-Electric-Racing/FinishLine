@@ -1415,7 +1415,9 @@ export default class ChangeRequestsService {
         reviewNotes: true,
         dateReviewed: true,
         wbsProposedChangesId: true,
-        requestedReviewers: { select: { userId: true } },
+        // loaded with their settings so they can be pinged without another query
+        requestedReviewers: { include: { userSettings: true } },
+        reviewer: { include: { userSettings: true } },
         wbsElement: {
           select: {
             wbsElementId: true,
@@ -1542,12 +1544,22 @@ export default class ChangeRequestsService {
     );
 
     // notifications only after the transaction commits, since slack messages can't be rolled back.
+    // the CR is already reopened by now, so a failed notification is logged instead of failing the resubmit
     // with no requested reviewers, the reviewer who declined it is the one who needs to look again
-    const reviewerIdsToNotify =
-      foundCR.requestedReviewers.length > 0 ? foundCR.requestedReviewers.map((reviewer) => reviewer.userId) : [reviewerId];
-    const reviewers = await getUsersWithSettings(reviewerIdsToNotify);
-    await sendSlackCRResubmittedToThread(notificationSlackThreads, crId, foundCR.identifier, reviewers);
-    if (reviewers.length > 0) await sendCrRequestReviewPopUp(foundCR, reviewers, organization.organizationId);
+    let reviewers = foundCR.requestedReviewers;
+    if (reviewers.length === 0 && foundCR.reviewer) reviewers = [foundCR.reviewer];
+
+    try {
+      await sendSlackCRResubmittedToThread(notificationSlackThreads, crId, foundCR.identifier, reviewers);
+    } catch (error) {
+      console.error(`Failed to send the resubmit Slack notification for change request ${crId}:`, error);
+    }
+
+    try {
+      if (reviewers.length > 0) await sendCrRequestReviewPopUp(foundCR, reviewers, organization.organizationId);
+    } catch (error) {
+      console.error(`Failed to send the resubmit pop-up for change request ${crId}:`, error);
+    }
   }
 
   /**

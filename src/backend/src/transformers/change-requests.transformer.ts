@@ -194,12 +194,7 @@ const changeRequestTransformer = (
       accepted: review.accepted,
       reviewNotes: review.reviewNotes ?? undefined,
       dateReviewed: review.dateReviewed,
-      projectProposedChanges: review.wbsProposedChanges?.projectProposedChanges
-        ? projectProposedChangesTransformer(review.wbsProposedChanges)
-        : undefined,
-      workPackageProposedChanges: review.wbsProposedChanges?.workPackageProposedChanges
-        ? workPackageProposedChangesTransformer(review.wbsProposedChanges.workPackageProposedChanges)
-        : undefined
+      wbsProposedChangesId: review.wbsProposedChangesId ?? undefined
     })),
     dateImplemented: getDateImplemented(changeRequest),
     implementedChanges: changeRequest.changes.map((change) => ({

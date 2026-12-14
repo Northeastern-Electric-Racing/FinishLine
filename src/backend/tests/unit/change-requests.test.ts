@@ -482,6 +482,7 @@ describe('Change Request Tests', () => {
 
     afterEach(() => {
       vi.restoreAllMocks();
+      vi.unstubAllEnvs();
     });
 
     it('reopens a declined CR with the edited proposed changes and keeps the decline in its history', async () => {
@@ -532,8 +533,9 @@ describe('Change Request Tests', () => {
       expect(oldProposedChanges.dateDeleted).not.toBeNull();
     });
 
-    it('returns the earlier decline, and what was declined, with the change request', async () => {
+    it('returns the earlier decline, and which proposed changes were declined, with the change request', async () => {
       await decline(crId);
+      const declined = await prisma.change_Request.findUniqueOrThrow({ where: { crId } });
 
       await ChangeRequestsService.resubmitChangeRequest(
         user,
@@ -548,8 +550,41 @@ describe('Change Request Tests', () => {
       expect(shown.previousReviews?.map((review) => [review.reviewer.userId, review.accepted, review.reviewNotes])).toEqual([
         [reviewerUser.userId, false, 'Needs work']
       ]);
-      expect(shown.previousReviews?.[0].workPackageProposedChanges?.name).toBe('Original name');
+      expect(shown.previousReviews?.[0].wbsProposedChangesId).toBe(declined.wbsProposedChangesId);
       expect(shown.workPackageProposedChanges?.name).toBe('Edited name');
+    });
+
+    it('still resubmits when the notifications fail', async () => {
+      await decline(crId);
+      vi.spyOn(slackUtils, 'sendSlackCRResubmittedToThread').mockRejectedValue(new Error('Slack is down'));
+      vi.spyOn(popUpUtils, 'sendCrRequestReviewPopUp').mockRejectedValue(new Error('Pop-up failed'));
+      vi.spyOn(console, 'error').mockImplementation(() => {});
+
+      await expect(
+        ChangeRequestsService.resubmitChangeRequest(user, crId, 'Edited why', organization)
+      ).resolves.toBeUndefined();
+
+      const resubmitted = await prisma.change_Request.findUniqueOrThrow({ where: { crId } });
+      expect(resubmitted.accepted).toBeNull();
+      expect(resubmitted.why).toBe('Edited why');
+    });
+
+    it('removes the decline reaction before replying in each Slack thread', async () => {
+      // the helper only sends in production
+      vi.stubEnv('NODE_ENV', 'production');
+      const removeSpy = vi.spyOn(slackModule, 'removeReactionFromMessage').mockResolvedValue(undefined);
+      const replySpy = vi.spyOn(slackModule, 'replyToMessageInThread').mockResolvedValue(undefined);
+
+      await slackUtils.sendSlackCRResubmittedToThread(
+        [{ messageInfoId: 'message-info', channelId: 'TEAM_CHANNEL', timestamp: '123.456', changeRequestId: crId }],
+        crId,
+        7,
+        []
+      );
+
+      expect(removeSpy).toHaveBeenCalledWith('TEAM_CHANNEL', '123.456', 'x');
+      expect(replySpy).toHaveBeenCalledTimes(1);
+      expect(removeSpy.mock.invocationCallOrder[0]).toBeLessThan(replySpy.mock.invocationCallOrder[0]);
     });
 
     it('keeps the existing proposed changes when none are sent', async () => {

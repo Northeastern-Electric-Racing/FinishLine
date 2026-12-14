@@ -264,9 +264,12 @@ export const getChangeRequestWithProjectAndWorkPackageQueryArgs = (organizationI
       requestedReviewers: getUserQueryArgs(organizationId),
       previousReviews: {
         orderBy: { dateReviewed: 'asc' },
-        include: {
+        select: {
           reviewer: getBaseUserQueryArgs(),
-          wbsProposedChanges: getWbsProposedChangesQueryArgs(organizationId)
+          accepted: true,
+          reviewNotes: true,
+          dateReviewed: true,
+          wbsProposedChangesId: true
         }
       }
     }
