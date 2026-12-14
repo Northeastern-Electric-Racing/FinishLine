@@ -231,7 +231,7 @@ const snapshotToTrains = (snapshot: MbtaSnapshot, now: Date): PublicBayDashboard
   return {
     greenLine: toLineStatus(GREEN_E_ROUTE),
     orangeLine: toLineStatus(ORANGE_ROUTE),
-    fetchedAt: snapshot.fetchedAt
+    fetchAgeMs: snapshot.fetchedAt === null ? null : now.getTime() - snapshot.fetchedAt
   };
 };
 
@@ -239,7 +239,7 @@ const EMPTY_LINE_STATUS: MbtaLineStatus = { inbound: { seconds: null }, outbound
 const NO_TRAINS: PublicBayDashboardMbtaTrains = {
   greenLine: EMPTY_LINE_STATUS,
   orangeLine: EMPTY_LINE_STATUS,
-  fetchedAt: null
+  fetchAgeMs: null
 };
 
 /**

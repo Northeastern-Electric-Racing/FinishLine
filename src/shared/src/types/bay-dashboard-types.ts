@@ -162,5 +162,5 @@ export interface MbtaLineStatus {
 export interface PublicBayDashboardMbtaTrains {
   greenLine: MbtaLineStatus;
   orangeLine: MbtaLineStatus;
-  fetchedAt: number | null; // when the backend last received train times from MBTA; null if it never has
+  fetchAgeMs: number | null; // how long ago the backend last received train times from MBTA; null if it never has
 }

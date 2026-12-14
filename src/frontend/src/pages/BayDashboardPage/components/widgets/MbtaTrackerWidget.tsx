@@ -252,13 +252,12 @@ const MbtaTrackerWidget: React.FC<BayDashboardWidgetProps> = ({ size }) => {
 
   const hasData = trains !== undefined;
   const isExpired = hasData && dataAgeMs > EXPIRED_AFTER_MS; // 5 minute cutoff for failed refreshes
-  const isMbtaStale = trains?.fetchedAt != null && now.getTime() - trains.fetchedAt > STALE_AFTER_MS; // backend cannot reach MBTA
+  // age of the train times; how old they were when the response arrived, plus how long the TV has held this info
+  const mbtaAgeMs = dataAgeMs + (trains?.fetchAgeMs ?? 0);
+  const isMbtaStale = trains?.fetchAgeMs != null && mbtaAgeMs > STALE_AFTER_MS; // backend cannot reach MBTA
   const isStale = hasData && (isError || dataAgeMs > STALE_AFTER_MS || isMbtaStale); // warning icon when data has not synced within 1 minute
 
-  // minimum of time since last refresh and backend's last MBTA fetch
-  const lastUpdatedAt = Math.min(dataUpdatedAt, trains?.fetchedAt ?? dataUpdatedAt);
-
-  const minutesSinceUpdate = Math.max(1, Math.floor((now.getTime() - lastUpdatedAt) / 60000));
+  const minutesSinceUpdate = Math.max(1, Math.floor(mbtaAgeMs / 60000));
 
   return (
     <NERWidget size={size}>
