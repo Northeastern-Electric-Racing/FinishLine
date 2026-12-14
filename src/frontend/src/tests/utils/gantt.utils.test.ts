@@ -17,6 +17,7 @@ import {
   getElementPositionPx,
   getHeaderGroups,
   getGanttDateBounds,
+  getTaskDateRanges,
   getRetroBoxBottomEdges,
   getRetroBoxOutlinePath,
   formatColumnLabel,
@@ -259,6 +260,26 @@ describe('Gantt header groups', () => {
     expect(formatColumnLabel(new Date(2026, 2, 1), GanttTimeUnit.Month)).toBe('Mar');
     expect(formatGroupLabel(new Date(2026, 2, 1), GanttTimeUnit.Month)).toBe('Mar 2026');
     expect(formatGroupLabel(new Date(2026, 0, 1), GanttTimeUnit.Year)).toBe('2026');
+  });
+});
+
+describe('Task date ranges', () => {
+  const task = (startDate?: Date, deadline?: Date) => ({ startDate, deadline }) as GanttProjectTask;
+
+  it('covers from the start date through the whole deadline day', () => {
+    expect(getTaskDateRanges([task(new Date(2027, 3, 5), new Date(2027, 3, 6))])).toEqual([
+      { startDate: new Date(2027, 3, 5), endDate: new Date(2027, 3, 7) }
+    ]);
+  });
+
+  it('uses the deadline as the start when there is no start date', () => {
+    expect(getTaskDateRanges([task(undefined, new Date(2027, 3, 6))])).toEqual([
+      { startDate: new Date(2027, 3, 6), endDate: new Date(2027, 3, 7) }
+    ]);
+  });
+
+  it('leaves out tasks with no deadline', () => {
+    expect(getTaskDateRanges([task(new Date(2027, 3, 5))])).toEqual([]);
   });
 });
 

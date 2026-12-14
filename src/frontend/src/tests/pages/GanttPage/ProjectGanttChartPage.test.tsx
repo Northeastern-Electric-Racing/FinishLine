@@ -258,6 +258,43 @@ describe('ProjectGanttChartPage retrospective toggle', () => {
     expect(retrospectiveHooks.useGetRetrospectiveTimelines).toHaveBeenLastCalledWith(new Date(2026, 2, 15), undefined, true);
   });
 
+  it('stretches the chart to fit a task that ends after the work packages', () => {
+    // the work package runs 03/01 – 03/08, and the task is due 04/06, so the chart runs through the end of 04/06
+    const project = {
+      ...testProject,
+      workPackages: [
+        {
+          id: 'wp-1',
+          name: 'Bodywork',
+          wbsNum: { carNumber: 1, projectNumber: 1, workPackageNumber: 1 },
+          startDate: new Date(2027, 2, 1),
+          endDate: new Date(2027, 2, 8),
+          blocking: [],
+          events: []
+        }
+      ],
+      tasks: [
+        {
+          taskId: 'task-1',
+          title: 'Order parts',
+          wbsNum: { carNumber: 1, projectNumber: 1, workPackageNumber: 0 },
+          startDate: new Date(2027, 3, 5),
+          deadline: new Date(2027, 3, 6),
+          createdBy: { userId: 'u', firstName: 'A', lastName: 'B' },
+          assignees: [],
+          blockedBy: []
+        }
+      ]
+    } as unknown as ProjectGanttItem;
+    vi.spyOn(projectHooks, 'useAllProjectsGantt').mockReturnValue(
+      mockUseQueryResult<ProjectGanttItem[]>(false, false, [project])
+    );
+
+    renderComponent();
+
+    expect(screen.getByText('chart range 03/01/2027 to 04/07/2027')).toBeInTheDocument();
+  });
+
   it('stretches the retro chart to fit original dates outside the actual ones', () => {
     // actually ran 03/02 – 03/16, but was originally planned for 02/02 – 04/13
     const workPackage = {

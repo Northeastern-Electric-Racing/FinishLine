@@ -467,6 +467,15 @@ export const getGanttDateBounds = (elements: { startDate: Date; endDate: Date }[
   );
 };
 
+/**
+ * The dates each task's bar covers, so the chart's range can include them. A deadline is the last day the bar covers.
+ * Tasks with no deadline are drawn at their project's end, which the work packages already reach, so they're left out
+ */
+export const getTaskDateRanges = (tasks: GanttProjectTask[]): { startDate: Date; endDate: Date }[] =>
+  tasks.flatMap((task) =>
+    task.deadline ? [{ startDate: task.startDate ?? task.deadline, endDate: addDays(task.deadline, 1) }] : []
+  );
+
 export interface GanttCollection<E, T> {
   id: string;
   tasks: GanttTask<T>[];

@@ -20,6 +20,7 @@ import {
   GanttTimeWindow,
   GANTT_TIME_WINDOWS,
   getGanttDateBounds,
+  getTaskDateRanges,
   isGanttChartEmpty,
   isProjectPreview,
   reviveProjectGanttItem,
@@ -732,7 +733,15 @@ const ProjectGanttChartPage: FC = () => {
         )
       : projects.concat(addedProjects).flatMap((project) => project.workPackages);
 
-  const { start: startDate, end: endDate } = getGanttDateBounds(allWorkPackages);
+  // the chart also has to reach any shown task outside its work packages' dates, or the task's bar is squeezed to nothing
+  const projectsOnChart: { tasks: GanttProjectTask[] }[] =
+    isRetro && retroProjects ? retroProjects : projects.concat(addedProjects);
+  const shownTaskDates =
+    windowShowsTasks && !(filters.hideTasks ?? false)
+      ? projectsOnChart.flatMap((project) => getTaskDateRanges(project.tasks))
+      : [];
+
+  const { start: startDate, end: endDate } = getGanttDateBounds([...allWorkPackages, ...shownTaskDates]);
 
   const chips = (
     <Box sx={{ display: 'flex', alignItems: 'center', width: '100%', gap: 2, mr: 2 }}>
