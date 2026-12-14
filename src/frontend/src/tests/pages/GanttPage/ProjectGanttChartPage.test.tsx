@@ -223,6 +223,22 @@ describe('ProjectGanttChartPage retrospective toggle', () => {
     expect(screen.getByText('projects broke')).toBeInTheDocument();
   });
 
+  it('shows a failed retrospective inside the page, so it can still be turned off', () => {
+    sessionStorage.setItem(RETROSPECTIVE_MODE_STORAGE_KEY, 'true');
+    vi.spyOn(retrospectiveHooks, 'useGetRetrospectiveTimelines').mockReturnValue(
+      mockUseQueryResult<RetrospectiveProject[]>(false, true, undefined, new Error('retro broke'))
+    );
+    renderComponent();
+
+    expect(screen.getByText(/Couldn't load the retrospective: retro broke/)).toBeInTheDocument();
+    expect(screen.queryByText('read-only chart')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Retrospective' }));
+
+    expect(screen.getByText('Gantt Chart')).toBeInTheDocument();
+    expect(screen.getByText('editable chart')).toBeInTheDocument();
+  });
+
   it('ignores an impossible retro start date instead of crashing', () => {
     sessionStorage.setItem(RETROSPECTIVE_MODE_STORAGE_KEY, 'true');
     renderComponent();

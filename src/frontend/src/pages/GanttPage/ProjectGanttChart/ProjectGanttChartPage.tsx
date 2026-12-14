@@ -31,7 +31,7 @@ import {
   useGanttFilters
 } from '../../../utils/gantt.utils';
 import { routes } from '../../../utils/routes';
-import { Box, useTheme } from '@mui/material';
+import { Alert, Box, useTheme } from '@mui/material';
 import { DatePicker } from '@mui/x-date-pickers';
 import PageLayout from '../../../components/PageLayout';
 import { SearchBar } from '../../../components/SearchBar';
@@ -235,7 +235,6 @@ const ProjectGanttChartPage: FC = () => {
   if (teamTypesIsError) return <ErrorPage message={teamTypesError.message} />;
   if (teamsIsError) return <ErrorPage message={teamsError.message} />;
   if (dateMarkersIsError) return <ErrorPage message={dateMarkersError.message} />;
-  if (isRetro && retroProjectsIsError) return <ErrorPage message={retroProjectsError.message} />;
   if (
     projectsIsLoading ||
     teamTypesIsLoading ||
@@ -247,7 +246,9 @@ const ProjectGanttChartPage: FC = () => {
     !teamTypes
   )
     return <LoadingIndicator />;
-  if (isRetro && (retroProjectsIsLoading || !retroProjects)) return <LoadingIndicator />;
+  // failed retro is shown inside page rather than as an error page, so the toggle stays there to turn it off
+  const retroFailed = isRetro && retroProjectsIsError;
+  if (isRetro && !retroFailed && (retroProjectsIsLoading || !retroProjects)) return <LoadingIndicator />;
 
   const carFilterHandler = (car: number) => {
     return (event: ChangeEvent<HTMLInputElement>) => {
@@ -793,50 +794,57 @@ const ProjectGanttChartPage: FC = () => {
         headerRight={headerRight}
         titleColumns={3}
       >
-        <Box sx={{ position: 'relative' }}>
-          {/* The chart stays mounted under the empty state so its expanded rows and edit mode survive,
+        {retroFailed ? (
+          <Alert severity="error">
+            Couldn't load retro: {retroProjectsError?.message}. Turn off Retrospective to go back to the Gantt
+            chart.
+          </Alert>
+        ) : (
+          <Box sx={{ position: 'relative' }}>
+            {/* The chart stays mounted under the empty state so its expanded rows and edit mode survive,
               and isolation keeps the chart's own z-index layers beneath the empty state */}
-          <Box sx={{ isolation: 'isolate' }}>
-            <GanttChart
-              collections={collections}
-              timeWindow={timeWindow}
-              startDate={startDate}
-              endDate={endDate}
-              dateMarkers={dateMarkers}
-              // the retrospective view is read-only
-              editability={
-                isRetro
-                  ? undefined
-                  : {
-                      onEditPressed: (collection) => setSelectedTeam(collection.element),
-                      onCancelChanges: handleCancel,
-                      onCreateChange: createChangeHandler,
-                      highlightedChange: requestEventChanges[requestEventChanges.length - 1],
-                      onNewTaskPressed: onAddNewTask,
-                      onNewSubTaskPressed: onAddNewSubtask,
-                      createTaskTitle: 'Create New Project',
-                      onSavePressed: saveChanges,
-                      highlightSubtaskComparator: highlightWorkPackageComparator,
-                      highlightTaskComparator: highlightProjectComparator
-                    }
-              }
-            />
-          </Box>
-          {isGanttChartEmpty(collections) && (
-            <Box sx={{ position: 'absolute', inset: 0, bgcolor: 'background.default' }}>
-              <GanttChartEmptyState
-                activeFilters={activeFilters}
-                onReset={resetAllFilters}
-                note={
-                  // only show note while the global car filter is what's actually applied
-                  selectedCar !== 'all-cars' && !carsDifferFromGlobal
-                    ? `Showing ${selectedCar.name} from the global car selector`
-                    : undefined
+            <Box sx={{ isolation: 'isolate' }}>
+              <GanttChart
+                collections={collections}
+                timeWindow={timeWindow}
+                startDate={startDate}
+                endDate={endDate}
+                dateMarkers={dateMarkers}
+                // retro is read-only
+                editability={
+                  isRetro
+                    ? undefined
+                    : {
+                        onEditPressed: (collection) => setSelectedTeam(collection.element),
+                        onCancelChanges: handleCancel,
+                        onCreateChange: createChangeHandler,
+                        highlightedChange: requestEventChanges[requestEventChanges.length - 1],
+                        onNewTaskPressed: onAddNewTask,
+                        onNewSubTaskPressed: onAddNewSubtask,
+                        createTaskTitle: 'Create New Project',
+                        onSavePressed: saveChanges,
+                        highlightSubtaskComparator: highlightWorkPackageComparator,
+                        highlightTaskComparator: highlightProjectComparator
+                      }
                 }
               />
             </Box>
-          )}
-        </Box>
+            {isGanttChartEmpty(collections) && (
+              <Box sx={{ position: 'absolute', inset: 0, bgcolor: 'background.default' }}>
+                <GanttChartEmptyState
+                  activeFilters={activeFilters}
+                  onReset={resetAllFilters}
+                  note={
+                    // only show note while the global car filter is what's actually applied
+                    selectedCar !== 'all-cars' && !carsDifferFromGlobal
+                      ? `Showing ${selectedCar.name} from the global car selector`
+                      : undefined
+                  }
+                />
+              </Box>
+            )}
+          </Box>
+        )}
       </PageLayout>
     </>
   );
