@@ -17,6 +17,7 @@ import {
   getChannelInfo,
   getChannelName,
   getRecentChannelMessages,
+  getUserName,
   SlackChannelHistoryMessage
 } from '../../src/integrations/slack.js';
 import { broadcastBayDashboardUpdate } from '../../src/utils/bay-dashboard-events.utils.js';
@@ -25,6 +26,7 @@ vi.mock('../../src/integrations/slack.js', () => ({
   getChannelInfo: vi.fn(),
   getChannelName: vi.fn(),
   getRecentChannelMessages: vi.fn(),
+  getUserName: vi.fn(),
   getWorkspaceId: vi.fn()
 }));
 
@@ -46,6 +48,24 @@ const slackMessage = (text: string, overrides: Partial<SlackChannelHistoryMessag
   blocks: [{ type: 'rich_text', elements: [{ type: 'rich_text_section', elements: [{ type: 'text', text }] }] }],
   ...overrides
 });
+
+// a page of the channel's history, as getRecentChannelMessages returns it
+const historyPage = (messages: SlackChannelHistoryMessage[], nextCursor?: string) => ({ messages, nextCursor });
+
+const mockHistory = (messages: SlackChannelHistoryMessage[]) =>
+  (getRecentChannelMessages as Mock).mockResolvedValue(historyPage(messages));
+
+/**
+ * A promise for a mock to return that only settles when the test says so, to hold a Slack call open while
+ * another event is handled.
+ */
+const deferred = <T>() => {
+  let resolve: (value: T) => void = () => {};
+  const promise = new Promise<T>((res) => {
+    resolve = res;
+  });
+  return { promise, resolve };
+};
 
 describe('Bay Dashboard Appreciations', () => {
   let organization: Organization;
@@ -77,7 +97,7 @@ describe('Bay Dashboard Appreciations', () => {
       isPrivate: false
     });
     (getChannelName as Mock).mockResolvedValue('general');
-    (getRecentChannelMessages as Mock).mockResolvedValue([]);
+    mockHistory([]);
   });
 
   afterEach(async () => {
@@ -97,7 +117,7 @@ describe('Bay Dashboard Appreciations', () => {
     });
 
     it('returns the newest message a member posted, with their FinishLine name', async () => {
-      (getRecentChannelMessages as Mock).mockResolvedValue([
+      mockHistory([
         slackMessage('Bob joined', { subtype: 'channel_join' }),
         slackMessage('Deploy finished', { bot_id: 'B0BOT' }),
         slackMessage('Shoutout to the aero team!'),
@@ -108,7 +128,7 @@ describe('Bay Dashboard Appreciations', () => {
         message: 'Shoutout to the aero team!',
         senderName: `${member.firstName} ${member.lastName}`
       });
-      expect(getRecentChannelMessages).toHaveBeenCalledWith(channelId, expect.any(Number));
+      expect(getRecentChannelMessages).toHaveBeenCalledWith(channelId, expect.any(Number), undefined);
     });
 
     it("skips messages from Slack users who aren't linked to a member of the organization", async () => {
@@ -117,7 +137,7 @@ describe('Bay Dashboard Appreciations', () => {
       });
       const outsider = await createTestUser(robinMember, otherOrganization.organizationId);
       await prisma.user_Settings.create({ data: { userId: outsider.userId, slackId: 'U0OUTSIDER' } });
-      (getRecentChannelMessages as Mock).mockResolvedValue([
+      mockHistory([
         slackMessage('From someone with no FinishLine account', { user: 'U0STRANGER' }),
         slackMessage("From another organization's member", { user: 'U0OUTSIDER' }),
         slackMessage('Thanks for the help!')
@@ -136,7 +156,7 @@ describe('Bay Dashboard Appreciations', () => {
         isMember: true,
         isPrivate: true
       });
-      (getRecentChannelMessages as Mock).mockResolvedValue([slackMessage('Secret')]);
+      mockHistory([slackMessage('Secret')]);
 
       await expect(getAppreciation()).resolves.toBeNull();
       expect(getRecentChannelMessages).not.toHaveBeenCalled();
@@ -149,16 +169,32 @@ describe('Bay Dashboard Appreciations', () => {
       expect(getRecentChannelMessages).not.toHaveBeenCalled();
     });
 
+    it("reads older pages of the channel until it finds a member's appreciation", async () => {
+      (getRecentChannelMessages as Mock)
+        .mockResolvedValueOnce(historyPage([slackMessage('From a non-member', { user: 'U0STRANGER' })], 'page-2'))
+        .mockResolvedValueOnce(historyPage([slackMessage('Found on page two')]));
+
+      await expect(getAppreciation()).resolves.toMatchObject({ message: 'Found on page two' });
+      expect(getRecentChannelMessages).toHaveBeenLastCalledWith(channelId, expect.any(Number), 'page-2');
+    });
+
+    it('stops after a few pages so a busy channel stays within Slack rate limits', async () => {
+      (getRecentChannelMessages as Mock).mockResolvedValue(
+        historyPage([slackMessage('From a non-member', { user: 'U0STRANGER' })], 'more')
+      );
+
+      await expect(getAppreciation()).resolves.toBeNull();
+      expect(getRecentChannelMessages).toHaveBeenCalledTimes(3);
+    });
+
     it("uses the raw text when a message's blocks aren't rich text", async () => {
-      (getRecentChannelMessages as Mock).mockResolvedValue([
-        slackMessage('From an integration', { blocks: [{ type: 'section' }] })
-      ]);
+      mockHistory([slackMessage('From an integration', { blocks: [{ type: 'section' }] })]);
 
       await expect(getAppreciation()).resolves.toMatchObject({ message: 'From an integration' });
     });
 
     it('skips messages with no text and falls back to the raw text when there are no blocks', async () => {
-      (getRecentChannelMessages as Mock).mockResolvedValue([
+      mockHistory([
         slackMessage('', { subtype: 'file_share', blocks: [] }),
         slackMessage('Pizza &amp; wings for <!here>', { blocks: undefined })
       ]);
@@ -167,7 +203,7 @@ describe('Bay Dashboard Appreciations', () => {
     });
 
     it('reads Slack once and serves later requests from the cache', async () => {
-      (getRecentChannelMessages as Mock).mockResolvedValue([slackMessage('Cached')]);
+      mockHistory([slackMessage('Cached')]);
 
       await getAppreciation();
       await getAppreciation();
@@ -201,7 +237,7 @@ describe('Bay Dashboard Appreciations', () => {
     });
 
     it('shows a new message right away without reading Slack, and updates the TV', async () => {
-      (getRecentChannelMessages as Mock).mockResolvedValue([slackMessage('Old', { ts: '1765400000.000100' })]);
+      mockHistory([slackMessage('Old', { ts: '1765400000.000100' })]);
       await getAppreciation();
 
       await SlackController.processAppreciationsMessageEvent(
@@ -226,7 +262,7 @@ describe('Bay Dashboard Appreciations', () => {
     });
 
     it('ignores thread replies, joins and bot posts', async () => {
-      (getRecentChannelMessages as Mock).mockResolvedValue([slackMessage('Current')]);
+      mockHistory([slackMessage('Current')]);
       await getAppreciation();
 
       await SlackController.processAppreciationsMessageEvent(
@@ -250,10 +286,10 @@ describe('Bay Dashboard Appreciations', () => {
     });
 
     it('reads Slack again after a message is edited or deleted', async () => {
-      (getRecentChannelMessages as Mock).mockResolvedValue([slackMessage('Before')]);
+      mockHistory([slackMessage('Before')]);
       await getAppreciation();
 
-      (getRecentChannelMessages as Mock).mockResolvedValue([slackMessage('After')]);
+      mockHistory([slackMessage('After')]);
       await SlackController.processAppreciationsMessageEvent(messageEvent(slackMessage('', { subtype: 'message_deleted' })));
 
       await expect(getAppreciation()).resolves.toMatchObject({ message: 'After' });
@@ -262,7 +298,7 @@ describe('Bay Dashboard Appreciations', () => {
     });
 
     it("doesn't update the TV when an edit doesn't change the newest appreciation", async () => {
-      (getRecentChannelMessages as Mock).mockResolvedValue([slackMessage('Same')]);
+      mockHistory([slackMessage('Same')]);
       await getAppreciation();
 
       await SlackController.processAppreciationsMessageEvent(messageEvent(slackMessage('', { subtype: 'message_changed' })));
@@ -271,13 +307,75 @@ describe('Bay Dashboard Appreciations', () => {
     });
 
     it("keeps showing the current appreciation when Slack can't be read after an edit", async () => {
-      (getRecentChannelMessages as Mock).mockResolvedValue([slackMessage('Still here')]);
+      mockHistory([slackMessage('Still here')]);
       await getAppreciation();
 
       (getRecentChannelMessages as Mock).mockRejectedValue(new Error('ratelimited'));
       await SlackController.processAppreciationsMessageEvent(messageEvent(slackMessage('', { subtype: 'message_changed' })));
 
       await expect(getAppreciation()).resolves.toMatchObject({ message: 'Still here' });
+    });
+
+    it('returns a message that arrives while the channel is being read', async () => {
+      const read = deferred<ReturnType<typeof historyPage>>();
+      (getRecentChannelMessages as Mock).mockReturnValueOnce(read.promise);
+      const pending = getAppreciation();
+      await vi.waitFor(() => expect(getRecentChannelMessages).toHaveBeenCalled());
+
+      await SlackController.processAppreciationsMessageEvent(
+        messageEvent(slackMessage('Arrived meanwhile', { ts: '1765400005.000100' }))
+      );
+      read.resolve(historyPage([slackMessage('Old')]));
+
+      await expect(pending).resolves.toMatchObject({ message: 'Arrived meanwhile' });
+    });
+
+    it('reads the channel again for a delete that arrives while an earlier read is still going', async () => {
+      const earlierRead = deferred<ReturnType<typeof historyPage>>();
+      (getRecentChannelMessages as Mock)
+        .mockReturnValueOnce(earlierRead.promise)
+        .mockResolvedValueOnce(historyPage([slackMessage('Remaining')]));
+      const pending = getAppreciation();
+      await vi.waitFor(() => expect(getRecentChannelMessages).toHaveBeenCalled());
+
+      await SlackController.processAppreciationsMessageEvent(messageEvent(slackMessage('', { subtype: 'message_deleted' })));
+      // the earlier read started before the delete, so it still has the deleted message
+      earlierRead.resolve(historyPage([slackMessage('Deleted')]));
+      await pending;
+
+      expect(getRecentChannelMessages).toHaveBeenCalledTimes(2);
+      await expect(getAppreciation()).resolves.toMatchObject({ message: 'Remaining' });
+    });
+
+    it("doesn't bring back a message deleted while its sender's mention was being looked up", async () => {
+      const lookup = deferred<string>();
+      (getUserName as Mock).mockReturnValueOnce(lookup.promise);
+      const newMessage = slackMessage('Thanks Sam', {
+        ts: '1765400005.000100',
+        blocks: [
+          {
+            type: 'rich_text',
+            elements: [
+              {
+                type: 'rich_text_section',
+                elements: [
+                  { type: 'text', text: 'Thanks ' },
+                  { type: 'user', user_id: 'U0SAM' }
+                ]
+              }
+            ]
+          }
+        ]
+      });
+      const handlingNewMessage = SlackController.processAppreciationsMessageEvent(messageEvent(newMessage));
+      await vi.waitFor(() => expect(getUserName).toHaveBeenCalled());
+
+      mockHistory([slackMessage('Older')]);
+      await SlackController.processAppreciationsMessageEvent(messageEvent(slackMessage('', { subtype: 'message_deleted' })));
+      lookup.resolve('Sam');
+      await handlingNewMessage;
+
+      await expect(getAppreciation()).resolves.toMatchObject({ message: 'Older' });
     });
 
     it('updates every organization that uses the channel', async () => {

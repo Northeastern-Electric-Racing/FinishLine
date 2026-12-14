@@ -439,19 +439,29 @@ export interface SlackChannelHistoryMessage {
 }
 
 /**
- * Gets the newest top-level messages in a channel, newest first. The bot must be a member of the channel.
+ * Gets a page of the newest top-level messages in a channel, newest first. The bot must be a member of the channel.
  * @param channelId the id of the slack channel
  * @param limit the most messages to return
- * @returns the messages, newest first
+ * @param cursor where to continue from, from the previous page's nextCursor; leave out for the newest messages
+ * @returns the messages, newest first, and the cursor for the next older page if there is one
  * @throws if slack is not configured or the lookup fails
  */
-export const getRecentChannelMessages = async (channelId: string, limit: number): Promise<SlackChannelHistoryMessage[]> => {
+export const getRecentChannelMessages = async (
+  channelId: string,
+  limit: number,
+  cursor?: string
+): Promise<{ messages: SlackChannelHistoryMessage[]; nextCursor?: string }> => {
   const client = getSlackClient();
   if (!client) throw new HttpException(500, 'Slack client not configured');
 
   try {
-    const { messages } = await client.conversations.history({ channel: channelId, limit });
-    return messages ?? [];
+    const { messages, response_metadata: responseMetadata } = await client.conversations.history({
+      channel: channelId,
+      limit,
+      cursor
+    });
+    // slack sends an empty cursor on the last page
+    return { messages: messages ?? [], nextCursor: responseMetadata?.next_cursor || undefined };
   } catch (error) {
     const slackError = (error as { data?: { error?: string } }).data?.error;
     throw new HttpException(502, 'Error reading slack channel history: ' + (slackError ?? (error as Error).message));

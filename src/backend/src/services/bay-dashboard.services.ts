@@ -67,23 +67,26 @@ export const slackMessageToAppreciation = async (
   const isThreadReply = message.thread_ts !== undefined && message.thread_ts !== message.ts;
   if (isThreadReply && message.subtype !== 'thread_broadcast') return undefined;
 
-  // some clients send blocks that aren't rich_text, which have no text of their own, so fall back to the raw text
-  const richText = message.blocks?.length ? await slackRichTextToString(message.blocks) : '';
-  const text = richText.trim() ? richText : slackMarkupToString(message.text ?? '');
-  const messageText = text.replace(/\s+/g, ' ').trim();
-  if (!messageText) return undefined;
-
+  // checked before reading the text, which can look up mentioned users' names in Slack
   const member = await prisma.user.findFirst({
     where: { userSettings: { slackId: slackUserId }, organizations: { some: { organizationId } } },
     select: { firstName: true, lastName: true }
   });
   if (!member) return undefined;
 
+  // some clients send blocks that aren't rich_text, which have no text of their own, so fall back to the raw text
+  const richText = message.blocks?.length ? await slackRichTextToString(message.blocks) : '';
+  const text = richText.trim() ? richText : slackMarkupToString(message.text ?? '');
+  const messageText = text.replace(/\s+/g, ' ').trim();
+  if (!messageText) return undefined;
+
   return { message: messageText, senderName: `${member.firstName} ${member.lastName}` };
 };
 
-// how many of the channel's newest messages are looked through for one a person posted, past joins and bot posts
-const APPRECIATION_HISTORY_LIMIT = 20;
+// the channel's history is read a page at a time, past joins, bot posts and non-members' messages, until an appreciation
+// is found; the page cap bounds how much of a busy channel one read can go through, since Slack rate limits history reads
+const APPRECIATION_HISTORY_PAGE_SIZE = 100;
+const APPRECIATION_HISTORY_MAX_PAGES = 3;
 
 // the cached appreciation, with the Slack timestamp of its message so an older message never replaces a newer one
 type CachedAppreciation = { appreciation: PublicBayDashboardAppreciation | null; ts?: string };
@@ -101,10 +104,10 @@ const sameAppreciation = (a?: PublicBayDashboardAppreciation | null, b?: PublicB
   a?.message === b?.message && a?.senderName === b?.senderName;
 
 /**
- * Gets the newest appreciation from Slack by reading the channel's recent history.
+ * Gets the newest appreciation from Slack by reading the channel's history, newest first.
  * @param channelId the appreciations channel
  * @param organizationId the organization the channel belongs to
- * @returns the newest appreciation and its message's timestamp, or a null appreciation if the recent history has none
+ * @returns the newest appreciation and its message's timestamp, or a null appreciation if the history read has none
  *   or the channel is no longer public
  */
 const fetchLatestAppreciation = async (channelId: string, organizationId: string): Promise<CachedAppreciation> => {
@@ -112,10 +115,15 @@ const fetchLatestAppreciation = async (channelId: string, organizationId: string
   const channel = await getChannelInfo(channelId);
   if (!channel || channel.isPrivate) return { appreciation: null };
 
-  const messages = await getRecentChannelMessages(channelId, APPRECIATION_HISTORY_LIMIT);
-  for (const message of messages) {
-    const appreciation = await slackMessageToAppreciation(message, organizationId);
-    if (appreciation) return { appreciation, ts: message.ts };
+  let cursor: string | undefined;
+  for (let page = 0; page < APPRECIATION_HISTORY_MAX_PAGES; page++) {
+    const { messages, nextCursor } = await getRecentChannelMessages(channelId, APPRECIATION_HISTORY_PAGE_SIZE, cursor);
+    for (const message of messages) {
+      const appreciation = await slackMessageToAppreciation(message, organizationId);
+      if (appreciation) return { appreciation, ts: message.ts };
+    }
+    if (!nextCursor) break;
+    cursor = nextCursor;
   }
   return { appreciation: null };
 };
@@ -124,8 +132,8 @@ type AppreciationCacheContext = { channelId: string; organizationId: string };
 
 /**
  * The newest appreciation per organization and channel, so the TVs and Admin Tools previews don't each read
- * Slack's history, which Slack rate limits. New messages update it as they arrive and edits or deletes clear it;
- * the time limit only catches events that were missed, like ones sent while the backend was down.
+ * Slack's history, which Slack rate limits. New messages update it as they arrive and edits or deletes read the
+ * history again; the time limit only catches events that were missed, like ones sent while the backend was down.
  * If Slack can't be read once the time is up, the last appreciation keeps showing.
  */
 const appreciationCache = new LRUCache<string, CachedAppreciation, AppreciationCacheContext>({
@@ -136,6 +144,22 @@ const appreciationCache = new LRUCache<string, CachedAppreciation, AppreciationC
 });
 
 const appreciationCacheKey = ({ organizationId, channelId }: AppreciationCacheContext) => `${organizationId}:${channelId}`;
+
+/**
+ * Counts, per cache key, the edits and deletes that started a history read and the new messages that were cached,
+ * so events handled at the same time can tell when another one has made their result out of date.
+ * Each event's work involves waiting on Slack or the database, so they finish in no particular order.
+ */
+const appreciationEventCounts = new Map<string, { refreshes: number; newMessages: number }>();
+
+const getAppreciationEventCounts = (key: string) => {
+  let counts = appreciationEventCounts.get(key);
+  if (!counts) {
+    counts = { refreshes: 0, newMessages: 0 };
+    appreciationEventCounts.set(key, counts);
+  }
+  return counts;
+};
 
 export default class BayDashboardService {
   /**
@@ -266,7 +290,10 @@ export default class BayDashboardService {
     if (!channelId) return null;
 
     const context = { channelId, organizationId };
-    const cached = await appreciationCache.fetch(appreciationCacheKey(context), { context });
+    const key = appreciationCacheKey(context);
+    // a message event can replace the appreciation while Slack is being read, and the replaced read then gives
+    // back nothing, so the cache is checked again for what replaced it
+    const cached = (await appreciationCache.fetch(key, { context })) ?? appreciationCache.peek(key, { allowStale: true });
     return cached?.appreciation ?? null;
   }
 
@@ -288,20 +315,46 @@ export default class BayDashboardService {
     const key = appreciationCacheKey(context);
     const current = () => appreciationCache.peek(key, { allowStale: true });
 
+    const counts = getAppreciationEventCounts(key);
+
     if (message.subtype === 'message_changed' || message.subtype === 'message_deleted') {
+      // read Slack directly rather than through the cache, which would join a read already underway that started
+      // before this edit or delete and so may not reflect it
+      counts.refreshes += 1;
+      const refresh = counts.refreshes;
+      const newMessagesBefore = counts.newMessages;
       const before = current()?.appreciation;
-      // a forced refresh keeps the current appreciation if Slack can't be read, unlike deleting it
-      const after = await appreciationCache.fetch(key, { context, forceRefresh: true });
+
+      let latest: CachedAppreciation;
+      try {
+        latest = await fetchLatestAppreciation(channelId, organizationId);
+      } catch (error: unknown) {
+        // the current appreciation keeps showing if Slack can't be read
+        console.error('Failed to read the appreciations channel after a message was edited or deleted:', error);
+        return false;
+      }
+
+      // a later edit or delete started its own read, which saw at least as much as this one,
+      // and a new message cached meanwhile is newer than anything this read found
+      if (counts.refreshes !== refresh || counts.newMessages !== newMessagesBefore) return false;
+
+      appreciationCache.set(key, latest);
       // slack also sends edits for link previews and thread replies, which don't change what the TV shows
-      return !sameAppreciation(before, after?.appreciation);
+      return !sameAppreciation(before, latest.appreciation);
     }
 
+    const refreshesBefore = counts.refreshes;
     const appreciation = await slackMessageToAppreciation(message, organizationId);
     if (!appreciation || !message.ts) return false;
+
+    // an edit or delete while the sender was looked up reads the channel again, which includes this message if it
+    // still exists, so caching it now could bring back a message that was deleted in the meantime
+    if (counts.refreshes !== refreshesBefore) return false;
 
     // looking up the sender's name takes time, so a later message's event may have finished first
     if (!isLaterSlackTs(message.ts, current()?.ts)) return false;
 
+    counts.newMessages += 1;
     appreciationCache.set(key, { appreciation, ts: message.ts });
     return true;
   }
