@@ -24,8 +24,12 @@ Chart.register(BarElement, CategoryScale, LinearScale, Legend, Tooltip);
 
 const ROW_HEIGHT = 28;
 const ALL_TEAMS = 'all';
+const MAX_LABEL_LENGTH = 15;
 const ELAPSED_COLOR = '#ef4345';
 const REMAINING_COLOR = '#9B3425';
+
+const truncateLabel = (label: string) =>
+  label.length > MAX_LABEL_LENGTH ? `${label.slice(0, MAX_LABEL_LENGTH)}...` : label;
 
 interface ExecutiveSummaryVehicleDevelopmentProps {
   executiveSummary: ExecutiveSummary;
@@ -125,7 +129,16 @@ const ExecutiveSummaryVehicleDevelopment: React.FC<ExecutiveSummaryVehicleDevelo
         ticks: { color: 'white' },
         grid: { color: '#B3B3B3' }
       },
-      y: { ticks: { color: 'white' }, grid: { display: false } }
+      y: {
+        ticks: {
+          color: 'white',
+          // long project names are shortened on the axis; the tooltip still shows the full name
+          callback: function (value) {
+            return truncateLabel(this.getLabelForValue(Number(value)));
+          }
+        },
+        grid: { display: false }
+      }
     },
     plugins: {
       legend: { display: true, labels: { color: 'white' } },
