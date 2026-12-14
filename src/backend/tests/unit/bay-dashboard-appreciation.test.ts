@@ -467,10 +467,9 @@ describe('Bay Dashboard Appreciations', () => {
     });
 
     it('only lets admins set it', async () => {
-      const notAdmin = await createTestUser(member, organization.organizationId);
-
+      // the sender from beforeEach is a plain member
       await expect(
-        OrganizationsService.setAppreciationsSlackChannelId(nextChannelId(), notAdmin, organization.organizationId)
+        OrganizationsService.setAppreciationsSlackChannelId(nextChannelId(), sender, organization.organizationId)
       ).rejects.toThrow(new AccessDeniedAdminOnlyException('set appreciations channel id'));
       expect(getChannelInfo).not.toHaveBeenCalled();
     });
