@@ -4,58 +4,32 @@
  */
 
 import { Box, Stack, Typography } from '@mui/material';
+import { BAY_DASHBOARD_TIER_THRESHOLDS, BayDashboardTier, PublicBayDashboardTierListEntry } from 'shared';
 import LoadingIndicator from '../../../../components/LoadingIndicator';
 import NERWidget from '../../../../components/NERWidget';
+import { useGetBayDashboardTierList } from '../../../../hooks/bay-dashboard.hooks';
 import { BayDashboardWidgetProps } from '../../../../utils/bay-dashboard.utils';
 
-// TODO(#4706): replace with BayDashboardTier and PublicBayDashboardTierListEntry from shared
-enum Tier {
-  S = 'S',
-  A = 'A',
-  B = 'B',
-  D = 'D',
-  F = 'F'
-}
+/**
+ * Label under a tier's letter, e.g. "<6 owps" for S, or "26+ owps" for F which has no threshold.
+ * Built from the shared thresholds so the labels stay in sync with the backend tier assignments.
+ */
+const tierLabel = (tier: BayDashboardTier): string => {
+  const threshold = BAY_DASHBOARD_TIER_THRESHOLDS.find((t) => t.tier === tier);
+  if (threshold) return `<${threshold.maxOverdueCount + 1} owps`;
+  const highestMax = Math.max(...BAY_DASHBOARD_TIER_THRESHOLDS.map((t) => t.maxOverdueCount));
+  return `${highestMax + 1}+ owps`;
+};
 
-interface TierListEntry {
-  teamName: string;
-  head: { firstName: string; lastName: string };
-  overdueCount: number;
-  tier: Tier;
-}
-
-// TODO(#4706): remove once the widget loads the tier list from the endpoint
-const SEED_TIER_LIST: TierListEntry[] = [
-  { teamName: 'Software', head: { firstName: 'Maximillian', lastName: 'Meoli' }, overdueCount: 0, tier: Tier.S },
-  { teamName: 'Marketing', head: { firstName: 'Ethan', lastName: 'Herrell' }, overdueCount: 0, tier: Tier.S },
-  { teamName: 'Data Acquisition', head: { firstName: 'Andrew', lastName: 'Berkovich' }, overdueCount: 1, tier: Tier.S },
-  { teamName: 'Finance', head: { firstName: 'Matthew', lastName: 'Clarke' }, overdueCount: 1, tier: Tier.S },
-  { teamName: 'Electrical', head: { firstName: 'Nathan', lastName: 'Yost' }, overdueCount: 3, tier: Tier.A },
-  { teamName: 'Battery', head: { firstName: 'Noah', lastName: 'Crane' }, overdueCount: 2, tier: Tier.A },
-  { teamName: 'Controls', head: { firstName: 'Samuel', lastName: 'Ehlers' }, overdueCount: 3, tier: Tier.A },
-  { teamName: 'Mechanical', head: { firstName: 'Waverly', lastName: 'Hassman' }, overdueCount: 5, tier: Tier.B },
-  { teamName: 'Suspension', head: { firstName: 'Riyana', lastName: 'Roy' }, overdueCount: 4, tier: Tier.B },
-  { teamName: 'Brakes', head: { firstName: 'Hugo', lastName: 'Fowler' }, overdueCount: 5, tier: Tier.B },
-  { teamName: 'Operations', head: { firstName: 'John', lastName: 'Treadwell' }, overdueCount: 8, tier: Tier.D },
-  { teamName: 'Aerodynamics', head: { firstName: 'Pablo', lastName: 'Sabater' }, overdueCount: 9, tier: Tier.D },
-  { teamName: 'Sponsorship', head: { firstName: 'Madeleine', lastName: 'Behr' }, overdueCount: 6, tier: Tier.D },
-  { teamName: 'Powertrain', head: { firstName: 'Caio', lastName: 'DaSilva' }, overdueCount: 12, tier: Tier.F },
-  { teamName: 'Chassis', head: { firstName: 'Wyatt', lastName: 'Bracy' }, overdueCount: 15, tier: Tier.F },
-  { teamName: 'Embedded Systems', head: { firstName: 'August', lastName: 'Rosen' }, overdueCount: 10, tier: Tier.F },
-  { teamName: 'Driver Interface', head: { firstName: 'Layla', lastName: 'Sheikh' }, overdueCount: 11, tier: Tier.F },
-  { teamName: 'Composites', head: { firstName: 'Samuel', lastName: 'Ehlers' }, overdueCount: 13, tier: Tier.F },
-  { teamName: 'Manufacturing', head: { firstName: 'Ash', lastName: 'Taylor' }, overdueCount: 18, tier: Tier.F }
+const TIER_STYLES: { tier: BayDashboardTier; label: string; color: string; labelColor: string }[] = [
+  { tier: BayDashboardTier.S, label: tierLabel(BayDashboardTier.S), color: '#DF504B', labelColor: '#5A2023' },
+  { tier: BayDashboardTier.A, label: tierLabel(BayDashboardTier.A), color: '#E5A256', labelColor: '#5C4024' },
+  { tier: BayDashboardTier.B, label: tierLabel(BayDashboardTier.B), color: '#EBD660', labelColor: '#5E592B' },
+  { tier: BayDashboardTier.D, label: tierLabel(BayDashboardTier.D), color: '#7DEC6A', labelColor: '#2F592A' },
+  { tier: BayDashboardTier.F, label: tierLabel(BayDashboardTier.F), color: '#DA52C9', labelColor: '#5A2150' }
 ];
 
-const TIER_STYLES: { tier: Tier; label: string; color: string; labelColor: string }[] = [
-  { tier: Tier.S, label: '<2 owps', color: '#DF504B', labelColor: '#5A2023' },
-  { tier: Tier.A, label: '<4 owps', color: '#E5A256', labelColor: '#5C4024' },
-  { tier: Tier.B, label: '<6 owps', color: '#EBD660', labelColor: '#5E592B' },
-  { tier: Tier.D, label: '<10 owps', color: '#7DEC6A', labelColor: '#2F592A' },
-  { tier: Tier.F, label: '10+ owps', color: '#DA52C9', labelColor: '#5A2150' }
-];
-
-// how many head tiles fit in a tier; past this the last tile becomes a "+N" count
+// how many head tiles fit in a tier; past this the last tile is replaced by a "+N" count
 const MAX_TILES = 5;
 
 const BAND_HEIGHT = '17cqw';
@@ -81,7 +55,7 @@ const Tile: React.FC<{ children: React.ReactNode }> = ({ children }) => (
 );
 
 // TODO(#4715): show the head's Slack photo instead of their name
-const HeadTile: React.FC<{ entry: TierListEntry }> = ({ entry }) => (
+const HeadTile: React.FC<{ entry: PublicBayDashboardTierListEntry }> = ({ entry }) => (
   <Tile>
     <Typography noWrap sx={{ fontSize: '2cqw', fontWeight: 'bold', lineHeight: 1.2, maxWidth: '100%' }}>
       {entry.head.firstName}
@@ -92,7 +66,7 @@ const HeadTile: React.FC<{ entry: TierListEntry }> = ({ entry }) => (
   </Tile>
 );
 
-const TierBand: React.FC<{ style: (typeof TIER_STYLES)[number]; entries: TierListEntry[] }> = ({ style, entries }) => {
+const TierBand: React.FC<{ style: (typeof TIER_STYLES)[number]; entries: PublicBayDashboardTierListEntry[] }> = ({ style, entries }) => {
   const overflowing = entries.length > MAX_TILES;
   const shown = overflowing ? entries.slice(0, MAX_TILES - 1) : entries;
   const hiddenCount = entries.length - shown.length;
@@ -127,10 +101,11 @@ const TierBand: React.FC<{ style: (typeof TIER_STYLES)[number]; entries: TierLis
         {shown.map((entry) => (
           <HeadTile key={entry.teamName} entry={entry} />
         ))}
+        {/* plain text, not a tile, so it stays apart from the heads' photos */}
         {hiddenCount > 0 && (
-          <Tile>
-            <Typography sx={{ fontSize: '4cqw', fontWeight: 'bold' }}>+{hiddenCount}</Typography>
-          </Tile>
+          <Typography sx={{ fontSize: '4cqw', fontWeight: 'bold', color: 'white', flexShrink: 0, alignSelf: 'center' }}>
+            +{hiddenCount}
+          </Typography>
         )}
       </Stack>
     </Box>
@@ -138,7 +113,7 @@ const TierBand: React.FC<{ style: (typeof TIER_STYLES)[number]; entries: TierLis
 };
 
 interface TierListWidgetViewProps {
-  entries?: TierListEntry[];
+  entries?: PublicBayDashboardTierListEntry[];
   isLoading?: boolean;
   error?: Error; // failed refetch keeps last tier list
 }
@@ -166,11 +141,18 @@ export const TierListWidgetView: React.FC<TierListWidgetViewProps> = ({ entries,
 /**
  * Tier list of team heads by overdue work packages on the bay dashboard.
  */
-const TierListWidget: React.FC<BayDashboardWidgetProps> = ({ size }) => {
-  // TODO(#4706): load with the tier list hook using the slug, passing error only when isError && data === undefined
+const TierListWidget: React.FC<BayDashboardWidgetProps> = ({ size, slug }) => {
+  const { data: entries, isLoading, isError, error } = useGetBayDashboardTierList(slug);
+
   return (
     <NERWidget size={size}>
-      <TierListWidgetView entries={SEED_TIER_LIST} />
+      {slug && (
+        <TierListWidgetView
+          entries={entries}
+          isLoading={isLoading}
+          error={isError && entries === undefined ? error ?? undefined : undefined}
+        />
+      )}
     </NERWidget>
   );
 };

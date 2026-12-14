@@ -607,6 +607,7 @@ const bayDashboardConfig = (slug: string) => `${bayDashboard()}/${slug}/config`;
 const bayDashboardCountdowns = (slug: string) => `${bayDashboard()}/${slug}/countdowns`;
 const bayDashboardCalendar = (slug: string) => `${bayDashboard()}/${slug}/calendar`;
 const bayDashboardOverdueWorkPackages = (slug: string) => `${bayDashboard()}/${slug}/overdue-work-packages`;
+const bayDashboardTierList = (slug: string) => `${bayDashboard()}/${slug}/tier-list`;
 const bayDashboardAdmin = () => `${bayDashboard()}/admin`;
 const bayDashboardAdminWidgets = () => `${bayDashboardAdmin()}/widgets`;
 const bayDashboardAdminSave = () => `${bayDashboardAdmin()}/save`;
@@ -1068,6 +1069,7 @@ export const apiUrls = {
   bayDashboardCountdowns,
   bayDashboardCalendar,
   bayDashboardOverdueWorkPackages,
+  bayDashboardTierList,
   bayDashboardAdmin,
   bayDashboardRotationSettings,
   bayDashboardCountdownEdit,
