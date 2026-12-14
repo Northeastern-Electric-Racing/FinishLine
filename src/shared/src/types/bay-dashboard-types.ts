@@ -144,9 +144,9 @@ export interface PublicBayDashboardOverdueWorkPackage {
 }
 
 /**
- * The keyword that, in a Slack message tagging the FinishLine bot, posts the rest of the message to the bay dashboard
+ * The Slack slash command that posts a message to the bay dashboard, e.g. "/bay-dashboard Pizza in the bay at 6!"
  */
-export const BAY_DASHBOARD_SLACK_MENTION_KEYWORD = '/bay-dashboard';
+export const BAY_DASHBOARD_SLACK_COMMAND = '/bay-dashboard';
 
 /**
  * The most characters a Slack message posted to the @bay-dashboard widget can have, so it fits in the small widget

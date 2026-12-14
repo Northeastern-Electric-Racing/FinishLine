@@ -1,7 +1,6 @@
 import { getWorkspaceId, replyToMessageInThread } from '../integrations/slack.js';
 import OrganizationsService from '../services/organizations.services.js';
 import SlackServices, {
-  SlackAppMentionEvent,
   SlackBlockActionBody,
   SaboSubmissionActionValue,
   CrApprovalActionValue,
@@ -11,13 +10,7 @@ import { tryParseJson } from '../utils/slack.utils.js';
 import { broadcastBayDashboardUpdate } from '../utils/bay-dashboard-events.utils.js';
 
 export default class SlackController {
-  /**
-   * Handles a message posted, edited or deleted in a channel the bot is in: turns it into an announcement for the
-   * people it mentions, and keeps the bay dashboard in step if it was a /bay-dashboard post that was edited or deleted.
-   * @param event the message event Slack sent
-   * @param botUserId the Slack user id of the bot
-   */
-  static async processMessageEvent(event: any, botUserId?: string) {
+  static async processMessageEvent(event: any) {
     try {
       const organizations = await OrganizationsService.getAllOrganizations();
       const nerSlackWorkspaceId = await getWorkspaceId();
@@ -29,30 +22,26 @@ export default class SlackController {
     } catch (error: unknown) {
       console.log(error);
     }
-
-    // separate from announcements so a failure in one doesn't stop the other
-    try {
-      const slug = await SlackServices.handleBayDashboardMentionChange(event, botUserId);
-      if (slug) broadcastBayDashboardUpdate(slug);
-    } catch (error: unknown) {
-      console.error('Failed to update the bay dashboard after a Slack message was edited or deleted:', error);
-    }
   }
 
   /**
-   * Handles the bot being tagged in Slack, posting the message to the bay dashboard if it has the bay dashboard keyword,
-   * then tells the organization's TV to refetch.
+   * Handles the bay dashboard slash command: posts the message to the bay dashboard, tells the organization's TV to
+   * refetch, and privately tells the sender whether it worked.
    *
-   * @param event the app_mention event Slack sent
-   * @param slackWorkspaceId the id of the workspace the event came from, if Slack included it
-   * @param botUserId the Slack user id of the bot
+   * @param slackUserId the Slack user id of the person who ran the command
+   * @param slackWorkspaceId the id of the Slack workspace the command was run in
+   * @param text the text typed after the command
+   * @param respond Bolt's callback for replying to the command, bound to its response_url
    */
-  static async handleAppMention(event: SlackAppMentionEvent, slackWorkspaceId?: string, botUserId?: string) {
-    const workspaceId = slackWorkspaceId ?? (await getWorkspaceId());
-    if (!workspaceId) return;
-
-    const slug = await SlackServices.handleBayDashboardMention(event, workspaceId, botUserId);
+  static async handleBayDashboardCommand(
+    slackUserId: string,
+    slackWorkspaceId: string,
+    text: string,
+    respond: (msg: { response_type: 'ephemeral'; text: string }) => Promise<unknown>
+  ) {
+    const { reply, slug } = await SlackServices.handleBayDashboardCommand(slackUserId, slackWorkspaceId, text);
     if (slug) broadcastBayDashboardUpdate(slug);
+    await respond({ response_type: 'ephemeral', text: reply });
   }
 
   /**

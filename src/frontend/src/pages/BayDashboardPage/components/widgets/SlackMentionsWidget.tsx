@@ -4,7 +4,7 @@
  */
 
 import { CircularProgress, Stack, Typography } from '@mui/material';
-import { BAY_DASHBOARD_SLACK_MENTION_KEYWORD, PublicBayDashboardSlackMention } from 'shared';
+import { BAY_DASHBOARD_SLACK_COMMAND, PublicBayDashboardSlackMention } from 'shared';
 import NERWidget from '../../../../components/NERWidget';
 import { useGetBayDashboardSlackMention } from '../../../../hooks/bay-dashboard.hooks';
 import { BayDashboardWidgetProps } from '../../../../utils/bay-dashboard.utils';
@@ -43,10 +43,7 @@ export const SlackMentionsWidgetView: React.FC<SlackMentionsWidgetViewProps> = (
 
   if (!mention) {
     return (
-      <CenteredText
-        heading="Nothing posted yet"
-        message={`Tag @FinishLine with ${BAY_DASHBOARD_SLACK_MENTION_KEYWORD} in Slack to post here`}
-      />
+      <CenteredText heading="Nothing posted yet" message={`Use ${BAY_DASHBOARD_SLACK_COMMAND} in Slack to post here`} />
     );
   }
 
@@ -79,7 +76,7 @@ export const SlackMentionsWidgetView: React.FC<SlackMentionsWidgetViewProps> = (
 };
 
 /**
- * Shows the newest message someone posted to the bay dashboard by tagging the FinishLine bot with /bay-dashboard in Slack.
+ * Shows the newest message someone posted to the bay dashboard with the /bay-dashboard Slack command.
  * A new message replaces the old one as soon as it's posted.
  */
 const SlackMentionsWidget: React.FC<BayDashboardWidgetProps> = ({ size, slug }) => {

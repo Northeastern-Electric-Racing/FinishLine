@@ -2222,24 +2222,17 @@ model Bay_Dashboard_Countdown {
   @@index([organizationId])
 }
 
-// a message someone posted to the bay dashboard by tagging the FinishLine bot with /bay-dashboard in Slack;
+// a message someone posted to the bay dashboard with the /bay-dashboard Slack command;
 // the TV shows only the newest one, older rows are kept as history
 model Bay_Dashboard_Slack_Mention {
   bayDashboardSlackMentionId String       @id @default(uuid())
   message                    String
-  // Slack retries event deliveries, so the channel and message timestamp identify a mention exactly once
-  slackChannelId             String
-  slackMessageTs             String
   createdAt                  DateTime     @default(now())
-  // set when the Slack message is deleted or edited to no longer post to the bay dashboard; Slack doesn't say who
-  // deleted a message, so there's no deleting user
-  dateDeleted                DateTime?
   userCreated                User         @relation(fields: [userCreatedId], references: [userId], name: "bayDashboardSlackMentionSender")
   userCreatedId              String
   organizationId             String
   organization               Organization @relation(fields: [organizationId], references: [organizationId])
 
-  @@unique([slackChannelId, slackMessageTs], name: "uniqueBayDashboardSlackMention")
   @@index([organizationId, createdAt])
   @@index([userCreatedId])
 }
