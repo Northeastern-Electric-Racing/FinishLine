@@ -44,7 +44,7 @@ const BayDashboardWeather: React.FC = () => {
 
   // display nothing while loading or on error w no previous weather
   if (isLoading) return null;
-  if (isError && weather === undefined) {
+  if (isError) {
     console.error('Failed to load weather:', error.message);
     return null;
   }
