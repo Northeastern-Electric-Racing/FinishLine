@@ -20,6 +20,7 @@ import {
   getUserName,
   getUsersInChannel,
   reactToMessage,
+  removeReactionFromMessage,
   replyToMessageInThread,
   sendEphemeralMessage,
   sendMessage
@@ -692,12 +693,12 @@ export const sendSlackCRStatusToThread = async (
 };
 
 /**
- * Replies in each of a change request's existing Slack threads that it was edited and resubmitted,
- * pinging the previously requested reviewers so they review it again.
+ * Replies in each of a change request's existing Slack threads that it was edited and resubmitted, pinging the
+ * reviewers so they review it again, and removes the decline's "x" reaction so the CR no longer looks declined
  * @param threads the Slack threads the CR was originally posted in
  * @param crId the id of the resubmitted change request
  * @param identifier the CR's identifier, shown on the button
- * @param reviewers the requested reviewers to ping again
+ * @param reviewers the reviewers to ping again
  */
 export const sendSlackCRResubmittedToThread = async (
   threads: SlackMessageThread[],
@@ -712,6 +713,8 @@ export const sendSlackCRResubmittedToThread = async (
   const fullLink = `https://finishlinebyner.com/cr/${crId}`;
   const btnText = `View CR#${identifier}`;
   for (const thread of threads) {
+    // sendSlackCRStatusToThread reacted with "x" when it was declined, so it looks open again once that's gone
+    await removeReactionFromMessage(thread.channelId, thread.timestamp, 'x');
     await replyToMessageInThread(thread.channelId, thread.timestamp, fullMsg, fullLink, btnText);
   }
 };
