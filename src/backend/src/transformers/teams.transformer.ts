@@ -1,6 +1,7 @@
 import { Prisma } from '@prisma/client';
-import { Team, TeamPreview, TeamBase, TeamJoinRequest, TeamWithProjects } from 'shared';
+import { BaseTeam, Team, TeamPreview, TeamBase, TeamJoinRequest, TeamWithProjects } from 'shared';
 import {
+  BaseTeamQueryArgs,
   getTeamBaseQueryArgs,
   TeamJoinRequestQueryArgs,
   TeamPreviewQueryArgs,
@@ -28,6 +29,19 @@ const teamTransformer = (team: Prisma.TeamGetPayload<TeamQueryArgs>): Team => {
   };
 };
 
+export const baseTeamTransformer = (team: Prisma.TeamGetPayload<BaseTeamQueryArgs>): BaseTeam => ({
+  teamId: team.teamId,
+  teamName: team.teamName,
+  slackId: team.slackId,
+  description: team.description,
+  dateArchived: team.dateArchived ?? undefined,
+  financeTeam: team.financeTeam,
+  operationsTeam: team.operationsTeam,
+  teamTypeId: team.teamTypeId ?? undefined,
+  headId: team.headId
+});
+
+/** @deprecated Use baseTeamTransformer. Still used by teams.services.ts (getAllTeamPreviews) until teams is refactored */
 export const teamBaseTransformer = (team: Prisma.TeamGetPayload<ReturnType<typeof getTeamBaseQueryArgs>>): TeamBase => {
   return {
     teamId: team.teamId,

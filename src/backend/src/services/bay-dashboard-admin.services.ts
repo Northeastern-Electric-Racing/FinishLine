@@ -3,6 +3,7 @@ import {
   AvailableBayDashboardWidgets,
   BayDashboardConfig,
   BayDashboardCountdown,
+  BayDashboardRotation,
   BayDashboardSlotCreateArgs,
   BayDashboardWidgetSize,
   BayDashboardWidgetType,
@@ -19,7 +20,8 @@ import {
   bayDashboardConfigTransformer,
   bayDashboardCountdownTransformer,
   bayDashboardWidgetSizeTransformer,
-  bayDashboardWidgetTypeTransformer
+  bayDashboardWidgetTypeTransformer,
+  rotationSecondsFor
 } from '../transformers/bay-dashboard.transformer.js';
 import { getRotationSecondsBySize } from './bay-dashboard.services.js';
 import { widgetDetails } from '../utils/bay-dashboard.utils.js';
@@ -68,6 +70,24 @@ export default class BayDashboardAdminService {
 
     const rotations = await getRotationSecondsBySize(organization.organizationId);
     return bayDashboardConfigTransformer(config, rotations);
+  }
+
+  /**
+   * Gets the rotation time for each widget size on an organization's bay dashboard
+   * @param user the user requesting the rotation settings
+   * @param organization the organization the rotation settings belong to
+   * @returns the rotation time for each widget size
+   * @throws AccessDeniedException if the user isn't a head
+   */
+  static async getBayDashboardRotations(user: User, organization: Organization): Promise<BayDashboardRotation[]> {
+    if (!(await userHasPermission(user.userId, organization.organizationId, isHead)))
+      throw new AccessDeniedException('Only heads and above can view the bay dashboard rotation settings.');
+
+    const rotations = await getRotationSecondsBySize(organization.organizationId);
+    return Object.values(BayDashboardWidgetSize).map((size) => ({
+      size,
+      rotationSeconds: rotationSecondsFor(size, rotations)
+    }));
   }
 
   /**
