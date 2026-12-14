@@ -24,14 +24,12 @@ const oneWeekTask: GanttTask<unknown> = {
   root: false
 };
 
-const renderBar = (createChange = vi.fn()) => {
+const renderBar = (createChange: () => void) =>
   render(
     <ArcherContainer>
       <GanttTaskBarEditView scale={scale} task={oneWeekTask} createChange={createChange} onAddTaskPressed={vi.fn()} />
     </ArcherContainer>
   );
-  return createChange;
-};
 
 // grabs the resize handle at x = 500 and lets go after moving it the given number of pixels
 const resize = (pixels: number) => {
@@ -43,13 +41,15 @@ const resize = (pixels: number) => {
 
 describe('GanttTaskBarEditView resizing', () => {
   it("doesn't change a short bar that's barely moved, even when it's drawn wider than its dates", () => {
-    const createChange = renderBar();
+    const createChange = vi.fn();
+    renderBar(createChange);
     resize(1);
     expect(createChange).not.toHaveBeenCalled();
   });
 
   it('adds a week once the mouse has moved about a week', () => {
-    const createChange = renderBar();
+    const createChange = vi.fn();
+    renderBar(createChange);
     resize(7 * scale.pixelsPerDay);
     expect(createChange).toHaveBeenCalledWith(
       expect.objectContaining({ type: 'change-end-date', newEnd: new Date(2026, 0, 19) })
@@ -57,7 +57,8 @@ describe('GanttTaskBarEditView resizing', () => {
   });
 
   it('never shrinks a bar below one week', () => {
-    const createChange = renderBar();
+    const createChange = vi.fn();
+    renderBar(createChange);
     resize(-30 * scale.pixelsPerDay);
     expect(createChange).not.toHaveBeenCalled();
   });

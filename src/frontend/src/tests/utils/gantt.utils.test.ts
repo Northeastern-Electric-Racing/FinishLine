@@ -253,6 +253,9 @@ describe('Gantt header groups', () => {
 
   it('formats labels by unit', () => {
     expect(formatColumnLabel(new Date(2026, 2, 9), GanttTimeUnit.Week)).toBe('9');
+    expect(formatColumnLabel(new Date(2026, 2, 9), GanttTimeUnit.Week, true)).toBe('9–15');
+    // a week that crosses into the next month
+    expect(formatColumnLabel(new Date(2026, 2, 30), GanttTimeUnit.Week, true)).toBe('30–5');
     expect(formatColumnLabel(new Date(2026, 2, 1), GanttTimeUnit.Month)).toBe('Mar');
     expect(formatGroupLabel(new Date(2026, 2, 1), GanttTimeUnit.Month)).toBe('Mar 2026');
     expect(formatGroupLabel(new Date(2026, 0, 1), GanttTimeUnit.Year)).toBe('2026');

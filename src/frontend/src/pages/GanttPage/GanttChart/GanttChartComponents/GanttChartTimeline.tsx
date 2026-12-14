@@ -6,6 +6,7 @@
 import { Box, Typography, Card, useTheme } from '@mui/material';
 import {
   formatColumnLabel,
+  GANTT_TIME_WINDOWS,
   formatGroupLabel,
   GanttScale,
   getColumnWidthPx,
@@ -89,7 +90,9 @@ export function GanttChartTimeline({ scale }: GanttChartTimelineProps) {
                   overflow: 'hidden'
                 }}
               >
-                <Typography noWrap>{formatColumnLabel(column, scale.columnUnit)}</Typography>
+                <Typography noWrap>
+                  {formatColumnLabel(column, scale.columnUnit, GANTT_TIME_WINDOWS[scale.timeWindow].columnLabelIsRange)}
+                </Typography>
               </Card>
             </Box>
           );

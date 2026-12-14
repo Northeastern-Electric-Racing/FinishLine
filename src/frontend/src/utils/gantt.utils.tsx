@@ -95,6 +95,7 @@ export interface GanttTimeWindowConfig {
   columnUnit: GanttTimeUnit; // bottom header row, highlighted unit, and grid lines
   headerGroupUnit: GanttTimeUnit; // top header row labels
   showTasks: boolean;
+  columnLabelIsRange?: boolean; // label each column with the days it covers instead of the day it starts on
 }
 
 export const GANTT_TIME_WINDOWS: Record<GanttTimeWindow, GanttTimeWindowConfig> = {
@@ -110,7 +111,9 @@ export const GANTT_TIME_WINDOWS: Record<GanttTimeWindow, GanttTimeWindowConfig> 
     visibleSpan: { unit: GanttTimeUnit.Month, amount: 2 },
     columnUnit: GanttTimeUnit.Week,
     headerGroupUnit: GanttTimeUnit.Month,
-    showTasks: true
+    showTasks: true,
+    // week columns are wide enough here for a range, but not in Half Year
+    columnLabelIsRange: true
   },
   [GanttTimeWindow.HalfYear]: {
     label: 'Half Year',
@@ -367,8 +370,12 @@ export const getHeaderGroups = (scale: GanttScale): { start: Date; widthPx: numb
     return { start, widthPx: differenceInCalendarDays(end, start) * scale.pixelsPerDay };
   });
 
-export const formatColumnLabel = (columnStart: Date, unit: GanttTimeUnit) =>
-  format(columnStart, GANTT_TIME_UNIT_OPS[unit].columnLabel);
+export const formatColumnLabel = (columnStart: Date, unit: GanttTimeUnit, asRange = false) => {
+  const { columnLabel, add } = GANTT_TIME_UNIT_OPS[unit];
+  if (!asRange) return format(columnStart, columnLabel);
+  const lastDay = addDays(add(columnStart, 1), -1);
+  return `${format(columnStart, columnLabel)}–${format(lastDay, columnLabel)}`;
+};
 
 export const formatGroupLabel = (groupStart: Date, unit: GanttTimeUnit) =>
   format(groupStart, GANTT_TIME_UNIT_OPS[unit].groupLabel);

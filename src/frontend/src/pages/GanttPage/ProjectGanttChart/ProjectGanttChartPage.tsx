@@ -796,8 +796,7 @@ const ProjectGanttChartPage: FC = () => {
       >
         {retroFailed ? (
           <Alert severity="error">
-            Couldn't load retro: {retroProjectsError?.message}. Turn off Retrospective to go back to the Gantt
-            chart.
+            Couldn't load retro: {retroProjectsError?.message}. Turn off Retrospective to go back to the Gantt chart.
           </Alert>
         ) : (
           <Box sx={{ position: 'relative' }}>
