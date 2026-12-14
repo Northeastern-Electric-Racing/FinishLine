@@ -1,7 +1,8 @@
 import { WbsNumber, isGuest, isWorkPackageWbs, wbsPipe } from 'shared';
 import WorkPackageFormView, { WorkPackageFormViewPayload } from './WorkPackageFormView';
 import { bulletsToObject } from '../../utils/form';
-import { useAllWorkPackages, useSingleWorkPackage } from '../../hooks/work-packages.hooks';
+import { useSingleWorkPackage } from '../../hooks/work-packages.hooks';
+import { useWorkPackagesDropdown } from '../../hooks/dropdowns.hooks';
 import LoadingIndicator from '../../components/LoadingIndicator';
 import ErrorPage from '../ErrorPage';
 import { useAllMembers } from '../../hooks/users.hooks';
@@ -42,13 +43,14 @@ const WorkPackageForm: React.FC<WorkPackageFormProps> = ({
     isError: wpIsError,
     error: wpError
   } = useSingleWorkPackage(wbsNum, isEdit);
-  // a work package can be blocked by work packages in any project on the same car
+  // a work package can be blocked by work packages in any project on the same car. this list isn't limited by the
+  // global car filter, so it's narrowed to the edited work package's car below
   const {
     data: allWorkPackages,
     isLoading: allWorkPackagesIsLoading,
     isError: allWorkPackagesIsError,
     error: allWorkPackagesError
-  } = useAllWorkPackages();
+  } = useWorkPackagesDropdown();
 
   if (usersIsError) return <ErrorPage message={usersError.message} />;
   if (projectIsError) return <ErrorPage message={projectError.message} />;
@@ -84,7 +86,7 @@ const WorkPackageForm: React.FC<WorkPackageFormProps> = ({
   const leadOrManagerOptions = users.filter((user) => !isGuest(user.role));
 
   // the current project's work packages and the existing blockers are always included, so a selection never goes
-  // missing even if the global car filter leaves them out of allWorkPackages
+  // missing from the picker
   const sameCarWorkPackages = [
     ...project.workPackages,
     ...allWorkPackages.filter((wp) => wp.wbsNum.carNumber === wbsNum.carNumber),
