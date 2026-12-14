@@ -1,6 +1,6 @@
 import { LRUCache } from 'lru-cache';
 import { BayDashboardWeatherCondition, PublicBayDashboardWeather } from 'shared';
-import { HttpException } from './errors.utils.js';
+import { HttpException } from '../utils/errors.utils.js';
 
 const OPEN_METEO_URL = 'https://api.open-meteo.com/v1/forecast';
 const WEATHER_FETCH_TIMEOUT_MS = 10000;
@@ -106,12 +106,8 @@ const weatherCache = new LRUCache<string, CachedWeather>({
  * Throws if Open-Meteo can't be reached and there's no weather from the last 30 minutes to fall back on.
  */
 export const getBayWeather = async (): Promise<PublicBayDashboardWeather> => {
-  let cached: CachedWeather | undefined;
-  try {
-    cached = await weatherCache.fetch(WEATHER_CACHE_KEY);
-  } catch (error) {
-    console.error('Failed to fetch weather:', error);
-  }
+  // rejection means there's no weather to fall back on
+  const cached = await weatherCache.fetch(WEATHER_CACHE_KEY).catch(() => undefined);
 
   // too old to show as the current weather, +30 minutes
   if (!cached || Date.now() - cached.fetchedAt > WEATHER_MAX_AGE_MS) {

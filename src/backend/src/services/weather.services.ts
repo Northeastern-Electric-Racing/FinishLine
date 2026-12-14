@@ -1,5 +1,5 @@
 import { PublicBayDashboardWeather } from 'shared';
-import { getBayWeather } from '../utils/weather.utils.js';
+import { getBayWeather } from '../integrations/weather.js';
 
 export default class WeatherService {
   /**

@@ -4,7 +4,7 @@
  */
 
 import { Stack, Typography } from '@mui/material';
-import { PublicBayDashboardWeather } from 'shared';
+import { BayDashboardWeatherCondition, PublicBayDashboardWeather } from 'shared';
 import { useGetBayWeather } from '../../../hooks/bay-dashboard.hooks';
 import { weatherConditionIcons } from './WeatherIcons';
 
@@ -20,7 +20,8 @@ interface BayDashboardWeatherViewProps {
  */
 const BayDashboardWeatherView: React.FC<BayDashboardWeatherViewProps> = ({ weather }) => {
   // falls back to cloudy in the rare case the backend sends an unknown condition
-  const { Icon, label } = weatherConditionIcons[weather.condition] ?? weatherConditionIcons.CLOUDY;
+  const { Icon, label } =
+    weatherConditionIcons[weather.condition] ?? weatherConditionIcons[BayDashboardWeatherCondition.CLOUDY];
 
   return (
     <Stack direction="row" sx={{ alignItems: 'baseline', gap: '0.8cqw', color: 'white' }}>
