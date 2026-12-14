@@ -17,13 +17,14 @@ import { useEffect, useRef } from 'react';
 
 interface GanttChartTimelineProps {
   scale: GanttScale;
+  todayClickCount?: number; // how many times Today has been clicked; each new click re-centers on today
 }
 
-export function GanttChartTimeline({ scale }: GanttChartTimelineProps) {
+export function GanttChartTimeline({ scale, todayClickCount }: GanttChartTimelineProps) {
   const theme = useTheme();
   const currentColumnRef = useRef<HTMLDivElement>();
 
-  // re-center on today whenever the window changes
+  // re-center on today whenever the window changes, or when asked to
   useEffect(() => {
     if (currentColumnRef.current) {
       currentColumnRef.current.scrollIntoView({
@@ -32,7 +33,7 @@ export function GanttChartTimeline({ scale }: GanttChartTimelineProps) {
         inline: 'center'
       });
     }
-  }, [scale.timeWindow]);
+  }, [scale.timeWindow, todayClickCount]);
 
   return (
     <Box

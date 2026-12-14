@@ -78,6 +78,7 @@ const testProject: ProjectGanttItem = {
 interface MockGanttChartProps {
   startDate: Date;
   endDate: Date;
+  todayClickCount?: number;
   editability?: { onCreateChange: (change: unknown) => void; onCancelChanges: (collection?: unknown) => void };
 }
 
@@ -85,9 +86,10 @@ interface MockGanttChartProps {
 // own edit callbacks. testProject is read on click, after this file has finished loading
 vi.mock('../../../pages/GanttPage/GanttChart/GanttChart', () => ({
   __esModule: true,
-  default: ({ startDate, endDate, editability }: MockGanttChartProps) => (
+  default: ({ startDate, endDate, editability, todayClickCount }: MockGanttChartProps) => (
     <div>
       {editability ? 'editable chart' : 'read-only chart'}
+      <span>{`today clicks ${todayClickCount}`}</span>
       <span>{`chart range ${datePipe(startDate)} to ${datePipe(endDate)}`}</span>
       {editability && (
         <>
@@ -211,6 +213,25 @@ describe('ProjectGanttChartPage retrospective toggle', () => {
 
     // Team 1's edit is still unsaved
     expect(screen.getByRole('checkbox', { name: 'Retrospective' })).toBeDisabled();
+  });
+
+  it('asks the chart to scroll back to today each time Today is clicked', () => {
+    renderComponent();
+    expect(screen.getByText('today clicks 0')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Today' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Today' }));
+
+    expect(screen.getByText('today clicks 2')).toBeInTheDocument();
+  });
+
+  it('shows the Today button in the retrospective view too', () => {
+    sessionStorage.setItem(RETROSPECTIVE_MODE_STORAGE_KEY, 'true');
+    renderComponent();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Today' }));
+
+    expect(screen.getByText('today clicks 1')).toBeInTheDocument();
   });
 
   it('shows the error page when the projects fail to load', () => {

@@ -39,6 +39,7 @@ import { SearchBar } from '../../../components/SearchBar';
 import GanttChartColorLegend from './GanttChartColorLegend';
 import GanttChartFiltersButton from './GanttChartFiltersButton';
 import GanttTimeWindowDropdown from './GanttTimeWindowDropdown';
+import { NERButton } from '../../../components/NERButton';
 import GanttChart from '../GanttChart/GanttChart';
 import GanttChartEmptyState, { GanttActiveFilter } from '../GanttChart/GanttChartEmptyState';
 import {
@@ -111,6 +112,8 @@ const ProjectGanttChartPage: FC = () => {
     error: dateMarkersError
   } = useAllDateMarkers();
   const [searchText, setSearchText] = useState<string>('');
+  // the chart scrolls back to today each time it changes
+  const [todayClickCount, setTodayClickCount] = useState(0);
   const [timeWindow, setTimeWindow] = useState<GanttTimeWindow>(DEFAULT_GANTT_TIME_WINDOW);
   // some view windows (Year) never show tasks, regardless of the filter
   const windowShowsTasks = GANTT_TIME_WINDOWS[timeWindow].showTasks;
@@ -748,6 +751,9 @@ const ProjectGanttChartPage: FC = () => {
       <Box sx={{ flexGrow: 1, '& > div': { width: 'auto', mr: 0 } }}>
         <SearchBar placeholder="Search Project by Name" searchText={searchText} setSearchText={setSearchText} />
       </Box>
+      <NERButton variant="outlined" size="small" onClick={() => setTodayClickCount((count) => count + 1)}>
+        Today
+      </NERButton>
       <GanttTimeWindowDropdown timeWindow={timeWindow} onChange={setTimeWindow} />
     </Box>
   );
@@ -818,6 +824,7 @@ const ProjectGanttChartPage: FC = () => {
                 startDate={startDate}
                 endDate={endDate}
                 dateMarkers={dateMarkers}
+                todayClickCount={todayClickCount}
                 // retro is read-only
                 editability={
                   isRetro

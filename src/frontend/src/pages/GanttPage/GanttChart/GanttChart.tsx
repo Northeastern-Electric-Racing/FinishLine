@@ -39,6 +39,7 @@ interface GanttChartProps<E, T> {
   editability?: GanttEditability<E, T>;
   timeWindow?: GanttTimeWindow;
   dateMarkers?: BaseDateMarker[];
+  todayClickCount?: number; // how many times the page's Today button has been clicked; each click scrolls back to today
 }
 
 const GanttChart = <E, T>({
@@ -47,7 +48,8 @@ const GanttChart = <E, T>({
   collections,
   editability,
   timeWindow = GanttTimeWindow.HalfYear, // closest to the chart's original layout, for pages without a view selector
-  dateMarkers = []
+  dateMarkers = [],
+  todayClickCount
 }: GanttChartProps<E, T>) => {
   const theme = useTheme();
   const today = startOfDay(new Date());
@@ -93,7 +95,7 @@ const GanttChart = <E, T>({
         msOverflowStyle: 'none' // IE and Edge
       }}
     >
-      <GanttChartTimeline scale={scale} />
+      <GanttChartTimeline scale={scale} todayClickCount={todayClickCount} />
       <Box sx={{ position: 'relative', flexGrow: 1 }}>
         {collections.map((collection) => {
           return collection.tasks ? (
