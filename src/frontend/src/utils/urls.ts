@@ -150,7 +150,6 @@ const changeRequestsCreate = () => `${changeRequests()}/new`;
 const changeRequestsCreateActivation = () => `${changeRequestsCreate()}/activation`;
 const changeRequestsCreateStageGate = () => `${changeRequestsCreate()}/stage-gate`;
 const changeRequestsCreateBudget = () => `${changeRequestsCreate()}/budget`;
-const changeRequestsCreateLeadership = () => `${changeRequestsCreate()}/leadership`;
 const changeRequestsCreateStandard = () => `${changeRequestsCreate()}/standard`;
 const changeRequestCreateProposeSolution = () => `${changeRequestsCreate()}/proposed-solution`;
 const changeRequestRequestReviewer = (id: string) => changeRequestsById(id) + '/request-review';
@@ -385,6 +384,8 @@ const projectTemplatesCreate = () => `${projectTemplates()}/create`;
 /******************* Organizations Endpoints ********************/
 const organizations = () => `${API_URL}/organizations`;
 const currentOrganization = () => `${organizations()}/current`;
+const organizationApiToken = () => `${organizations()}/api-token`;
+const generateOrganizationApiToken = () => `${organizationApiToken()}/generate`;
 const organizationsUsefulLinks = () => `${organizations()}/useful-links`;
 const organizationsSetUsefulLinks = () => `${organizationsUsefulLinks()}/set`;
 const organizationsUpdateContacts = () => `${organizations()}/contacts/set`;
@@ -613,6 +614,7 @@ const bayDashboardAdminSave = () => `${bayDashboardAdmin()}/save`;
 const bayDashboardAdminCountdownCreate = () => `${bayDashboardAdmin()}/countdown/create`;
 const bayDashboardAdminCountdownDelete = (countdownId: string) => `${bayDashboardAdmin()}/countdown/${countdownId}/delete`;
 const bayDashboardCountdownEdit = (countdownId: string) => `${bayDashboardAdmin()}/countdown/${countdownId}/edit`;
+const bayDashboardRotationSettings = () => `${bayDashboardAdmin()}/rotation-settings`;
 
 /**************** Other Endpoints ****************/
 const version = () => `https://api.github.com/repos/Northeastern-Electric-Racing/FinishLine/releases/latest`;
@@ -733,7 +735,6 @@ export const apiUrls = {
   changeRequestsCreateActivation,
   changeRequestsCreateStageGate,
   changeRequestsCreateBudget,
-  changeRequestsCreateLeadership,
   changeRequestsCreateStandard,
   changeRequestCreateProposeSolution,
   changeRequestRequestReviewer,
@@ -890,6 +891,8 @@ export const apiUrls = {
   projectTemplatesCreate,
 
   currentOrganization,
+  organizationApiToken,
+  generateOrganizationApiToken,
   organizationsUsefulLinks,
   organizationsSetUsefulLinks,
   organizationsUpdateContacts,
@@ -1068,6 +1071,7 @@ export const apiUrls = {
   bayDashboardOverdueWorkPackages,
   mbtaNextTrains,
   bayDashboardAdmin,
+  bayDashboardRotationSettings,
   bayDashboardCountdownEdit,
   bayDashboardAdminWidgets,
   bayDashboardAdminSave,

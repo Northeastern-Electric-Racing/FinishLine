@@ -1,5 +1,7 @@
 import { Prisma, WBS_Element_Status } from '@prisma/client';
 import { getBaseWorkPackageQueryArgs } from './work-packages.query-args.js';
+import { getBaseTeamQueryArgs } from './teams.query-args.js';
+import { getBaseUserQueryArgs } from './user.query-args.js';
 
 export type BayDashboardWidgetQueryArgs = ReturnType<typeof getBayDashboardWidgetQueryArgs>;
 
@@ -14,6 +16,8 @@ export type BayDashboardCountdownQueryArgs = ReturnType<typeof getBayDashboardCo
 export type BayDashboardCalendarEventQueryArgs = ReturnType<typeof getBayDashboardCalendarEventQueryArgs>;
 
 export type BayDashboardOverdueWorkPackageQueryArgs = ReturnType<typeof getBayDashboardOverdueWorkPackageQueryArgs>;
+
+export type BayDashboardTierListTeamQueryArgs = ReturnType<typeof getBayDashboardTierListTeamQueryArgs>;
 
 export const getBayDashboardWidgetQueryArgs = () =>
   Prisma.validator<Prisma.Bay_Dashboard_WidgetDefaultArgs>()({
@@ -108,6 +112,33 @@ export const getBayDashboardOverdueWorkPackageQueryArgs = () =>
       blockedBy: {
         where: { dateDeleted: null, status: { not: WBS_Element_Status.COMPLETE } },
         select: { carNumber: true, projectNumber: true, workPackageNumber: true, name: true }
+      }
+    }
+  });
+
+/**
+ * A base team plus what the public TV's tier list needs: its head, and enough about each of its work packages that
+ * could be overdue to work out whether it is. The end date isn't stored, so whether a work package has actually
+ * passed it is checked after the query, the same way the overdue widget does it.
+ * @param organizationId the organization the projects and work packages must belong to
+ * @param now the time the overdue calculation is made against
+ */
+export const getBayDashboardTierListTeamQueryArgs = (organizationId: string, now: Date) =>
+  Prisma.validator<Prisma.TeamDefaultArgs>()({
+    select: {
+      ...getBaseTeamQueryArgs().select,
+      head: getBaseUserQueryArgs(),
+      projects: {
+        where: { wbsElement: { organizationId, dateDeleted: null } },
+        select: {
+          workPackages: {
+            where: {
+              startDate: { lt: now },
+              wbsElement: { organizationId, dateDeleted: null, status: { not: WBS_Element_Status.COMPLETE } }
+            },
+            select: { startDate: true, duration: true }
+          }
+        }
       }
     }
   });

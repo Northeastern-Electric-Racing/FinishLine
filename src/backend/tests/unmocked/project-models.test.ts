@@ -103,6 +103,24 @@ describe('Project models', () => {
       expect(listed.startDate).toEqual(new Date('2024-01-01'));
       expect(listed.endDate).toEqual(new Date('2024-01-29'));
     });
+
+    test('shows the stage of the lowest-numbered active work package that has one', async () => {
+      const project = await createTestProject(user, orgId, undefined, carId, 1, 1);
+      // active but no stage, so it shouldn't hide the stages after it
+      await createTestWorkPackage(user, orgId, project.projectId, 1, 1, 1);
+      const manufacturing = await createTestWorkPackage(user, orgId, project.projectId, 1, 1, 2);
+      const testing = await createTestWorkPackage(user, orgId, project.projectId, 1, 1, 3);
+      // updated in reverse order, so the stage doesn't just come from whichever row Postgres returns first
+      await prisma.work_Package.update({ where: { workPackageId: testing.workPackageId }, data: { stage: 'TESTING' } });
+      await prisma.work_Package.update({
+        where: { workPackageId: manufacturing.workPackageId },
+        data: { stage: 'MANUFACTURING' }
+      });
+
+      const [listed] = await ProjectsService.getAllProjects(organization);
+
+      expect(listed.activeStage).toEqual(WorkPackageStage.Manufacturing);
+    });
   });
 
   describe('getUsersLeadingProjects', () => {
