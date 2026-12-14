@@ -100,7 +100,11 @@ export const GanttTaskBarEditView = <T,>({ scale, task, createChange, onAddTaskP
     // measured from where the mouse grabbed the bar, not from the bar's start: a short bar can be drawn wider than its
     // dates (the minimum width), and measuring its drawn width would count that extra width as added days
     const daysMoved = (e.clientX - grabX.current) / scale.pixelsPerDay;
-    setResizeDays(Math.max(GANTT_EDIT_SNAP_DAYS, roundToSnap(drawnDays + daysMoved)));
+    // only the movement snaps to whole weeks, so a task that isn't a whole number of weeks long (an 8-day task) keeps
+    // its length unless the mouse actually moves a week's worth. It can't shrink below a week, or below its own length
+    // if it's already shorter than that
+    const minDays = Math.min(drawnDays, GANTT_EDIT_SNAP_DAYS);
+    setResizeDays(Math.max(minDays, drawnDays + roundToSnap(daysMoved)));
   };
 
   const handleMouseUp = () => {

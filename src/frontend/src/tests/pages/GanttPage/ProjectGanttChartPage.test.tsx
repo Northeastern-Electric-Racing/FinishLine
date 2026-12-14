@@ -75,6 +75,34 @@ const testProject: ProjectGanttItem = {
   wbsElementId: 'wbs-1'
 };
 
+// its work package runs 03/01 – 03/08, and the task is due 04/06, so the chart runs through the end of 04/06
+const projectWithLateTask = {
+  ...testProject,
+  workPackages: [
+    {
+      id: 'wp-1',
+      name: 'Bodywork',
+      wbsNum: { carNumber: 1, projectNumber: 1, workPackageNumber: 1 },
+      startDate: new Date(2027, 2, 1),
+      endDate: new Date(2027, 2, 8),
+      blocking: [],
+      events: []
+    }
+  ],
+  tasks: [
+    {
+      taskId: 'task-1',
+      title: 'Order parts',
+      wbsNum: { carNumber: 1, projectNumber: 1, workPackageNumber: 0 },
+      startDate: new Date(2027, 3, 5),
+      deadline: new Date(2027, 3, 6),
+      createdBy: { userId: 'u', firstName: 'A', lastName: 'B' },
+      assignees: [],
+      blockedBy: []
+    }
+  ]
+} as unknown as ProjectGanttItem;
+
 interface MockGanttChartProps {
   startDate: Date;
   endDate: Date;
@@ -109,8 +137,8 @@ vi.mock('../../../pages/GanttPage/GanttChart/GanttChart', () => ({
   )
 }));
 
-const renderComponent = () => {
-  const RouterWrapper = routerWrapperBuilder({ path: routes.GANTT, route: routes.GANTT });
+const renderComponent = (search = '') => {
+  const RouterWrapper = routerWrapperBuilder({ path: routes.GANTT, route: routes.GANTT + search });
   return render(
     <RouterWrapper>
       <ToastContext.Provider value={{ addToast: vi.fn() }}>
@@ -280,38 +308,21 @@ describe('ProjectGanttChartPage retrospective toggle', () => {
   });
 
   it('stretches the chart to fit a task that ends after the work packages', () => {
-    // the work package runs 03/01 – 03/08, and the task is due 04/06, so the chart runs through the end of 04/06
-    const project = {
-      ...testProject,
-      workPackages: [
-        {
-          id: 'wp-1',
-          name: 'Bodywork',
-          wbsNum: { carNumber: 1, projectNumber: 1, workPackageNumber: 1 },
-          startDate: new Date(2027, 2, 1),
-          endDate: new Date(2027, 2, 8),
-          blocking: [],
-          events: []
-        }
-      ],
-      tasks: [
-        {
-          taskId: 'task-1',
-          title: 'Order parts',
-          wbsNum: { carNumber: 1, projectNumber: 1, workPackageNumber: 0 },
-          startDate: new Date(2027, 3, 5),
-          deadline: new Date(2027, 3, 6),
-          createdBy: { userId: 'u', firstName: 'A', lastName: 'B' },
-          assignees: [],
-          blockedBy: []
-        }
-      ]
-    } as unknown as ProjectGanttItem;
     vi.spyOn(projectHooks, 'useAllProjectsGantt').mockReturnValue(
-      mockUseQueryResult<ProjectGanttItem[]>(false, false, [project])
+      mockUseQueryResult<ProjectGanttItem[]>(false, false, [projectWithLateTask])
     );
 
     renderComponent();
+
+    expect(screen.getByText('chart range 03/01/2027 to 04/07/2027')).toBeInTheDocument();
+  });
+
+  it("still stretches the chart to a hidden task, since the project's bar still reaches it", () => {
+    vi.spyOn(projectHooks, 'useAllProjectsGantt').mockReturnValue(
+      mockUseQueryResult<ProjectGanttItem[]>(false, false, [projectWithLateTask])
+    );
+
+    renderComponent('?hideTasks=true');
 
     expect(screen.getByText('chart range 03/01/2027 to 04/07/2027')).toBeInTheDocument();
   });

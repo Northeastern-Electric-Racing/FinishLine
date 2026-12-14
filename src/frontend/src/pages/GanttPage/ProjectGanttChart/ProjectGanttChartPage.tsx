@@ -736,15 +736,13 @@ const ProjectGanttChartPage: FC = () => {
         )
       : projects.concat(addedProjects).flatMap((project) => project.workPackages);
 
-  // the chart also has to reach any shown task outside its work packages' dates, or the task's bar is squeezed to nothing
+  // the chart also has to reach tasks outside their wp's dates
+  // counts hidden tasks too, since a project's bar still stretches to its tasks when their rows are hidden
   const projectsOnChart: { tasks: GanttProjectTask[] }[] =
     isRetro && retroProjects ? retroProjects : projects.concat(addedProjects);
-  const shownTaskDates =
-    windowShowsTasks && !(filters.hideTasks ?? false)
-      ? projectsOnChart.flatMap((project) => getTaskDateRanges(project.tasks))
-      : [];
+  const taskDates = projectsOnChart.flatMap((project) => getTaskDateRanges(project.tasks));
 
-  const { start: startDate, end: endDate } = getGanttDateBounds([...allWorkPackages, ...shownTaskDates]);
+  const { start: startDate, end: endDate } = getGanttDateBounds([...allWorkPackages, ...taskDates]);
 
   const chips = (
     // pushed to the right, so any room the search bar doesn't use becomes a gap after the title

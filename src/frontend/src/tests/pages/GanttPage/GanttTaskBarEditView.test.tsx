@@ -24,10 +24,10 @@ const oneWeekTask: GanttTask<unknown> = {
   root: false
 };
 
-const renderBar = (createChange: () => void) =>
+const renderBar = (createChange: () => void, task: GanttTask<unknown> = oneWeekTask) =>
   render(
     <ArcherContainer>
-      <GanttTaskBarEditView scale={scale} task={oneWeekTask} createChange={createChange} onAddTaskPressed={vi.fn()} />
+      <GanttTaskBarEditView scale={scale} task={task} createChange={createChange} onAddTaskPressed={vi.fn()} />
     </ArcherContainer>
   );
 
@@ -38,6 +38,9 @@ const resize = (pixels: number) => {
   fireEvent.mouseMove(handle, { clientX: 500 + pixels });
   fireEvent.mouseUp(handle, { clientX: 500 + pixels });
 };
+
+// a task's deadline is the last day it covers, so January 5 – 12 is 8 days: not a whole number of weeks
+const eightDayTask: GanttTask<unknown> = { ...oneWeekTask, id: 'task-1', end: new Date(2026, 0, 12), endIsInclusive: true };
 
 describe('GanttTaskBarEditView resizing', () => {
   it("doesn't change a short bar that's barely moved, even when it's drawn wider than its dates", () => {
@@ -61,5 +64,21 @@ describe('GanttTaskBarEditView resizing', () => {
     renderBar(createChange);
     resize(-30 * scale.pixelsPerDay);
     expect(createChange).not.toHaveBeenCalled();
+  });
+
+  it("doesn't change a task that isn't a whole number of weeks long when it's barely moved", () => {
+    const createChange = vi.fn();
+    renderBar(createChange, eightDayTask);
+    resize(1);
+    expect(createChange).not.toHaveBeenCalled();
+  });
+
+  it('adds a whole week to a task that is not a whole number of weeks long', () => {
+    const createChange = vi.fn();
+    renderBar(createChange, eightDayTask);
+    resize(7 * scale.pixelsPerDay);
+    expect(createChange).toHaveBeenCalledWith(
+      expect.objectContaining({ type: 'change-end-date', newEnd: new Date(2026, 0, 19) })
+    );
   });
 });
