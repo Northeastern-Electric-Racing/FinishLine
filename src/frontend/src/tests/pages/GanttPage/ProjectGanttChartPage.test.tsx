@@ -230,7 +230,7 @@ describe('ProjectGanttChartPage retrospective toggle', () => {
     );
     renderComponent();
 
-    expect(screen.getByText(/Couldn't load the retrospective: retro broke/)).toBeInTheDocument();
+    expect(screen.getByText(/Couldn't load retro: retro broke/)).toBeInTheDocument();
     expect(screen.queryByText('read-only chart')).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('checkbox', { name: 'Retrospective' }));

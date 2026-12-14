@@ -41,7 +41,8 @@ export const GanttTaskBarEditView = <T,>({ scale, task, createChange, onAddTaskP
   const [showDropPoints, setShowDropPoints] = useState(false);
   // length of the bar while it is being resized, in days
   const [resizeDays, setResizeDays] = useState<number | undefined>(undefined);
-  const boxRef = useRef<HTMLDivElement | null>(null);
+  // where the mouse was when the resize started
+  const grabX = useRef(0);
   const isResizing = resizeDays !== undefined;
 
   // length of the bar as drawn, in days
@@ -88,25 +89,18 @@ export const GanttTaskBarEditView = <T,>({ scale, task, createChange, onAddTaskP
     right: '-10'
   };
 
-  const getDistanceFromLeft = (clientX: number) => {
-    if (!boxRef.current) return 0;
-    const rect = boxRef.current.getBoundingClientRect();
-    return clientX - rect.left;
-  };
-
   const handleMouseDown = (e: MouseEvent<HTMLElement>) => {
-    const bar = (e.currentTarget as HTMLElement).closest('[data-gantt-bar]');
-    if (!bar) return;
-
-    boxRef.current = bar as HTMLDivElement;
+    grabX.current = e.clientX;
     setResizeDays(drawnDays);
   };
 
   const handleMouseMove = (e: MouseEvent<HTMLElement>) => {
     if (!isResizing) return;
 
-    const daysFromStart = getDistanceFromLeft(e.clientX) / scale.pixelsPerDay;
-    setResizeDays(Math.max(GANTT_EDIT_SNAP_DAYS, roundToSnap(daysFromStart)));
+    // measured from where the mouse grabbed the bar, not from the bar's start: a short bar can be drawn wider than its
+    // dates (the minimum width), and measuring its drawn width would count that extra width as added days
+    const daysMoved = (e.clientX - grabX.current) / scale.pixelsPerDay;
+    setResizeDays(Math.max(GANTT_EDIT_SNAP_DAYS, roundToSnap(drawnDays + daysMoved)));
   };
 
   const handleMouseUp = () => {
@@ -163,7 +157,7 @@ export const GanttTaskBarEditView = <T,>({ scale, task, createChange, onAddTaskP
             };
           })}
         >
-          <div data-gantt-bar style={taskBarDisplayStyles}>
+          <div style={taskBarDisplayStyles}>
             <Box sx={webKitBoxContainerStyles()}>
               <Box draggable={!task.root} onDrag={onDragStart} onDragEnd={onDragEnd} sx={webKitBoxStyles()}>
                 <Box sx={{ display: 'flex', flexDirection: 'row' }}>
@@ -173,7 +167,11 @@ export const GanttTaskBarEditView = <T,>({ scale, task, createChange, onAddTaskP
                 </Box>
               </Box>
 
-              <Box sx={hoverContainerBoxStyles} onMouseDown={task.root ? undefined : handleMouseDown} />
+              <Box
+                data-testid="gantt-resize-handle"
+                sx={hoverContainerBoxStyles}
+                onMouseDown={task.root ? undefined : handleMouseDown}
+              />
             </Box>
           </div>
         </ArcherElement>
