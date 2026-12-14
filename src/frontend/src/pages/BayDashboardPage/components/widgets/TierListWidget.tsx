@@ -29,17 +29,28 @@ const TIER_STYLES: { tier: BayDashboardTier; label: string; color: string; label
   { tier: BayDashboardTier.F, label: tierLabel(BayDashboardTier.F), color: '#DA52C9', labelColor: '#5A2150' }
 ];
 
-// how many head tiles fit in a tier; past this the last tile is replaced by a "+N" count
-const MAX_TILES = 5;
+// <= this many heads show as one row of large tiles; > switch to two rows of smaller tiles
+const MAX_ONE_ROW_TILES = 5;
+// how many heads fit in a tier (two rows of 9); past this the last slot shows a "+N" count
+const MAX_TILES = 18;
 
 const BAND_HEIGHT = '17cqw';
-const TILE_SIZE = '12.5cqw';
 
-const Tile: React.FC<{ children: React.ReactNode }> = ({ children }) => (
+interface TileSizing {
+  size: string;
+  gap: string;
+  nameFontSize: string;
+  countFontSize: string;
+}
+
+const LARGE_TILES: TileSizing = { size: '12.5cqw', gap: '2cqw', nameFontSize: '2cqw', countFontSize: '4cqw' };
+const SMALL_TILES: TileSizing = { size: '7cqw', gap: '1cqw', nameFontSize: '1.2cqw', countFontSize: '2.6cqw' };
+
+const Tile: React.FC<{ size: string; children: React.ReactNode }> = ({ size, children }) => (
   <Stack
     sx={{
-      width: TILE_SIZE,
-      height: TILE_SIZE,
+      width: size,
+      height: size,
       flexShrink: 0,
       alignItems: 'center',
       justifyContent: 'center',
@@ -55,21 +66,29 @@ const Tile: React.FC<{ children: React.ReactNode }> = ({ children }) => (
 );
 
 // TODO(#4715): show the head's Slack photo instead of their name
-const HeadTile: React.FC<{ entry: PublicBayDashboardTierListEntry }> = ({ entry }) => (
-  <Tile>
-    <Typography noWrap sx={{ fontSize: '2cqw', fontWeight: 'bold', lineHeight: 1.2, maxWidth: '100%' }}>
+const HeadTile: React.FC<{ entry: PublicBayDashboardTierListEntry; sizing: TileSizing }> = ({ entry, sizing }) => (
+  <Tile size={sizing.size}>
+    <Typography noWrap sx={{ fontSize: sizing.nameFontSize, fontWeight: 'bold', lineHeight: 1.2, maxWidth: '100%' }}>
       {entry.head.firstName}
     </Typography>
-    <Typography noWrap sx={{ fontSize: '2cqw', fontWeight: 'bold', lineHeight: 1.2, maxWidth: '100%' }}>
+    <Typography noWrap sx={{ fontSize: sizing.nameFontSize, fontWeight: 'bold', lineHeight: 1.2, maxWidth: '100%' }}>
       {entry.head.lastName}
     </Typography>
   </Tile>
 );
 
-const TierBand: React.FC<{ style: (typeof TIER_STYLES)[number]; entries: PublicBayDashboardTierListEntry[] }> = ({ style, entries }) => {
+const TierBand: React.FC<{ style: (typeof TIER_STYLES)[number]; entries: PublicBayDashboardTierListEntry[] }> = ({
+  style,
+  entries
+}) => {
   const overflowing = entries.length > MAX_TILES;
   const shown = overflowing ? entries.slice(0, MAX_TILES - 1) : entries;
   const hiddenCount = entries.length - shown.length;
+
+  const isTwoRows = entries.length > MAX_ONE_ROW_TILES;
+  const sizing = isTwoRows ? SMALL_TILES : LARGE_TILES;
+  const slots = shown.length + (overflowing ? 1 : 0);
+  const columns = isTwoRows ? Math.ceil(slots / 2) : slots;
 
   return (
     <Box
@@ -97,17 +116,37 @@ const TierBand: React.FC<{ style: (typeof TIER_STYLES)[number]; entries: PublicB
         <Typography sx={{ fontSize: '6cqw', fontWeight: 'bold', lineHeight: 1 }}>{style.tier}</Typography>
         <Typography sx={{ fontSize: '1.7cqw', fontWeight: 'bold', lineHeight: 1.2, mt: '0.5cqw' }}>{style.label}</Typography>
       </Stack>
-      <Stack direction="row" sx={{ gap: '2cqw', px: '3cqw', minWidth: 0 }}>
+      <Box
+        sx={{
+          display: 'grid',
+          gridTemplateColumns: `repeat(${columns}, ${sizing.size})`,
+          gridAutoRows: sizing.size,
+          gap: sizing.gap,
+          px: '3cqw',
+          minWidth: 0
+        }}
+      >
         {shown.map((entry) => (
-          <HeadTile key={entry.teamName} entry={entry} />
+          <HeadTile key={entry.teamName} entry={entry} sizing={sizing} />
         ))}
-        {/* plain text, not a tile, so it stays apart from the heads' photos */}
-        {hiddenCount > 0 && (
-          <Typography sx={{ fontSize: '4cqw', fontWeight: 'bold', color: 'white', flexShrink: 0, alignSelf: 'center' }}>
-            +{hiddenCount}
+        {/* plain text +N in last slot if >17 heads in the tier */}
+        {overflowing && (
+          <Typography
+            sx={{
+              fontSize: sizing.countFontSize,
+              fontWeight: 'bold',
+              color: 'white',
+              alignSelf: 'center',
+              justifySelf: 'center'
+            }}
+          >
+            <Box component="span" sx={{ mr: '0.1em' }}>
+              +
+            </Box>
+            {hiddenCount}
           </Typography>
         )}
-      </Stack>
+      </Box>
     </Box>
   );
 };
@@ -150,7 +189,7 @@ const TierListWidget: React.FC<BayDashboardWidgetProps> = ({ size, slug }) => {
         <TierListWidgetView
           entries={entries}
           isLoading={isLoading}
-          error={isError && entries === undefined ? error ?? undefined : undefined}
+          error={isError && entries === undefined ? (error ?? undefined) : undefined}
         />
       )}
     </NERWidget>
