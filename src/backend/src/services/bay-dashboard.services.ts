@@ -25,7 +25,7 @@ import {
   publicBayDashboardOverdueWorkPackageTransformer
 } from '../transformers/bay-dashboard.transformer.js';
 import { DeletedException, NotFoundException } from '../utils/errors.utils.js';
-import { getRecentChannelMessages, getUserName, SlackChannelHistoryMessage } from '../integrations/slack.js';
+import { getChannelInfo, getRecentChannelMessages, SlackChannelHistoryMessage } from '../integrations/slack.js';
 import { slackMarkupToString, slackRichTextToString } from '../utils/slack.utils.js';
 
 /**
@@ -49,10 +49,12 @@ export const getRotationSecondsBySize = async (organizationId: string): Promise<
 const APPRECIATION_MESSAGE_SUBTYPES = new Set(['thread_broadcast', 'file_share']);
 
 /**
- * Turns a message in an appreciations channel into what the TV shows, if it's one a person posted to the channel.
+ * Turns a message in an appreciations channel into what the TV shows, if it's one a FinishLine member posted to the channel.
  * Thread replies don't count unless they were also sent to the channel, and messages with no text, like a lone image, are skipped.
+ * Messages from Slack users who haven't linked their Slack account to a member of the organization are skipped too,
+ * the same as the @bay-dashboard widget, so everything on the public TV comes from a known member.
  * @param message the Slack message, from the channel's history or a message event
- * @param organizationId the organization the channel belongs to, whose members' FinishLine names are preferred
+ * @param organizationId the organization the channel belongs to, whose members' messages count
  * @returns the appreciation to show, or undefined if the message isn't one
  */
 export const slackMessageToAppreciation = async (
@@ -75,11 +77,9 @@ export const slackMessageToAppreciation = async (
     where: { userSettings: { slackId: slackUserId }, organizations: { some: { organizationId } } },
     select: { firstName: true, lastName: true }
   });
-  const senderName = member
-    ? `${member.firstName} ${member.lastName}`
-    : ((await getUserName(slackUserId)) ?? 'Unknown member');
+  if (!member) return undefined;
 
-  return { message: messageText, senderName };
+  return { message: messageText, senderName: `${member.firstName} ${member.lastName}` };
 };
 
 // how many of the channel's newest messages are looked through for one a person posted, past joins and bot posts
@@ -105,8 +105,13 @@ const sameAppreciation = (a?: PublicBayDashboardAppreciation | null, b?: PublicB
  * @param channelId the appreciations channel
  * @param organizationId the organization the channel belongs to
  * @returns the newest appreciation and its message's timestamp, or a null appreciation if the recent history has none
+ *   or the channel is no longer public
  */
 const fetchLatestAppreciation = async (channelId: string, organizationId: string): Promise<CachedAppreciation> => {
+  // the channel was public when an admin set it, but it can be made private or deleted since, and the TV is public
+  const channel = await getChannelInfo(channelId);
+  if (!channel || channel.isPrivate) return { appreciation: null };
+
   const messages = await getRecentChannelMessages(channelId, APPRECIATION_HISTORY_LIMIT);
   for (const message of messages) {
     const appreciation = await slackMessageToAppreciation(message, organizationId);

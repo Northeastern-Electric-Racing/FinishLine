@@ -41,7 +41,7 @@ const AdminToolsSlackIdsView: React.FC<AdminToolsWorkspaceIdViewProps> = ({ orga
   const [sponsorshipChannelId, setSponsorshipChannelId] = useState(
     organization.sponsorshipNotificationsSlackChannelId ?? ''
   );
-  const { mutateAsync: setAppreciationsChannelIdMutateAsync, isLoading: appreciationsChannelIdIsLoading } =
+  const { mutate: saveAppreciationsChannelId, isLoading: appreciationsChannelIdIsLoading } =
     useSetAppreciationsSlackChannelId();
   const [appreciationsChannelId, setAppreciationsChannelId] = useState(organization.appreciationsSlackChannelId ?? '');
   const {
@@ -93,15 +93,8 @@ const AdminToolsSlackIdsView: React.FC<AdminToolsWorkspaceIdViewProps> = ({ orga
     }
   };
 
-  const handleSubmitAppreciationsChannelId = async () => {
-    try {
-      await setAppreciationsChannelIdMutateAsync(appreciationsChannelId);
-      toast.success('Successfully updated the appreciations channel ID. The TV display has been updated.');
-    } catch (error: unknown) {
-      if (error instanceof Error) {
-        toast.error(error.message);
-      }
-    }
+  const handleSubmitAppreciationsChannelId = () => {
+    saveAppreciationsChannelId(appreciationsChannelId);
   };
 
   return (

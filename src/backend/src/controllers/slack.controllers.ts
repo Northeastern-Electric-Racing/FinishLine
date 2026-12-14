@@ -39,6 +39,10 @@ export default class SlackController {
    * @param event the message event Slack sent
    */
   static async processAppreciationsMessageEvent(event: SlackMessageEvent) {
+    // only a public channel can be the appreciations channel, since the bay dashboard is public;
+    // one made private since then is left alone, and reading it again finds it private
+    if (event.channel_type !== 'channel') return;
+
     const organizations = await OrganizationsService.getAllOrganizations();
     const appreciationsOrganizations = organizations.filter(
       (org) => !org.dateDeleted && org.appreciationsSlackChannelId === event.channel

@@ -10,14 +10,13 @@ import {
   HttpException,
   NotFoundException
 } from '../../src/utils/errors.utils.js';
-import { batmanAppAdmin, member } from '../test-data/users.test-data.js';
+import { batmanAppAdmin, member, robinMember } from '../test-data/users.test-data.js';
 import { createTestOrganization, createTestUser, resetUsers } from '../test-utils.js';
 import prisma from '../../src/prisma/prisma.js';
 import {
   getChannelInfo,
   getChannelName,
   getRecentChannelMessages,
-  getUserName,
   SlackChannelHistoryMessage
 } from '../../src/integrations/slack.js';
 import { broadcastBayDashboardUpdate } from '../../src/utils/bay-dashboard-events.utils.js';
@@ -26,7 +25,6 @@ vi.mock('../../src/integrations/slack.js', () => ({
   getChannelInfo: vi.fn(),
   getChannelName: vi.fn(),
   getRecentChannelMessages: vi.fn(),
-  getUserName: vi.fn(),
   getWorkspaceId: vi.fn()
 }));
 
@@ -52,6 +50,7 @@ const slackMessage = (text: string, overrides: Partial<SlackChannelHistoryMessag
 describe('Bay Dashboard Appreciations', () => {
   let organization: Organization;
   let admin: User;
+  let sender: User;
   let channelId: string;
 
   const setChannel = (id: string | null) =>
@@ -68,7 +67,15 @@ describe('Bay Dashboard Appreciations', () => {
     admin = await createTestUser(batmanAppAdmin, organization.organizationId);
     channelId = nextChannelId();
     organization = await setChannel(channelId);
-    (getUserName as Mock).mockResolvedValue('Slack Name');
+    // the sender is a member of the organization with their Slack account linked, so their messages count
+    sender = await createTestUser(member, organization.organizationId);
+    await prisma.user_Settings.create({ data: { userId: sender.userId, slackId: SENDER_SLACK_ID } });
+    (getChannelInfo as Mock).mockResolvedValue({
+      name: 'appreciations',
+      isArchived: false,
+      isMember: true,
+      isPrivate: false
+    });
     (getChannelName as Mock).mockResolvedValue('general');
     (getRecentChannelMessages as Mock).mockResolvedValue([]);
   });
@@ -89,7 +96,7 @@ describe('Bay Dashboard Appreciations', () => {
       await expect(getAppreciation()).resolves.toBeNull();
     });
 
-    it("returns the newest message a person posted, with their Slack name if they aren't a linked member", async () => {
+    it('returns the newest message a member posted, with their FinishLine name', async () => {
       (getRecentChannelMessages as Mock).mockResolvedValue([
         slackMessage('Bob joined', { subtype: 'channel_join' }),
         slackMessage('Deploy finished', { bot_id: 'B0BOT' }),
@@ -99,20 +106,47 @@ describe('Bay Dashboard Appreciations', () => {
 
       await expect(getAppreciation()).resolves.toEqual({
         message: 'Shoutout to the aero team!',
-        senderName: 'Slack Name'
+        senderName: `${member.firstName} ${member.lastName}`
       });
       expect(getRecentChannelMessages).toHaveBeenCalledWith(channelId, expect.any(Number));
     });
 
-    it('uses the FinishLine name of a sender linked to a member of the organization', async () => {
-      const sender = await createTestUser(member, organization.organizationId);
-      await prisma.user_Settings.create({ data: { userId: sender.userId, slackId: SENDER_SLACK_ID } });
-      (getRecentChannelMessages as Mock).mockResolvedValue([slackMessage('Thanks for the help!')]);
+    it("skips messages from Slack users who aren't linked to a member of the organization", async () => {
+      const otherOrganization = await prisma.organization.create({
+        data: { name: 'Other Org', slug: 'other-org', userCreated: { connect: { userId: admin.userId } } }
+      });
+      const outsider = await createTestUser(robinMember, otherOrganization.organizationId);
+      await prisma.user_Settings.create({ data: { userId: outsider.userId, slackId: 'U0OUTSIDER' } });
+      (getRecentChannelMessages as Mock).mockResolvedValue([
+        slackMessage('From someone with no FinishLine account', { user: 'U0STRANGER' }),
+        slackMessage("From another organization's member", { user: 'U0OUTSIDER' }),
+        slackMessage('Thanks for the help!')
+      ]);
 
       await expect(getAppreciation()).resolves.toEqual({
         message: 'Thanks for the help!',
         senderName: `${member.firstName} ${member.lastName}`
       });
+    });
+
+    it('returns null without reading the history once the channel has been made private', async () => {
+      (getChannelInfo as Mock).mockResolvedValue({
+        name: 'appreciations',
+        isArchived: false,
+        isMember: true,
+        isPrivate: true
+      });
+      (getRecentChannelMessages as Mock).mockResolvedValue([slackMessage('Secret')]);
+
+      await expect(getAppreciation()).resolves.toBeNull();
+      expect(getRecentChannelMessages).not.toHaveBeenCalled();
+    });
+
+    it('returns null once the channel has been deleted', async () => {
+      (getChannelInfo as Mock).mockResolvedValue(undefined);
+
+      await expect(getAppreciation()).resolves.toBeNull();
+      expect(getRecentChannelMessages).not.toHaveBeenCalled();
     });
 
     it("uses the raw text when a message's blocks aren't rich text", async () => {
@@ -252,7 +286,8 @@ describe('Bay Dashboard Appreciations', () => {
           name: 'Other Org',
           slug: 'other-org',
           appreciationsSlackChannelId: channelId,
-          userCreated: { connect: { userId: admin.userId } }
+          userCreated: { connect: { userId: admin.userId } },
+          users: { connect: { userId: sender.userId } }
         }
       });
 
@@ -260,6 +295,15 @@ describe('Bay Dashboard Appreciations', () => {
 
       expect(broadcastBayDashboardUpdate).toHaveBeenCalledWith(organization.slug);
       expect(broadcastBayDashboardUpdate).toHaveBeenCalledWith(other.slug);
+    });
+
+    it('ignores messages in a private channel', async () => {
+      await SlackController.processAppreciationsMessageEvent({
+        ...messageEvent(slackMessage('Secret')),
+        channel_type: 'group'
+      });
+
+      expect(broadcastBayDashboardUpdate).not.toHaveBeenCalled();
     });
 
     it("ignores messages in channels that aren't an appreciations channel", async () => {
