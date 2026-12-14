@@ -77,7 +77,7 @@ export const GanttTaskBarEditView = <T,>({ scale, task, createChange, onAddTaskP
     gridColumn: 1,
     justifySelf: 'start',
     alignSelf: 'center',
-    marginLeft: position.left + position.width + 8
+    marginLeft: `${position.left + position.width + 8}px`
   };
 
   const hoverContainerBoxStyles: CSSProperties = {
