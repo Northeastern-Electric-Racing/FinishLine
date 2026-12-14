@@ -333,7 +333,8 @@ export const getRetroBoxOutlinePath = (
 ): string => {
   const r = Math.min(radius, width / 2, height / 2);
   const leftEdge = bottomEdges.find((edge) => edge.left === 0);
-  const rightEdge = bottomEdges.find((edge) => edge.left + edge.width === width);
+  // check for equality within half a pixel rather than exactly equal to account for rounding mismatch
+  const rightEdge = bottomEdges.find((edge) => Math.abs(edge.left + edge.width - width) < 0.5);
   // a bottom corner is only as round as the edge leading into it is long
   const leftR = leftEdge ? Math.min(r, leftEdge.width) : 0;
   const rightR = rightEdge ? Math.min(r, rightEdge.width) : 0;

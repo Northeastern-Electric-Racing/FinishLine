@@ -481,6 +481,13 @@ describe('getRetroBoxOutlinePath', () => {
     ).toBe(`M 30 24 L 4 24 A 4 4 0 0 1 0 20 ${top} L 100 20 A 4 4 0 0 1 96 24 L 70 24`);
   });
 
+  it("still rounds the right corner when rounding leaves the edge a hair off the box's width", () => {
+    // values getRetroBoxBottomEdges really produces: the edge's start plus its width is 448.5599999999999, not 448.56
+    const boxWidth = 448.55999999999995;
+    const path = getRetroBoxOutlinePath(boxWidth, 24, [{ left: 1.2999999999999972, width: 447.2599999999999 }], 4);
+    expect(path).toContain(`L ${boxWidth} 20 A 4 4 0 0 1 ${boxWidth - 4} 24`);
+  });
+
   it('only rounds a bottom corner as much as the edge leading into it is long', () => {
     expect(getRetroBoxOutlinePath(100, 24, [{ left: 0, width: 2 }], 4)).toBe(
       `M 2 24 L 2 24 A 2 2 0 0 1 0 22 ${top} L 100 24`
