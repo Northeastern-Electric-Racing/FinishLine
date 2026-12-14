@@ -14,7 +14,8 @@ interface PageTitleProps {
   headerRight?: ReactNode;
   tabs?: ReactElement;
   sticky?: boolean;
-  titleColumns?: number;
+  titleColumns?: number | 'auto';
+  headerRightGrowsToFit?: boolean;
 }
 
 /**
@@ -26,7 +27,10 @@ interface PageTitleProps {
  * @param tabs The tabs on the page to display.
  * @param sticky whether or not the header should be sticky
  * @param chips Oval next to the title
- * @param titleColumns how many of the 12 grid columns the title takes up on medium and larger screens
+ * @param titleColumns how many of the 12 grid columns the title takes up on medium and larger screens, or 'auto' to take
+ * up only as much as the title needs
+ * @param headerRightGrowsToFit on medium and larger screens, let headerRight take room from the chips until all of its
+ * contents fit, instead of stopping at 5 of the 12 grid columns
  **/
 const PageTitle: React.FC<PageTitleProps> = ({
   title,
@@ -36,7 +40,8 @@ const PageTitle: React.FC<PageTitleProps> = ({
   tabs,
   sticky,
   chips,
-  titleColumns = 4
+  titleColumns = 4,
+  headerRightGrowsToFit = false
 }) => {
   return (
     <>
@@ -78,7 +83,14 @@ const PageTitle: React.FC<PageTitleProps> = ({
             <Box sx={{ display: 'flex', alignItems: 'center' }} flexGrow={4}>
               {chips}
             </Box>
-            <Grid item md={5} xs={12}>
+            <Grid
+              item
+              md={5}
+              xs={12}
+              // a large grow factor takes the chips' spare room first, and max-content stops it once everything fits.
+              // The 5 columns are still its starting size, so it never pushes itself onto a second row
+              sx={headerRightGrowsToFit ? { flexGrow: { md: 1000 }, maxWidth: { md: 'max-content' } } : undefined}
+            >
               <Box textAlign={['left', 'right']}>{headerRight}</Box>
             </Grid>
           </Grid>

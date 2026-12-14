@@ -747,11 +747,22 @@ const ProjectGanttChartPage: FC = () => {
   const { start: startDate, end: endDate } = getGanttDateBounds([...allWorkPackages, ...shownTaskDates]);
 
   const chips = (
-    <Box sx={{ display: 'flex', alignItems: 'center', width: '100%', gap: 2, mr: 2 }}>
-      <Box sx={{ flexGrow: 1, '& > div': { width: 'auto', mr: 0 } }}>
+    <Box sx={{ display: 'flex', alignItems: 'center', width: '100%', gap: 2, mx: 2 }}>
+      {/* width 0 so the search bar just fills what's left; otherwise the header creates a second row */}
+      <Box sx={{ flexGrow: 1, width: 0, minWidth: 150, '& > div': { width: 'auto', mr: 0 } }}>
         <SearchBar placeholder="Search Project by Name" searchText={searchText} setSearchText={setSearchText} />
       </Box>
-      <NERButton variant="outlined" size="small" onClick={() => setTodayClickCount((count) => count + 1)}>
+      <NERButton
+        variant="outlined"
+        size="small"
+        onClick={() => setTodayClickCount((count) => count + 1)}
+        sx={{
+          color: 'text.primary',
+          borderColor: 'text.primary',
+          flexShrink: 0,
+          '&:hover': { bgcolor: 'text.primary', borderColor: 'text.primary', color: 'primary.main' }
+        }}
+      >
         Today
       </NERButton>
       <GanttTimeWindowDropdown timeWindow={timeWindow} onChange={setTimeWindow} />
@@ -807,7 +818,9 @@ const ProjectGanttChartPage: FC = () => {
         titleAdornment={<RetrospectiveToggle checked={isRetro} onChange={setIsRetro} disabled={hasUnsavedEdits} />}
         chips={chips}
         headerRight={headerRight}
-        titleColumns={3}
+        titleColumns="auto"
+        // the legend gets room from the search bar until it fits without scrolling
+        headerRightGrowsToFit
       >
         {retroFailed ? (
           <Alert severity="error">

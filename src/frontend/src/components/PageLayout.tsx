@@ -22,7 +22,8 @@ interface PageLayoutProps {
   headerRight?: ReactNode;
   tabs?: ReactElement;
   stickyHeader?: boolean;
-  titleColumns?: number;
+  titleColumns?: number | 'auto';
+  headerRightGrowsToFit?: boolean;
 }
 
 export const PAGE_GRID_HEIGHT = 85;
@@ -39,6 +40,7 @@ const PageLayout: React.FC<PageLayoutProps> = ({
   tabs,
   stickyHeader,
   titleColumns,
+  headerRightGrowsToFit,
   useTitleForHelmet = true
 }) => {
   return (
@@ -57,7 +59,7 @@ const PageLayout: React.FC<PageLayoutProps> = ({
           </Box>
           <PageTitle
             sticky={stickyHeader}
-            {...{ title, titleColor, titleAdornment, chips, headerRight, tabs, titleColumns }}
+            {...{ title, titleColor, titleAdornment, chips, headerRight, tabs, titleColumns, headerRightGrowsToFit }}
           />
         </>
       )}
