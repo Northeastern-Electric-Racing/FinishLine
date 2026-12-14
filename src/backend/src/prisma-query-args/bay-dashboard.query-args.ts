@@ -81,7 +81,6 @@ export const getBayDashboardCountdownQueryArgs = () =>
 export const getBayDashboardRotationQueryArgs = () =>
   Prisma.validator<Prisma.Bay_Dashboard_RotationDefaultArgs>()({
     select: {
-      bayDashboardRotationId: true,
       size: true,
       rotationSeconds: true
     }

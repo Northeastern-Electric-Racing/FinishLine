@@ -93,7 +93,6 @@ export interface BayDashboardCountdownCreateArgs {
 }
 
 export interface BayDashboardRotation {
-  bayDashboardRotationId: string;
   size: BayDashboardWidgetSize;
   rotationSeconds: number;
 }

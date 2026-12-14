@@ -129,7 +129,6 @@ export const bayDashboardRotationTransformer = (
   rotation: Prisma.Bay_Dashboard_RotationGetPayload<BayDashboardRotationQueryArgs>
 ): BayDashboardRotation => {
   return {
-    bayDashboardRotationId: rotation.bayDashboardRotationId,
     rotationSeconds: rotation.rotationSeconds,
     size: bayDashboardWidgetSizeTransformer(rotation.size)
   };

@@ -815,14 +815,19 @@ describe('Bay Dashboard Admin Tests', () => {
         45
       );
 
-      expect(edited).toEqual({
-        bayDashboardRotationId: expect.any(String),
-        size: BayDashboardWidgetSize.MEDIUM,
-        rotationSeconds: 45
+      expect(edited).toEqual({ size: BayDashboardWidgetSize.MEDIUM, rotationSeconds: 45 });
+      const activeRotations = await prisma.bay_Dashboard_Rotation.findMany({
+        where: { organizationId: orgId, dateDeleted: null }
       });
-      const rotations = await prisma.bay_Dashboard_Rotation.findMany({ where: { organizationId: orgId } });
-      expect(rotations).toHaveLength(3);
-      rotations.forEach((rotation) => expect(rotation.rotationSeconds).toBe(rotation.size === 'MEDIUM' ? 45 : 30));
+      expect(activeRotations).toHaveLength(3);
+      activeRotations.forEach((rotation) =>
+        expect(rotation.rotationSeconds).toBe(rotation.size === 'MEDIUM' ? 45 : 30)
+      );
+      const deletedRotations = await prisma.bay_Dashboard_Rotation.findMany({
+        where: { organizationId: orgId, dateDeleted: { not: null } }
+      });
+      expect(deletedRotations).toHaveLength(1);
+      expect(deletedRotations[0]).toMatchObject({ size: 'MEDIUM', rotationSeconds: 30, userDeletedId: head.userId });
     });
 
     it('creates the rotation if the organization has none for the size', async () => {
@@ -835,11 +840,7 @@ describe('Bay Dashboard Admin Tests', () => {
         45
       );
 
-      expect(created).toEqual({
-        bayDashboardRotationId: expect.any(String),
-        size: BayDashboardWidgetSize.SMALL,
-        rotationSeconds: 45
-      });
+      expect(created).toEqual({ size: BayDashboardWidgetSize.SMALL, rotationSeconds: 45 });
       const rotations = await prisma.bay_Dashboard_Rotation.findMany({ where: { organizationId: orgId } });
       expect(rotations).toHaveLength(1);
       expect(rotations[0].userCreatedId).toBe(head.userId);
@@ -851,14 +852,14 @@ describe('Bay Dashboard Admin Tests', () => {
         data: { size: 'SMALL', userCreatedId: head.userId, organizationId: orgId, dateDeleted: new Date() }
       });
 
-      const created = await BayDashboardAdminService.editBayDashboardRotation(
-        head,
-        organization,
-        BayDashboardWidgetSize.SMALL,
-        45
-      );
+      await BayDashboardAdminService.editBayDashboardRotation(head, organization, BayDashboardWidgetSize.SMALL, 45);
 
-      expect(created.bayDashboardRotationId).not.toBe(deleted.bayDashboardRotationId);
+      const active = await prisma.bay_Dashboard_Rotation.findMany({
+        where: { organizationId: orgId, size: 'SMALL', dateDeleted: null }
+      });
+      expect(active).toHaveLength(1);
+      expect(active[0].bayDashboardRotationId).not.toBe(deleted.bayDashboardRotationId);
+      expect(active[0].rotationSeconds).toBe(45);
       const deletedAfter = await prisma.bay_Dashboard_Rotation.findUnique({
         where: { bayDashboardRotationId: deleted.bayDashboardRotationId }
       });
