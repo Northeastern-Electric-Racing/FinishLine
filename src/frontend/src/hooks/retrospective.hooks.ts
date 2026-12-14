@@ -9,5 +9,7 @@ export const useGetRetrospectiveTimelines = (startDate?: Date, endDate?: Date, e
       const { data } = await getRetrospectiveTimelines(startDate, endDate);
       return data;
     },
-    { enabled }
+    // keep showing the last window's results while a new start date loads, so the chart stays mounted and its expanded
+    // rows aren't reset by a loading spinner
+    { enabled, keepPreviousData: true }
   );
