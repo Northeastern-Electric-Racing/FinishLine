@@ -3,7 +3,6 @@
  * See the LICENSE file in the repository root folder for details.
  */
 
-import { useEffect } from 'react';
 import { Box, CircularProgress, Stack, Typography } from '@mui/material';
 import { ErrorOutline, WarningAmber } from '@mui/icons-material';
 import { MbtaLineStatus, PublicBayDashboardMbtaTrains } from 'shared';
@@ -203,18 +202,25 @@ interface MbtaTrackerWidgetViewProps {
   elapsedSeconds: number; // seconds since the trains were fetched
   isLoading?: boolean;
   isError?: boolean;
+  error?: Error | null;
 }
 
 /**
  * The next Green Line train at Northeastern University and Orange Line train at Ruggles, in both directions.
  * A line with a service disruption shows MBTA's alert below its times.
  */
-const MbtaTrackerWidgetView: React.FC<MbtaTrackerWidgetViewProps> = ({ trains, elapsedSeconds, isLoading, isError }) => {
+const MbtaTrackerWidgetView: React.FC<MbtaTrackerWidgetViewProps> = ({
+  trains,
+  elapsedSeconds,
+  isLoading,
+  isError,
+  error
+}) => {
   if (isError) {
     return (
       <Stack sx={{ height: '100%', alignItems: 'center', justifyContent: 'center', gap: '1cqw', color: 'white' }}>
         <ErrorOutline sx={{ fontSize: '7cqw', color: '#ef4244' }} />
-        <Typography sx={{ fontSize: '2.6cqw', opacity: 0.8 }}>Couldn't load train times</Typography>
+        <Typography sx={{ fontSize: '2.6cqw', opacity: 0.8 }}>{error?.message ?? "Couldn't load train times"}</Typography>
       </Stack>
     );
   }
@@ -241,10 +247,6 @@ const MbtaTrackerWidgetView: React.FC<MbtaTrackerWidgetViewProps> = ({ trains, e
 const MbtaTrackerWidget: React.FC<BayDashboardWidgetProps> = ({ size }) => {
   const { data: trains, dataUpdatedAt, isLoading, isError, error } = useGetMbtaNextTrains();
 
-  useEffect(() => {
-    if (error) console.error('Failed to load MBTA train times:', error.message);
-  }, [error]);
-
   // ticks every second so the minutes count down and flash between refreshes
   const now = useNow(1000);
   const dataAgeMs = now.getTime() - dataUpdatedAt;
@@ -269,6 +271,7 @@ const MbtaTrackerWidget: React.FC<BayDashboardWidgetProps> = ({ size }) => {
             elapsedSeconds={elapsedSeconds}
             isLoading={isLoading}
             isError={(isError && !hasData) || isExpired}
+            error={error}
           />
         </Box>
       </Stack>
