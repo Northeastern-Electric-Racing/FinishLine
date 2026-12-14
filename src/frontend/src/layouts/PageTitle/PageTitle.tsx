@@ -29,8 +29,8 @@ interface PageTitleProps {
  * @param chips Oval next to the title
  * @param titleColumns how many of the 12 grid columns the title takes up on medium and larger screens, or 'auto' to take
  * up only as much as the title needs
- * @param headerRightGrowsToFit on medium and larger screens, let headerRight take room from the chips until all of its
- * contents fit, instead of stopping at 5 of the 12 grid columns
+ * @param headerRightGrowsToFit on medium and larger screens, size headerRight to fit its contents using the chips' spare
+ * room, instead of a fixed 5 of the 12 grid columns
  **/
 const PageTitle: React.FC<PageTitleProps> = ({
   title,
@@ -87,9 +87,14 @@ const PageTitle: React.FC<PageTitleProps> = ({
               item
               md={5}
               xs={12}
-              // a large grow factor takes the chips' spare room first, and max-content stops it once everything fits.
-              // The 5 columns are still its starting size, so it never pushes itself onto a second row
-              sx={headerRightGrowsToFit ? { flexGrow: { md: 1000 }, maxWidth: { md: 'max-content' } } : undefined}
+              // starts with no width of its own, so it can never push itself onto a second row, then a large grow
+              // factor takes the chips' spare room first and max-content stops it once everything fits. If there isn't
+              // enough room, its contents (the legend) scroll
+              sx={
+                headerRightGrowsToFit
+                  ? { flexBasis: { md: 0 }, flexGrow: { md: 1000 }, maxWidth: { md: 'max-content' }, minWidth: { md: 0 } }
+                  : undefined
+              }
             >
               <Box textAlign={['left', 'right']}>{headerRight}</Box>
             </Grid>

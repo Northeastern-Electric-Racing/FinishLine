@@ -747,11 +747,28 @@ const ProjectGanttChartPage: FC = () => {
   const { start: startDate, end: endDate } = getGanttDateBounds([...allWorkPackages, ...shownTaskDates]);
 
   const chips = (
-    <Box sx={{ display: 'flex', alignItems: 'center', width: '100%', gap: 2, mx: 2 }}>
-      {/* width 0 so the search bar just fills what's left; otherwise the header creates a second row */}
-      <Box sx={{ flexGrow: 1, width: 0, minWidth: 150, '& > div': { width: 'auto', mr: 0 } }}>
-        <SearchBar placeholder="Search Project by Name" searchText={searchText} setSearchText={setSearchText} />
+    // pushed to the right, so any room the search bar doesn't use becomes a gap after the title
+    <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', width: '100%', gap: 2, mx: 2 }}>
+      {/* width 0 so the search bar fills what's left, otherwise the header creates a second row. In standard mode it's
+      never narrower than its placeholder; in retro mode the search bar gives up room for the retro start picker */}
+      <Box sx={{ flexGrow: 1, width: 0, minWidth: isRetro ? 80 : 170, maxWidth: 220, '& > div': { width: 'auto', mr: 0 } }}>
+        <SearchBar placeholder="Search projects" searchText={searchText} setSearchText={setSearchText} />
       </Box>
+      {isRetro && (
+        <DatePicker
+          value={filters.startDate ?? null}
+          label={'Retro Start'}
+          onChange={(date) => {
+            // incomplete or impossible dates come through as Invalid Date, which can't go in the URL
+            if (date && isNaN(date.getTime())) return;
+            handleSetGanttFilters({ ...filters, startDate: date ?? undefined });
+          }}
+          // small, like the search bar and view window dropdown, so the header doesn't grow. It sits before Today and
+          // View so those stay put when retro turns on
+          slotProps={{ textField: { size: 'small' } }}
+          sx={{ width: 150, flexShrink: 0 }}
+        />
+      )}
       <NERButton
         variant="outlined"
         size="small"
@@ -772,20 +789,6 @@ const ProjectGanttChartPage: FC = () => {
   const headerRight = (
     <Box sx={{ display: 'flex', gap: 1, justifyContent: 'flex-end', alignItems: 'center' }}>
       <GanttChartColorLegend />
-      {isRetro && (
-        <DatePicker
-          value={filters.startDate ?? null}
-          label={'Retro Start'}
-          onChange={(date) => {
-            // incomplete or impossible dates come through as Invalid Date, which can't go in the URL
-            if (date && isNaN(date.getTime())) return;
-            handleSetGanttFilters({ ...filters, startDate: date ?? undefined });
-          }}
-          // small, like the search bar and view window dropdown, so the header doesn't grow when retro turns on
-          slotProps={{ textField: { size: 'small' } }}
-          sx={{ width: 230 }}
-        />
-      )}
       <GanttChartFiltersButton
         carHandlers={carHandlers}
         teamTypeHandlers={teamTypeHandlers}
