@@ -67,8 +67,8 @@ export interface BayDashboardWidgetChoice {
   text?: string;
 }
 
-// the widget picked for each size in the Admin Tools
-export type BayDashboardWidgetSelection = Partial<Record<BayDashboardWidgetSize, BayDashboardWidgetChoice>>;
+// the widgets picked for each size in the Admin Tools, in stack order
+export type BayDashboardWidgetSelection = Partial<Record<BayDashboardWidgetSize, BayDashboardWidgetChoice[]>>;
 
 /**
  * Puts the widget picked for each size into that size's slot
@@ -77,13 +77,13 @@ export const applyWidgetSelection = (
   slots: BayDashboardSlot[],
   selection: BayDashboardWidgetSelection
 ): BayDashboardSlot[] => {
-  // unselecting leaves the size in the selection as undefined, so a size only counts if it has a widget
-  const untouchedSlots = slots.filter((slot) => !selection[slot.size]);
+  // unselecting leaves the size with an empty list, so a size only counts if it has a widget
+  const untouchedSlots = slots.filter((slot) => !selection[slot.size]?.length);
 
   const selectedSlots: BayDashboardSlot[] = [];
   for (const size of bayDashboardWidgetSizes) {
-    const choice = selection[size];
-    if (!choice) continue;
+    const choices = selection[size];
+    if (!choices?.length) continue;
 
     const existingSlot = slots.find((slot) => slot.size === size);
     selectedSlots.push({
@@ -91,11 +91,32 @@ export const applyWidgetSelection = (
       size,
       position: slotPositions[size],
       rotationSeconds: existingSlot?.rotationSeconds ?? DEFAULT_ROTATION_SECONDS,
-      widgets: [{ bayDashboardWidgetId: `preview-${size}-0`, type: choice.type, order: 0, text: choice.text }]
+      widgets: choices.map((choice, index) => ({
+        bayDashboardWidgetId: `preview-${size}-${index}`,
+        type: choice.type,
+        order: index,
+        text: choice.text
+      }))
     });
   }
 
   return [...untouchedSlots, ...selectedSlots].sort((a, b) => a.position - b.position);
+};
+
+/**
+ * Widgets selected for a size in stack order.
+ * First pick builds on preexisting selected widgets for this size.
+ */
+export const getWidgetChoices = (
+  slots: BayDashboardSlot[],
+  selection: BayDashboardWidgetSelection,
+  size: BayDashboardWidgetSize
+): BayDashboardWidgetChoice[] => {
+  const choices = selection[size];
+  if (choices !== undefined) return choices;
+
+  const widgets = slots.find((slot) => slot.size === size)?.widgets ?? [];
+  return [...widgets].sort((a, b) => a.order - b.order).map((widget) => ({ type: widget.type, text: widget.text }));
 };
 
 /**
@@ -108,8 +129,8 @@ export const getTextFieldText = (
   selection: BayDashboardWidgetSelection,
   size: BayDashboardWidgetSize
 ): string | undefined => {
-  const choice = selection[size];
-  if (choice) return choice.type === BayDashboardWidgetType.TEXT_FIELD ? choice.text : undefined;
+  const choices = selection[size];
+  if (choices?.length) return choices.find((choice) => choice.type === BayDashboardWidgetType.TEXT_FIELD)?.text;
 
   const widget = slots.find((slot) => slot.size === size)?.widgets[0];
   return widget?.type === BayDashboardWidgetType.TEXT_FIELD ? widget.text : undefined;
@@ -125,11 +146,11 @@ export const defaultBayDashboardSlots: BayDashboardSlot[] = [
 ];
 
 /**
- * Converts slots into what the save endpoint takes, each slot with at most one widget.
+ * Converts slots into what the save endpoint takes, each slot with its widgets in stack order.
  */
 export const toSlotCreateArgs = (slots: BayDashboardSlot[]): BayDashboardSlotCreateArgs[] =>
   slots.map(({ size, position, widgets }) => ({
     size,
     position,
-    widget: widgets[0] && { type: widgets[0].type, text: widgets[0].text }
+    widgets: widgets.map((widget) => ({ type: widget.type, text: widget.text }))
   }));

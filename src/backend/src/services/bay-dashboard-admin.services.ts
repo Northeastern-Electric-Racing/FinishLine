@@ -22,7 +22,8 @@ import {
   bayDashboardCountdownTransformer,
   bayDashboardRotationTransformer,
   bayDashboardWidgetSizeTransformer,
-  bayDashboardWidgetTypeTransformer
+  bayDashboardWidgetTypeTransformer,
+  rotationSecondsFor
 } from '../transformers/bay-dashboard.transformer.js';
 import { getRotationSecondsBySize } from './bay-dashboard.services.js';
 import { widgetDetails } from '../utils/bay-dashboard.utils.js';
@@ -74,6 +75,24 @@ export default class BayDashboardAdminService {
   }
 
   /**
+   * Gets the rotation time for each widget size on an organization's bay dashboard
+   * @param user the user requesting the rotation settings
+   * @param organization the organization the rotation settings belong to
+   * @returns the rotation time for each widget size
+   * @throws AccessDeniedException if the user isn't a head
+   */
+  static async getBayDashboardRotations(user: User, organization: Organization): Promise<BayDashboardRotation[]> {
+    if (!(await userHasPermission(user.userId, organization.organizationId, isHead)))
+      throw new AccessDeniedException('Only heads and above can view the bay dashboard rotation settings.');
+
+    const rotations = await getRotationSecondsBySize(organization.organizationId);
+    return Object.values(BayDashboardWidgetSize).map((size) => ({
+      size,
+      rotationSeconds: rotationSecondsFor(size, rotations)
+    }));
+  }
+
+  /**
    * Lists the widget types that can be placed on a bay dashboard and the sizes each supports.
    * @param user the user requesting the widgets, must be a head or above
    * @param organization the organization the bay dashboard belongs to
@@ -100,7 +119,7 @@ export default class BayDashboardAdminService {
    * active config to return and earlier configs stay around as history.
    * @param submitter the user saving the config, must be a head or above
    * @param organization the organization whose bay dashboard is being configured
-   * @param slots the slots to display, each with at most one widget. Any position left out, or without a widget, is saved with its default widgets
+   * @param slots the slots to display, each with an ordered list of widgets. Any position left out, or without widgets, is saved with its default widget
    * @returns the newly created config with its slots and widgets
    */
   static async saveBayDashboardConfig(
@@ -122,18 +141,18 @@ export default class BayDashboardAdminService {
         throw new HttpException(400, `Slot position ${slot.position} must be size ${expectedSize}`);
       }
 
-      if (slot.widget) {
-        if (!Object.values(BayDashboardWidgetType).includes(slot.widget.type)) {
-          throw new HttpException(400, `Slot position ${slot.position}: ${slot.widget.type} is not a valid widget type`);
+      for (const widget of slot.widgets ?? []) {
+        if (!Object.values(BayDashboardWidgetType).includes(widget.type)) {
+          throw new HttpException(400, `Slot position ${slot.position}: ${widget.type} is not a valid widget type`);
         }
 
-        if (!widgetDetails[slot.widget.type].sizes.includes(slot.size)) {
-          throw new HttpException(400, `Slot position ${slot.position}: ${slot.widget.type} widgets can't be ${slot.size}`);
+        if (!widgetDetails[widget.type].sizes.includes(slot.size)) {
+          throw new HttpException(400, `Slot position ${slot.position}: ${widget.type} widgets can't be ${slot.size}`);
         }
 
         // only text field widgets carry text
-        const text = slot.widget.text?.trim();
-        if (slot.widget.type === BayDashboardWidgetType.TEXT_FIELD && !text) {
+        const text = widget.text?.trim();
+        if (widget.type === BayDashboardWidgetType.TEXT_FIELD && !text) {
           throw new HttpException(400, `Slot position ${slot.position}: text field widgets must have text`);
         }
         const maxLength = TEXT_FIELD_MAX_LENGTH[slot.size] ?? 0;
@@ -143,9 +162,15 @@ export default class BayDashboardAdminService {
             `Slot position ${slot.position}: text field widgets at ${slot.size} size can have at most ${maxLength} characters`
           );
         }
-        if (slot.widget.type !== BayDashboardWidgetType.TEXT_FIELD && slot.widget.text) {
+        if (widget.type !== BayDashboardWidgetType.TEXT_FIELD && widget.text) {
           throw new HttpException(400, `Slot position ${slot.position}: only text field widgets can have text`);
         }
+      }
+
+      // prevent duplicate widget types
+      const widgetTypes = (slot.widgets ?? []).map((widget) => widget.type);
+      if (new Set(widgetTypes).size !== widgetTypes.length) {
+        throw new HttpException(400, `Slot position ${slot.position}: each widget type can only appear once`);
       }
     }
 
@@ -155,16 +180,16 @@ export default class BayDashboardAdminService {
       throw new HttpException(400, 'Each slot must have a unique position');
     }
 
-    // every position in the layout is always saved, so positions without a widget get the position's default
+    // every position in the layout is always saved, so positions without widgets get the position's default
     const slotsToCreate = Object.keys(SLOT_SIZE_BY_POSITION).map((key) => {
       const position = Number(key);
       const submitted = slots.find((slot) => slot.position === position);
       return {
         position,
         size: SLOT_SIZE_BY_POSITION[position],
-        widget: submitted?.widget
-          ? { type: submitted.widget.type, text: submitted.widget.text?.trim() }
-          : { type: DEFAULT_WIDGET_TYPE_BY_POSITION[position], text: undefined }
+        widgets: submitted?.widgets?.length
+          ? submitted.widgets.map((widget) => ({ type: widget.type, text: widget.text?.trim() }))
+          : [{ type: DEFAULT_WIDGET_TYPE_BY_POSITION[position], text: undefined }]
       };
     });
 
@@ -183,7 +208,10 @@ export default class BayDashboardAdminService {
             create: slotsToCreate.map((slot) => ({
               position: slot.position,
               size: slot.size,
-              widgets: { create: [{ type: slot.widget.type, order: 0, text: slot.widget.text }] }
+              // one row per widget, with order set to its position in the stack
+              widgets: {
+                create: slot.widgets.map((widget, order) => ({ type: widget.type, order, text: widget.text }))
+              }
             }))
           }
         },
