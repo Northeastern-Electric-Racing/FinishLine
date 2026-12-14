@@ -820,9 +820,7 @@ describe('Bay Dashboard Admin Tests', () => {
         where: { organizationId: orgId, dateDeleted: null }
       });
       expect(activeRotations).toHaveLength(3);
-      activeRotations.forEach((rotation) =>
-        expect(rotation.rotationSeconds).toBe(rotation.size === 'MEDIUM' ? 45 : 30)
-      );
+      activeRotations.forEach((rotation) => expect(rotation.rotationSeconds).toBe(rotation.size === 'MEDIUM' ? 45 : 30));
       const deletedRotations = await prisma.bay_Dashboard_Rotation.findMany({
         where: { organizationId: orgId, dateDeleted: { not: null } }
       });
