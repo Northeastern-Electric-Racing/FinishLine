@@ -79,6 +79,37 @@ describe('Project models', () => {
     });
   });
 
+  describe('getAllProjectsGantt blockers', () => {
+    test("leaves deleted tasks out of a task's blockers, so moving it on the gantt doesn't send them back", async () => {
+      const project = await createTestProject(user, orgId, undefined, carId, 1, 1);
+      const newTask = (title: string) =>
+        prisma.task.create({
+          data: {
+            title,
+            notes: '',
+            status: 'IN_PROGRESS',
+            priority: 'HIGH',
+            wbsElementId: project.wbsElementId,
+            createdByUserId: user.userId
+          }
+        });
+      const deletedBlocker = await newTask('Deleted blocker');
+      const liveBlocker = await newTask('Live blocker');
+      const blocked = await newTask('Blocked');
+      await prisma.task.update({
+        where: { taskId: blocked.taskId },
+        data: { blockedBy: { connect: [{ taskId: deletedBlocker.taskId }, { taskId: liveBlocker.taskId }] } }
+      });
+      // deleting a task only soft-deletes it, so it stays connected as a blocker
+      await prisma.task.update({ where: { taskId: deletedBlocker.taskId }, data: { dateDeleted: new Date() } });
+
+      const [gantt] = await ProjectsService.getAllProjectsGantt(organization);
+
+      const ganttBlocked = gantt.tasks.find((task) => task.taskId === blocked.taskId);
+      expect(ganttBlocked?.blockedBy).toEqual([{ taskId: liveBlocker.taskId }]);
+    });
+  });
+
   describe('getAllProjects', () => {
     test('derives status and dates from the work packages and lists each team type once', async () => {
       const teamType = await createTestTeamType('aTeam', orgId);
@@ -102,6 +133,24 @@ describe('Project models', () => {
       // both work packages start 2024-01-01 and run 4 weeks
       expect(listed.startDate).toEqual(new Date('2024-01-01'));
       expect(listed.endDate).toEqual(new Date('2024-01-29'));
+    });
+
+    test('shows the stage of the lowest-numbered active work package that has one', async () => {
+      const project = await createTestProject(user, orgId, undefined, carId, 1, 1);
+      // active but no stage, so it shouldn't hide the stages after it
+      await createTestWorkPackage(user, orgId, project.projectId, 1, 1, 1);
+      const manufacturing = await createTestWorkPackage(user, orgId, project.projectId, 1, 1, 2);
+      const testing = await createTestWorkPackage(user, orgId, project.projectId, 1, 1, 3);
+      // updated in reverse order, so the stage doesn't just come from whichever row Postgres returns first
+      await prisma.work_Package.update({ where: { workPackageId: testing.workPackageId }, data: { stage: 'TESTING' } });
+      await prisma.work_Package.update({
+        where: { workPackageId: manufacturing.workPackageId },
+        data: { stage: 'MANUFACTURING' }
+      });
+
+      const [listed] = await ProjectsService.getAllProjects(organization);
+
+      expect(listed.activeStage).toEqual(WorkPackageStage.Manufacturing);
     });
   });
 

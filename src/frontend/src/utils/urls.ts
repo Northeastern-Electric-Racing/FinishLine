@@ -384,6 +384,8 @@ const projectTemplatesCreate = () => `${projectTemplates()}/create`;
 /******************* Organizations Endpoints ********************/
 const organizations = () => `${API_URL}/organizations`;
 const currentOrganization = () => `${organizations()}/current`;
+const organizationApiToken = () => `${organizations()}/api-token`;
+const generateOrganizationApiToken = () => `${organizationApiToken()}/generate`;
 const organizationsUsefulLinks = () => `${organizations()}/useful-links`;
 const organizationsSetUsefulLinks = () => `${organizationsUsefulLinks()}/set`;
 const organizationsUpdateContacts = () => `${organizations()}/contacts/set`;
@@ -887,6 +889,8 @@ export const apiUrls = {
   projectTemplatesCreate,
 
   currentOrganization,
+  organizationApiToken,
+  generateOrganizationApiToken,
   organizationsUsefulLinks,
   organizationsSetUsefulLinks,
   organizationsUpdateContacts,

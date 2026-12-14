@@ -987,8 +987,8 @@ describe('Calendar Tests', () => {
 
       expect(result.title).toBe('Team Sync');
       expect(result.eventTypeId).toBe(eventType.eventTypeId);
-      expect(result.requiredMembers).toHaveLength(2);
-      expect(result.requiredMembers[1].userId).toBe(member.userId);
+      // the submitter is always added as a required member, and the order they come back in isn't defined
+      expect(result.requiredMembers.map((user) => user.userId).sort()).toEqual([adminUser.userId, member.userId].sort());
       expect(result.optionalMembers).toHaveLength(1);
       expect(result.optionalMembers[0].userId).toBe(adminUser.userId);
       expect(result.shops).toHaveLength(1);
@@ -1100,8 +1100,8 @@ describe('Calendar Tests', () => {
 
       expect(result.title).toBe('Minimal Event');
       expect(result.eventTypeId).toBe(eventType.eventTypeId);
-      expect(result.requiredMembers).toHaveLength(2);
-      expect(result.requiredMembers[1].userId).toBe(member.userId);
+      // the submitter is always added as a required member, and the order they come back in isn't defined
+      expect(result.requiredMembers.map((user) => user.userId).sort()).toEqual([adminUser.userId, member.userId].sort());
       expect(result.optionalMembers).toHaveLength(1);
       expect(result.optionalMembers[0].userId).toBe(adminUser.userId);
       expect(result.shops).toHaveLength(1);
@@ -2009,8 +2009,8 @@ describe('Calendar Tests', () => {
 
       expect(result.eventId).toBe(event.eventId);
       expect(result.title).toBe('Updated Event Title');
-      expect(result.requiredMembers).toHaveLength(2);
-      expect(result.requiredMembers[1].userId).toBe(newMember.userId);
+      // the submitter is always added as a required member, and the order they come back in isn't defined
+      expect(result.requiredMembers.map((user) => user.userId).sort()).toEqual([adminUser.userId, newMember.userId].sort());
       expect(result.optionalMembers).toHaveLength(1);
       expect(result.optionalMembers[0].userId).toBe(adminUser.userId);
       expect(result.documents).toEqual([]);

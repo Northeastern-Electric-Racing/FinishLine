@@ -17,6 +17,7 @@ import {
   GanttCollection,
   GanttFilters,
   GanttTask,
+  isGanttChartEmpty,
   isProjectPreview,
   reviveProjectGanttItem,
   RequestEventChange,
@@ -30,6 +31,7 @@ import { SearchBar } from '../../../components/SearchBar';
 import GanttChartColorLegend from './GanttChartColorLegend';
 import GanttChartFiltersButton from './GanttChartFiltersButton';
 import GanttChart from '../GanttChart/GanttChart';
+import GanttChartEmptyState, { GanttActiveFilter } from '../GanttChart/GanttChartEmptyState';
 import {
   ProjectGanttItem,
   GanttProjectTask,
@@ -58,6 +60,9 @@ import { v4 as uuidv4 } from 'uuid';
 import { projectWbsPipe } from '../../../utils/pipes';
 import { useCurrentUser } from '../../../hooks/users.hooks';
 
+// how long to wait after the last keystroke before rebuilding the chart for a search
+const SEARCH_DEBOUNCE_MS = 300;
+
 const getElementId = (element: BaseWbsElement | GanttProjectTask) => {
   return (element as BaseWbsElement).id ?? (element as GanttProjectTask).taskId;
 };
@@ -83,6 +88,11 @@ const ProjectGanttChartPage: FC = () => {
   const { selectedCar, allCars, isLoading: carFilterLoading } = useGlobalCarFilter();
   const { isLoading: teamsIsLoading, isError: teamsIsError, data: teams, error: teamsError } = useAllTeams();
   const [searchText, setSearchText] = useState<string>('');
+  const [debouncedSearchText, setDebouncedSearchText] = useState(searchText);
+  useEffect(() => {
+    const timeout = setTimeout(() => setDebouncedSearchText(searchText), SEARCH_DEBOUNCE_MS);
+    return () => clearTimeout(timeout);
+  }, [searchText]);
   const [addedProjects, setAddedProjects] = useState<ProjectGanttItem[]>([]);
   const [showAddProjectModal, setShowAddProjectModal] = useState(false);
   const [showAddWorkPackageModal, setShowAddWorkPackageModal] = useState(false);
@@ -139,7 +149,7 @@ const ProjectGanttChartPage: FC = () => {
     };
 
     if (projects && teams) {
-      requestRefresh(projects, teams, editedProjects, addedProjects, { ...filters, showCars }, searchText);
+      requestRefresh(projects, teams, editedProjects, addedProjects, { ...filters, showCars }, debouncedSearchText);
     }
   }, [
     teams,
@@ -150,7 +160,7 @@ const ProjectGanttChartPage: FC = () => {
     editedProjects,
     filters,
     showCars,
-    searchText,
+    debouncedSearchText,
     history
   ]);
 
@@ -237,10 +247,33 @@ const ProjectGanttChartPage: FC = () => {
       };
     });
 
+  // the cars the global car selector shows, which is where reset puts the local car filter back to
+  const globalCarNumbers =
+    selectedCar === 'all-cars' ? allCars.map((car) => car.wbsNum.carNumber) : [selectedCar.wbsNum.carNumber];
+
   const resetHandler = () => {
     history.push(routes.GANTT);
-    localStorage.removeItem('ganttURL');
-    setShowCars(selectedCar === 'all-cars' ? allCars.map((car) => car.wbsNum.carNumber) : [selectedCar.wbsNum.carNumber]);
+    localStorage.removeItem('project-gantt');
+    setShowCars(globalCarNumbers);
+  };
+
+  // only a car selection that differs from the global selector counts as a filter, since reset can't clear the global one
+  const carsDifferFromGlobal =
+    showCars.length !== globalCarNumbers.length || globalCarNumbers.some((car) => !showCars.includes(car));
+
+  const activeFilters: GanttActiveFilter[] = [
+    ...(carsDifferFromGlobal
+      ? allCars.filter((car) => showCars.includes(car.wbsNum.carNumber)).map((car) => ({ label: 'Car', value: car.name }))
+      : []),
+    ...filters.showTeamTypes.map((teamType) => ({ label: 'Division', value: teamType })),
+    ...filters.showTeams.map((team) => ({ label: 'Team', value: team })),
+    ...(filters.showOnlyOverdue ? [{ label: 'Overdue', value: 'only' }] : []),
+    ...(searchText ? [{ label: 'Search', value: searchText }] : [])
+  ];
+
+  const resetAllFilters = () => {
+    resetHandler();
+    setSearchText('');
   };
 
   /* **************************************************** */
@@ -270,7 +303,10 @@ const ProjectGanttChartPage: FC = () => {
     workPackageInfo: { name: string; stage?: WorkPackageStage },
     parentProject: ProjectGanttItem
   ) => {
-    const newWorkPackageNumber = parentProject.workPackages.length + 1;
+    // a placeholder until it's saved
+    // greater than every number on the chart, so tasks added under it can't be confused with an existing wp's
+    // saving swaps in the number the server actually assigns
+    const newWorkPackageNumber = Math.max(0, ...parentProject.workPackages.map((wp) => wp.wbsNum.workPackageNumber)) + 1;
     const id = uuidv4();
     const workPackage: GanttWorkPackage = {
       id,
@@ -649,23 +685,43 @@ const ProjectGanttChartPage: FC = () => {
         chips={<SearchBar placeholder="Search Project by Name" searchText={searchText} setSearchText={setSearchText} />}
         headerRight={headerRight}
       >
-        <GanttChart
-          collections={collections}
-          startDate={startDate}
-          endDate={endDate}
-          editability={{
-            onEditPressed: (collection) => setSelectedTeam(collection.element),
-            onCancelChanges: handleCancel,
-            onCreateChange: createChangeHandler,
-            highlightedChange: requestEventChanges[requestEventChanges.length - 1],
-            onNewTaskPressed: onAddNewTask,
-            onNewSubTaskPressed: onAddNewSubtask,
-            createTaskTitle: 'Create New Project',
-            onSavePressed: saveChanges,
-            highlightSubtaskComparator: highlightWorkPackageComparator,
-            highlightTaskComparator: highlightProjectComparator
-          }}
-        />
+        <Box sx={{ position: 'relative' }}>
+          {/* The chart stays mounted under the empty state so its expanded rows and edit mode survive,
+              and isolation keeps the chart's own z-index layers beneath the empty state */}
+          <Box sx={{ isolation: 'isolate' }}>
+            <GanttChart
+              collections={collections}
+              startDate={startDate}
+              endDate={endDate}
+              editability={{
+                onEditPressed: (collection) => setSelectedTeam(collection.element),
+                onCancelChanges: handleCancel,
+                onCreateChange: createChangeHandler,
+                highlightedChange: requestEventChanges[requestEventChanges.length - 1],
+                onNewTaskPressed: onAddNewTask,
+                onNewSubTaskPressed: onAddNewSubtask,
+                createTaskTitle: 'Create New Project',
+                onSavePressed: saveChanges,
+                highlightSubtaskComparator: highlightWorkPackageComparator,
+                highlightTaskComparator: highlightProjectComparator
+              }}
+            />
+          </Box>
+          {isGanttChartEmpty(collections) && (
+            <Box sx={{ position: 'absolute', inset: 0, bgcolor: 'background.default' }}>
+              <GanttChartEmptyState
+                activeFilters={activeFilters}
+                onReset={resetAllFilters}
+                note={
+                  // only show note while the global car filter is what's actually applied
+                  selectedCar !== 'all-cars' && !carsDifferFromGlobal
+                    ? `Showing ${selectedCar.name} from the global car selector`
+                    : undefined
+                }
+              />
+            </Box>
+          )}
+        </Box>
       </PageLayout>
     </>
   );
