@@ -40,8 +40,15 @@ const BayDashboardWeatherView: React.FC<BayDashboardWeatherViewProps> = ({ weath
  * A failed refetch keeps showing the last weather for up to 30 minutes.
  */
 const BayDashboardWeather: React.FC = () => {
-  const { data: weather } = useGetBayWeather();
-  if (!weather) return null;
+  const { data: weather, isLoading, isError, error } = useGetBayWeather();
+
+  // display nothing while loading or on error w no previous weather
+  if (isLoading) return null;
+  if (isError && weather === undefined) {
+    console.error('Failed to load weather:', error.message);
+    return null;
+  }
+  if (weather === undefined) return null;
 
   return <BayDashboardWeatherView weather={weather} />;
 };
