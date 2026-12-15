@@ -600,6 +600,12 @@ const executiveSummaryVehicleDevelopment = (id: string) => `${executiveSummaryBy
 const executiveSummaryBudget = (id: string) => `${executiveSummaryById(id)}/budget`;
 const executiveSummaryEdit = (id: string) => `${executiveSummaries()}/${id}/edit`;
 
+/**************** Date Marker Endpoints ****************/
+const dateMarkers = () => `${API_URL}/date-markers`;
+const dateMarkersCreate = () => `${dateMarkers()}/create`;
+const dateMarkerEdit = (dateMarkerId: string) => `${dateMarkers()}/${dateMarkerId}/edit`;
+const dateMarkerDelete = (dateMarkerId: string) => `${dateMarkers()}/${dateMarkerId}/delete`;
+
 /**************** Bay Dashboard Endpoints ****************/
 const bayDashboard = () => `${API_URL}/bay-dashboard`;
 const bayDashboardEvents = (slug: string) => `${bayDashboard()}/${slug}/events`;
@@ -1061,6 +1067,11 @@ export const apiUrls = {
   executiveSummaryVehicleDevelopment,
   executiveSummaryBudget,
   executiveSummaryEdit,
+
+  dateMarkers,
+  dateMarkersCreate,
+  dateMarkerEdit,
+  dateMarkerDelete,
 
   bayDashboardEvents,
   bayDashboardConfig,

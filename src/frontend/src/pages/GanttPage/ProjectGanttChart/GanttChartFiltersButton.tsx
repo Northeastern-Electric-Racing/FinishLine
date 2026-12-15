@@ -13,6 +13,7 @@ interface GanttChartFiltersButtonProps {
   }[];
   teamHandlers: { filterLabel: string; handler: (event: ChangeEvent<HTMLInputElement>) => void; defaultChecked: boolean }[];
   showTasks?: boolean;
+  showTasksDisabled?: boolean;
   showTasksHandler?: (event: ChangeEvent<HTMLInputElement>) => void;
   resetHandler: () => void;
 }
@@ -22,6 +23,7 @@ const GanttChartFiltersButton = ({
   teamTypeHandlers,
   teamHandlers,
   showTasks,
+  showTasksDisabled,
   showTasksHandler,
   resetHandler
 }: GanttChartFiltersButtonProps) => {
@@ -68,6 +70,7 @@ const GanttChartFiltersButton = ({
           teamTypeHandlers={teamTypeHandlers}
           teamHandlers={teamHandlers}
           showTasks={showTasks}
+          showTasksDisabled={showTasksDisabled}
           showTasksHandler={showTasksHandler}
           resetHandler={resetHandler}
           onClose={handleFilterClose}
