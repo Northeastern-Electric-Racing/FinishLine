@@ -610,6 +610,7 @@ const bayDashboardCalendar = (slug: string) => `${bayDashboard()}/${slug}/calend
 const bayDashboardOverdueWorkPackages = (slug: string) => `${bayDashboard()}/${slug}/overdue-work-packages`;
 const mbtaNextTrains = () => `${API_URL}/mbta/next-trains`;
 const bayDashboardAppreciation = (slug: string) => `${bayDashboard()}/${slug}/appreciation`;
+const bayWeather = () => `${API_URL}/weather`;
 const bayDashboardAdmin = () => `${bayDashboard()}/admin`;
 const bayDashboardAdminWidgets = () => `${bayDashboardAdmin()}/widgets`;
 const bayDashboardAdminSave = () => `${bayDashboardAdmin()}/save`;
@@ -1074,6 +1075,7 @@ export const apiUrls = {
   bayDashboardOverdueWorkPackages,
   mbtaNextTrains,
   bayDashboardAppreciation,
+  bayWeather,
   bayDashboardAdmin,
   bayDashboardRotationSettings,
   bayDashboardCountdownEdit,

@@ -17,7 +17,8 @@ import {
   PublicBayDashboardCalendarEvent,
   PublicBayDashboardConfig,
   PublicBayDashboardMbtaTrains,
-  PublicBayDashboardOverdueWorkPackage
+  PublicBayDashboardOverdueWorkPackage,
+  PublicBayDashboardWeather
 } from 'shared';
 import {
   bayDashboardConfigTransformer,
@@ -84,6 +85,15 @@ export const getMbtaNextTrains = () => {
  */
 export const getBayDashboardAppreciation = (slug: string) => {
   return axios.get<PublicBayDashboardAppreciation | null>(apiUrls.bayDashboardAppreciation(slug), {
+    transformResponse: (data) => JSON.parse(data)
+  });
+};
+
+/**
+ * Gets the current temp and feels-like temp for the TV header. Same for every organization.
+ */
+export const getBayWeather = () => {
+  return axios.get<PublicBayDashboardWeather>(apiUrls.bayWeather(), {
     transformResponse: (data) => JSON.parse(data)
   });
 };

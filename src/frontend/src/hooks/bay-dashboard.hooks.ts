@@ -16,7 +16,8 @@ import {
   PublicBayDashboardCalendarEvent,
   PublicBayDashboardConfig,
   PublicBayDashboardMbtaTrains,
-  PublicBayDashboardOverdueWorkPackage
+  PublicBayDashboardOverdueWorkPackage,
+  PublicBayDashboardWeather
 } from 'shared';
 import { apiUrls } from '../utils/urls';
 import {
@@ -32,6 +33,7 @@ import {
   getBayDashboardOverdueWorkPackages,
   getCurrentBayDashboardConfig,
   getMbtaNextTrains,
+  getBayWeather,
   saveBayDashboardConfig
 } from '../apis/bay-dashboard.api';
 import { useToast } from './toasts.hooks';
@@ -123,6 +125,21 @@ export const useGetBayDashboardAppreciation = (slug?: string) => {
       return data;
     },
     { enabled: !!slug, refetchInterval: 5 * 60 * 1000 }
+  );
+};
+
+/**
+ * Custom React Hook to get the current weather at the bay for the public TV header.
+ */
+export const useGetBayWeather = () => {
+  return useQuery<PublicBayDashboardWeather, Error>(
+    ['weather'],
+    async () => {
+      const { data } = await getBayWeather();
+      return data;
+    },
+    // every 5 minutes; with the backend's 10 minute cache the weather is at most ~15 minutes old
+    { refetchInterval: 5 * 60 * 1000 }
   );
 };
 
