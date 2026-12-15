@@ -12,10 +12,12 @@ import {
   BayDashboardRotation,
   BayDashboardCountdownCreateArgs,
   BayDashboardSlotCreateArgs,
+  PublicBayDashboardAppreciation,
   PublicBayDashboardCalendarEvent,
   PublicBayDashboardConfig,
   PublicBayDashboardMbtaTrains,
   PublicBayDashboardOverdueWorkPackage,
+  PublicBayDashboardWeather,
   PublicBayDashboardTierListEntry
 } from 'shared';
 import { apiUrls } from '../utils/urls';
@@ -24,6 +26,7 @@ import {
   deleteBayDashboardCountdown,
   editBayDashboardCountdown,
   getAvailableBayDashboardWidgets,
+  getBayDashboardAppreciation,
   getBayDashboardCalendarEvents,
   getBayDashboardConfig,
   getBayDashboardCountdowns,
@@ -32,6 +35,7 @@ import {
   getBayDashboardTierList,
   getCurrentBayDashboardConfig,
   getMbtaNextTrains,
+  getBayWeather,
   saveBayDashboardConfig
 } from '../apis/bay-dashboard.api';
 import { useToast } from './toasts.hooks';
@@ -105,6 +109,39 @@ export const useGetMbtaNextTrains = () => {
       return data;
     },
     { refetchInterval: 10 * 1000 } // refetches every 10 seconds
+  );
+};
+
+/**
+ * Custom React Hook to get the newest appreciations channel message the public TV's appreciations widget shows.
+ * Null if the organization has no appreciations channel or nobody has posted in it recently.
+ * The server's update events refetch it as soon as a new message is posted.
+ * @param slug the organization slug from the /bay-dashboard/:slug route
+ */
+export const useGetBayDashboardAppreciation = (slug?: string) => {
+  return useQuery<PublicBayDashboardAppreciation | null, Error>(
+    ['bay-dashboard', slug, 'appreciation'],
+    async () => {
+      if (!slug) throw new Error('Cannot get the bay dashboard appreciation without an organization');
+      const { data } = await getBayDashboardAppreciation(slug);
+      return data;
+    },
+    { enabled: !!slug, refetchInterval: 5 * 60 * 1000 }
+  );
+};
+
+/**
+ * Custom React Hook to get the current weather at the bay for the public TV header.
+ */
+export const useGetBayWeather = () => {
+  return useQuery<PublicBayDashboardWeather, Error>(
+    ['weather'],
+    async () => {
+      const { data } = await getBayWeather();
+      return data;
+    },
+    // every 5 minutes; with the backend's 10 minute cache the weather is at most ~15 minutes old
+    { refetchInterval: 5 * 60 * 1000 }
   );
 };
 

@@ -19,6 +19,7 @@ import {
   getPartReviewGuideLink,
   setPartReviewGuideLink,
   setSlackSponsorshipNotificationSlackChannelId,
+  setAppreciationsSlackChannelId,
   getFinanceDelegates,
   setFinanceDelegates,
   setOrganizationPlatformLogoImage,
@@ -26,6 +27,7 @@ import {
   setActivationBufferDays
 } from '../apis/organizations.api';
 import { downloadGoogleImage } from '../apis/organizations.api';
+import { useToast } from './toasts.hooks';
 
 interface OrganizationProvider {
   organizationId: string;
@@ -301,6 +303,33 @@ export const useSetSlackSponsorshipNotificationChannelId = () => {
     {
       onSuccess: () => {
         queryClient.invalidateQueries(['organizations']);
+      }
+    }
+  );
+};
+
+/**
+ * Custom React Hook to set the Slack channel the bay dashboard's appreciations widget reads.
+ * Toasts whether it worked, so callers can use mutate.
+ */
+export const useSetAppreciationsSlackChannelId = () => {
+  const queryClient = useQueryClient();
+  const toast = useToast();
+  return useMutation<Organization, Error, string>(
+    ['organizations', 'appreciations-channel'],
+    async (channelId: string) => {
+      const { data } = await setAppreciationsSlackChannelId({ channelId });
+      return data;
+    },
+    {
+      onSuccess: () => {
+        queryClient.invalidateQueries(['organizations']);
+        // the Admin Tools preview's appreciations widget reads the new channel
+        queryClient.invalidateQueries(['bay-dashboard']);
+        toast.success('Successfully updated the appreciations channel ID. The TV display has been updated.');
+      },
+      onError: (error) => {
+        toast.error(error.message);
       }
     }
   );
