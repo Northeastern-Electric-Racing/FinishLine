@@ -5,6 +5,7 @@
 
 import {
   addWeeksToDate,
+  BaseDateMarker,
   BaseProject,
   BaseUser,
   BaseWbsElement,
@@ -15,7 +16,6 @@ import {
   isWorkPackage,
   ProjectGanttItem,
   RetrospectiveProject,
-  RetrospectiveWorkPackage,
   TaskPriority,
   TaskStatus,
   TeamPreview,
@@ -27,6 +27,24 @@ import {
 } from 'shared';
 import { fullNamePipe, projectWbsPipe } from './pipes';
 import dayjs from 'dayjs';
+import {
+  addDays,
+  addMonths,
+  addWeeks,
+  addYears,
+  differenceInCalendarDays,
+  eachDayOfInterval,
+  eachMonthOfInterval,
+  eachWeekOfInterval,
+  eachYearOfInterval,
+  format,
+  Interval,
+  isSameDay,
+  startOfDay,
+  startOfISOWeek,
+  startOfMonth,
+  startOfYear
+} from 'date-fns';
 import { deepOrange, green, grey, indigo, orange, pink } from '@mui/material/colors';
 import { ReactNode, useEffect, useMemo } from 'react';
 import { v4 as uuidv4 } from 'uuid';
@@ -36,8 +54,6 @@ import { useHistory } from 'react-router-dom';
 import { useQuery } from '../hooks/utils.hooks';
 
 export const NO_TEAM = 'No Team';
-
-export const GANTT_CHART_GAP_SIZE = '0.75rem';
 
 // Gantt-specific task type for local state management (before API calls)
 export interface GanttTaskCreate {
@@ -53,7 +69,413 @@ export interface GanttTaskCreate {
   assigneeIds: string[]; // Just the IDs, not full user objects
 }
 
-export const GANTT_CHART_CELL_SIZE = '2.375rem';
+// Placeholder width of the chart's visible area, until the container width is measured live
+export const GANTT_CHART_VIEWPORT_WIDTH_PX = 1300;
+
+// Narrowest an element is drawn in any window, so short elements stay visible and clickable
+export const GANTT_MIN_ELEMENT_PX = 32;
+
+export enum GanttTimeUnit {
+  Day = 'DAY',
+  Week = 'WEEK',
+  Month = 'MONTH',
+  Year = 'YEAR'
+}
+
+export enum GanttTimeWindow {
+  Week = 'WEEK',
+  Month = 'MONTH',
+  HalfYear = 'HALF_YEAR',
+  Year = 'YEAR'
+}
+
+export interface GanttTimeWindowConfig {
+  label: string;
+  visibleSpan: { unit: GanttTimeUnit; amount: number };
+  columnUnit: GanttTimeUnit; // bottom header row, highlighted unit, and grid lines
+  headerGroupUnit: GanttTimeUnit; // top header row labels
+  showTasks: boolean;
+  columnLabelIsRange?: boolean; // label each column with the days it covers instead of the day it starts on
+}
+
+export const GANTT_TIME_WINDOWS: Record<GanttTimeWindow, GanttTimeWindowConfig> = {
+  [GanttTimeWindow.Week]: {
+    label: 'Week',
+    visibleSpan: { unit: GanttTimeUnit.Week, amount: 2 },
+    columnUnit: GanttTimeUnit.Day,
+    headerGroupUnit: GanttTimeUnit.Month,
+    showTasks: true
+  },
+  [GanttTimeWindow.Month]: {
+    label: 'Month',
+    visibleSpan: { unit: GanttTimeUnit.Month, amount: 2 },
+    columnUnit: GanttTimeUnit.Week,
+    headerGroupUnit: GanttTimeUnit.Month,
+    showTasks: true,
+    // week columns are wide enough here for a range, but not in Half Year
+    columnLabelIsRange: true
+  },
+  [GanttTimeWindow.HalfYear]: {
+    label: 'Half Year',
+    visibleSpan: { unit: GanttTimeUnit.Month, amount: 8 },
+    columnUnit: GanttTimeUnit.Week,
+    headerGroupUnit: GanttTimeUnit.Month,
+    showTasks: true
+  },
+  [GanttTimeWindow.Year]: {
+    label: 'Year',
+    visibleSpan: { unit: GanttTimeUnit.Month, amount: 18 },
+    columnUnit: GanttTimeUnit.Month,
+    headerGroupUnit: GanttTimeUnit.Year,
+    showTasks: false
+  }
+};
+
+export const DEFAULT_GANTT_TIME_WINDOW = GanttTimeWindow.Month;
+
+interface GanttTimeUnitOps {
+  startOf: (date: Date) => Date; // start of the unit that the date falls in
+  add: (date: Date, amount: number) => Date;
+  eachInInterval: (interval: Interval) => Date[]; // start of every unit in the interval
+  nominalDays: number; // typical length, used to size the visible span
+  columnLabel: string; // date-fns format for a header cell when this unit is the column unit
+  groupLabel: string; // date-fns format for the top header row when this unit is the group unit
+}
+
+const GANTT_TIME_UNIT_OPS: Record<GanttTimeUnit, GanttTimeUnitOps> = {
+  [GanttTimeUnit.Day]: {
+    startOf: startOfDay,
+    add: addDays,
+    eachInInterval: (interval) => eachDayOfInterval(interval),
+    nominalDays: 1,
+    columnLabel: 'd',
+    groupLabel: 'MMM d'
+  },
+  [GanttTimeUnit.Week]: {
+    startOf: startOfISOWeek,
+    add: addWeeks,
+    eachInInterval: (interval) => eachWeekOfInterval(interval, { weekStartsOn: 1 }),
+    nominalDays: 7,
+    columnLabel: 'd', // day of the month the week starts on
+    groupLabel: 'MMM d'
+  },
+  [GanttTimeUnit.Month]: {
+    startOf: startOfMonth,
+    add: addMonths,
+    eachInInterval: (interval) => eachMonthOfInterval(interval),
+    nominalDays: 365.25 / 12,
+    columnLabel: 'MMM',
+    groupLabel: 'MMM y'
+  },
+  [GanttTimeUnit.Year]: {
+    startOf: startOfYear,
+    add: addYears,
+    eachInInterval: (interval) => eachYearOfInterval(interval),
+    nominalDays: 365.25,
+    columnLabel: 'y',
+    groupLabel: 'y'
+  }
+};
+
+// Edits snap to whole weeks in every window, since work package durations are stored in weeks
+export const GANTT_EDIT_SNAP_DAYS = 7;
+
+/**
+ * Returns the start date of every column between start and end, inclusive.
+ * The first column is the one containing start, even if start falls partway through it.
+ */
+export const getColumns = (start: Date, end: Date, unit: GanttTimeUnit): Date[] => {
+  const ops = GANTT_TIME_UNIT_OPS[unit];
+  return ops.eachInInterval({ start: ops.startOf(start), end });
+};
+
+/**
+ * Returns true if the given date falls in the same column as today (today's day, week, month, or year)
+ */
+export const isCurrentColumn = (date: Date, unit: GanttTimeUnit, today: Date = new Date()): boolean => {
+  const { startOf } = GANTT_TIME_UNIT_OPS[unit];
+  return isSameDay(startOf(date), startOf(today));
+};
+
+/**
+ * Returns the start of whichever column boundary is closest to the given date, used to snap dragged elements
+ */
+export const snapToColumn = (date: Date, unit: GanttTimeUnit): Date => {
+  const { startOf, add } = GANTT_TIME_UNIT_OPS[unit];
+  const columnStart = startOf(date);
+  const nextColumnStart = add(columnStart, 1);
+  return date.getTime() - columnStart.getTime() < nextColumnStart.getTime() - date.getTime() ? columnStart : nextColumnStart;
+};
+
+/**
+ * Returns the width of the column starting at columnStart, in pixels (month and year columns vary in length)
+ */
+export const getColumnWidthPx = (columnStart: Date, unit: GanttTimeUnit, pixelsPerDay: number) =>
+  differenceInCalendarDays(GANTT_TIME_UNIT_OPS[unit].add(columnStart, 1), columnStart) * pixelsPerDay;
+
+/**
+ * Returns how many pixels one day takes up in the given window, so that its visible span fills the viewport
+ */
+export const getPixelsPerDay = (timeWindow: GanttTimeWindow, viewportWidthPx: number = GANTT_CHART_VIEWPORT_WIDTH_PX) => {
+  const { visibleSpan } = GANTT_TIME_WINDOWS[timeWindow];
+  return viewportWidthPx / (visibleSpan.amount * GANTT_TIME_UNIT_OPS[visibleSpan.unit].nominalDays);
+};
+
+/**
+ * Returns the horizontal position of a date, in pixels from the start of the chart
+ */
+export const getDateOffsetPx = (date: Date, chartStart: Date, pixelsPerDay: number) =>
+  differenceInCalendarDays(date, chartStart) * pixelsPerDay;
+
+/**
+ * Returns the date an element's bar stops at, which is the day after its end when the end day itself is covered
+ */
+export const getDrawnEnd = (element: { end: Date; endIsInclusive?: boolean }) =>
+  element.endIsInclusive ? addDays(element.end, 1) : element.end;
+
+/**
+ * Returns the width of an element in pixels, never less than the minimum element width
+ */
+export const getElementWidthPx = (start: Date, end: Date, pixelsPerDay: number) =>
+  Math.max(differenceInCalendarDays(end, start) * pixelsPerDay, GANTT_MIN_ELEMENT_PX);
+
+/**
+ * Everything the chart needs to turn dates into pixels for the active window
+ */
+export interface GanttScale {
+  timeWindow: GanttTimeWindow;
+  start: Date; // start of the first column
+  end: Date; // end of the last column (exclusive)
+  columnUnit: GanttTimeUnit;
+  headerGroupUnit: GanttTimeUnit;
+  columns: Date[];
+  pixelsPerDay: number;
+  widthPx: number;
+}
+
+/**
+ * Builds the scale for a chart showing elements between dataStart and dataEnd.
+ * Pads one visible span on each side so there is always a full screen to scroll past the data,
+ * and lines the edges up with column boundaries.
+ */
+export const getGanttScale = (
+  dataStart: Date,
+  dataEnd: Date,
+  timeWindow: GanttTimeWindow,
+  viewportWidthPx: number = GANTT_CHART_VIEWPORT_WIDTH_PX
+): GanttScale => {
+  const { visibleSpan, columnUnit, headerGroupUnit } = GANTT_TIME_WINDOWS[timeWindow];
+  const columnOps = GANTT_TIME_UNIT_OPS[columnUnit];
+  const spanOps = GANTT_TIME_UNIT_OPS[visibleSpan.unit];
+
+  const start = columnOps.startOf(spanOps.add(dataStart, -visibleSpan.amount));
+  const end = columnOps.add(columnOps.startOf(spanOps.add(dataEnd, visibleSpan.amount)), 1);
+  const pixelsPerDay = getPixelsPerDay(timeWindow, viewportWidthPx);
+
+  return {
+    timeWindow,
+    start,
+    end,
+    columnUnit,
+    headerGroupUnit,
+    columns: getColumns(start, addDays(end, -1), columnUnit),
+    pixelsPerDay,
+    widthPx: differenceInCalendarDays(end, start) * pixelsPerDay
+  };
+};
+
+/**
+ * Returns where an element sits on the chart, in pixels, with the window's minimum width applied
+ * and anything outside the chart clipped off
+ */
+export const getElementPositionPx = (start: Date, end: Date, scale: GanttScale): { left: number; width: number } => {
+  const rawLeft = getDateOffsetPx(start, scale.start, scale.pixelsPerDay);
+  const rawRight = rawLeft + getElementWidthPx(start, end, scale.pixelsPerDay);
+  const left = Math.min(Math.max(rawLeft, 0), scale.widthPx);
+  const right = Math.min(Math.max(rawRight, 0), scale.widthPx);
+  return { left, width: right - left };
+};
+
+/**
+ * The pieces of a retrospective box's bottom edge, measured from the box's left edge: everywhere along the box that
+ * the element's current bar isn't directly underneath. Where the bar is, the bar itself closes the box
+ */
+export const getRetroBoxBottomEdges = (
+  box: { left: number; width: number },
+  bar: { left: number; width: number }
+): { left: number; width: number }[] => {
+  const boxRight = box.left + box.width;
+  const barRight = bar.left + bar.width;
+  const edges: { left: number; width: number }[] = [];
+
+  // before the bar starts
+  const beforeEnd = Math.min(boxRight, bar.left);
+  if (beforeEnd > box.left) edges.push({ left: 0, width: beforeEnd - box.left });
+
+  // after the bar ends
+  const afterStart = Math.max(box.left, barRight);
+  if (boxRight > afterStart) edges.push({ left: afterStart - box.left, width: boxRight - afterStart });
+
+  return edges;
+};
+
+/**
+ * The SVG path for a retrospective box's outline: the top and both sides, plus the bottom edges from
+ * getRetroBoxBottomEdges. Every corner where two drawn lines meet is rounded; a side with no bottom edge under it stops
+ * square, on top of the bar. Every bottom edge starts at the box's left corner or ends at its right one, so the outline
+ * is always one continuous line
+ */
+export const getRetroBoxOutlinePath = (
+  width: number,
+  height: number,
+  bottomEdges: { left: number; width: number }[],
+  radius: number
+): string => {
+  const r = Math.min(radius, width / 2, height / 2);
+  const leftEdge = bottomEdges.find((edge) => edge.left === 0);
+  // check for equality within half a pixel rather than exactly equal to account for rounding mismatch
+  const rightEdge = bottomEdges.find((edge) => Math.abs(edge.left + edge.width - width) < 0.5);
+  // a bottom corner is only as round as the edge leading into it is long
+  const leftR = leftEdge ? Math.min(r, leftEdge.width) : 0;
+  const rightR = rightEdge ? Math.min(r, rightEdge.width) : 0;
+  const isClosed = !!leftEdge && leftEdge === rightEdge;
+
+  const path: string[] = [];
+  // up the left side, starting from the end of the left bottom edge if there is one
+  if (leftEdge) {
+    path.push(`M ${isClosed ? width - rightR : leftEdge.width} ${height}`);
+    path.push(`L ${leftR} ${height}`, `A ${leftR} ${leftR} 0 0 1 0 ${height - leftR}`);
+  } else {
+    path.push(`M 0 ${height}`);
+  }
+  // across the top
+  path.push(`L 0 ${r}`, `A ${r} ${r} 0 0 1 ${r} 0`, `L ${width - r} 0`, `A ${r} ${r} 0 0 1 ${width} ${r}`);
+  // down the right side, finishing along the right bottom edge if there is one
+  if (rightEdge) {
+    path.push(`L ${width} ${height - rightR}`, `A ${rightR} ${rightR} 0 0 1 ${width - rightR} ${height}`);
+    if (!isClosed) path.push(`L ${rightEdge.left} ${height}`);
+  } else {
+    path.push(`L ${width} ${height}`);
+  }
+  return path.join(' ');
+};
+
+/**
+ * Returns the span of time covered by a group in the top header row, clipped to the chart
+ */
+export const getHeaderGroups = (scale: GanttScale): { start: Date; widthPx: number }[] =>
+  getColumns(scale.start, addDays(scale.end, -1), scale.headerGroupUnit).map((groupStart) => {
+    const start = groupStart < scale.start ? scale.start : groupStart;
+    const nextGroupStart = GANTT_TIME_UNIT_OPS[scale.headerGroupUnit].add(groupStart, 1);
+    const end = nextGroupStart > scale.end ? scale.end : nextGroupStart;
+    return { start, widthPx: differenceInCalendarDays(end, start) * scale.pixelsPerDay };
+  });
+
+export const formatColumnLabel = (columnStart: Date, unit: GanttTimeUnit, asRange = false) => {
+  const { columnLabel, add } = GANTT_TIME_UNIT_OPS[unit];
+  if (!asRange) return format(columnStart, columnLabel);
+  const lastDay = addDays(add(columnStart, 1), -1);
+  return `${format(columnStart, columnLabel)}–${format(lastDay, columnLabel)}`;
+};
+
+export const formatGroupLabel = (groupStart: Date, unit: GanttTimeUnit) =>
+  format(groupStart, GANTT_TIME_UNIT_OPS[unit].groupLabel);
+
+// date marker labels are cut off with an ellipsis past this width (about 25 characters)
+export const GANTT_MARKER_LABEL_MAX_WIDTH_PX = 200;
+// space between a marker line and its label
+export const GANTT_MARKER_LABEL_GAP_PX = 4;
+// height of one row of marker labels
+export const GANTT_MARKER_LABEL_ROW_HEIGHT_PX = 20;
+// rough width of one bold caption character, used to guess how wide a label is without measuring it
+const MARKER_LABEL_CHAR_WIDTH_PX = 7.5;
+// left and right padding inside a label
+const MARKER_LABEL_PADDING_PX = 8;
+
+/**
+ * A vertical line on the chart for one day's date markers, with where its labels go
+ */
+export interface GanttDateMarkerLine {
+  dayTime: number; // start of the marker's day, in ms
+  offsetPx: number; // center of the day, in pixels from the start of the chart
+  markers: BaseDateMarker[]; // every marker on this day; their labels stack
+  labelOnLeft: boolean; // true near the end of the chart, so labels don't run past the last column
+  row: number; // first label row this line's labels use, so they don't overlap nearby lines' labels
+}
+
+/**
+ * Returns a guess of how wide a marker's label is, in pixels, from the length of its name
+ */
+export const estimateMarkerLabelWidthPx = (name: string) =>
+  Math.min(name.length * MARKER_LABEL_CHAR_WIDTH_PX + MARKER_LABEL_PADDING_PX, GANTT_MARKER_LABEL_MAX_WIDTH_PX);
+
+/**
+ * Lays out the date markers on the chart: one line per day, labels flipped to the left near the end of the chart,
+ * and each line's labels pushed down to the first rows that don't overlap the labels of lines before it
+ */
+export const getDateMarkerLines = (dateMarkers: BaseDateMarker[], scale: GanttScale): GanttDateMarkerLine[] => {
+  const markersByDay = new Map<number, BaseDateMarker[]>();
+  dateMarkers.forEach((marker) => {
+    const day = startOfDay(marker.date);
+    if (day < scale.start || day >= scale.end) return;
+    markersByDay.set(day.getTime(), [...(markersByDay.get(day.getTime()) ?? []), marker]);
+  });
+
+  // the horizontal span and rows each placed line's labels take up
+  const placed: { left: number; right: number; firstRow: number; lastRow: number }[] = [];
+
+  return [...markersByDay.entries()]
+    .sort(([a], [b]) => a - b)
+    .map(([dayTime, markers]) => {
+      // centered on the day, like the today line
+      const offsetPx = getDateOffsetPx(new Date(dayTime), scale.start, scale.pixelsPerDay) + scale.pixelsPerDay / 2;
+      const labelOnLeft = scale.widthPx - offsetPx < GANTT_MARKER_LABEL_MAX_WIDTH_PX + GANTT_MARKER_LABEL_GAP_PX;
+      const labelWidth = Math.max(...markers.map((marker) => estimateMarkerLabelWidthPx(marker.name)));
+      const left = labelOnLeft ? offsetPx - GANTT_MARKER_LABEL_GAP_PX - labelWidth : offsetPx + GANTT_MARKER_LABEL_GAP_PX;
+      const right = left + labelWidth;
+
+      // lowest row where all of this line's stacked labels fit without touching an earlier line's labels
+      let row = 0;
+      const overlapsPlaced = (firstRow: number) =>
+        placed.some(
+          (other) =>
+            left < other.right + GANTT_MARKER_LABEL_GAP_PX &&
+            other.left < right + GANTT_MARKER_LABEL_GAP_PX &&
+            firstRow <= other.lastRow &&
+            other.firstRow <= firstRow + markers.length - 1
+        );
+      while (overlapsPlaced(row)) row++;
+
+      placed.push({ left, right, firstRow: row, lastRow: row + markers.length - 1 });
+      return { dayTime, offsetPx, markers, labelOnLeft, row };
+    });
+};
+
+/**
+ * Returns the earliest start and latest end of the given elements, or today for both if there are none
+ */
+export const getGanttDateBounds = (elements: { startDate: Date; endDate: Date }[]): { start: Date; end: Date } => {
+  if (elements.length === 0) {
+    const today = startOfDay(new Date());
+    return { start: today, end: today };
+  }
+  return elements.reduce(
+    (bounds, element) => ({
+      start: element.startDate < bounds.start ? element.startDate : bounds.start,
+      end: element.endDate > bounds.end ? element.endDate : bounds.end
+    }),
+    { start: elements[0].startDate, end: elements[0].endDate }
+  );
+};
+
+/**
+ * The dates each task's bar covers, so the chart's range can include them. A deadline is the last day the bar covers.
+ * Tasks with no deadline are drawn at their project's end, which the work packages already reach, so they're left out
+ */
+export const getTaskDateRanges = (tasks: GanttProjectTask[]): { startDate: Date; endDate: Date }[] =>
+  tasks.flatMap((task) =>
+    task.deadline ? [{ startDate: task.startDate ?? task.deadline, endDate: addDays(task.deadline, 1) }] : []
+  );
 
 export interface GanttCollection<E, T> {
   id: string;
@@ -100,6 +522,7 @@ interface GanttTaskData<T> {
   name: string;
   start: Date;
   end: Date;
+  endIsInclusive?: boolean; // end is the last day covered (task deadlines) rather than the day after
   blocking: GanttTaskData<T>[];
   children: GanttTaskData<T>[];
   events: GanttEvent[];
@@ -197,8 +620,6 @@ export const reviveRetrospectiveProject = (project: RetrospectiveProject): Retro
   ...project,
   startDate: reviveOptionalDate(project.startDate),
   endDate: reviveOptionalDate(project.endDate),
-  originalStartDate: reviveOptionalDate(project.originalStartDate),
-  originalEndDate: reviveOptionalDate(project.originalEndDate),
   workPackages: project.workPackages.map((workPackage) => ({
     ...reviveGanttWorkPackage(workPackage),
     originalStartDate: reviveDate(workPackage.originalStartDate)
@@ -452,6 +873,7 @@ export const transformTaskToGanttTask = <T extends GanttProjectTask>(task: T, en
     name: task.title,
     start: new Date(task.startDate?.valueOf() ?? task.deadline?.valueOf() ?? end),
     end: new Date(task.deadline?.valueOf() ?? end.valueOf()),
+    endIsInclusive: true,
 
     events: [],
     blocking: [],
@@ -538,33 +960,41 @@ export const transformProjectToGanttTask = (
   };
 };
 
-// a retrospective project's work package rows are dependency trees starting from its unblocked work packages
+// a retrospective project is the standard project bar, with the same rows and collapsed preview,
+// plus the original dates of the project and of each of its work packages
 export const transformRetrospectiveProjectToGanttTask = (
   project: RetrospectiveProject,
   hideTasks: boolean = false
 ): GanttTask<BaseWbsElement | GanttProjectTask> => {
-  return {
-    ...transformProjectToGanttTask(project, hideTasks),
-    children: project.workPackages
-      .filter((wp) => !wp.isBlocked)
-      .map((wp) => transformRetrospectiveWorkPackageToGanttTask(wp, project.workPackages)),
-    retro: {
-      comparativeEnd: project.originalEndDate,
-      comparativeStart: project.originalStartDate
-    }
-  };
-};
+  const projectTask = transformProjectToGanttTask(project, hideTasks);
 
-export const transformRetrospectiveWorkPackageToGanttTask = (
-  workPackage: RetrospectiveWorkPackage,
-  allWorkPackages: RetrospectiveWorkPackage[]
-): GanttTask<RetrospectiveWorkPackage> => {
+  // each work package as it was originally scheduled
+  const originalWorkPackages = project.workPackages.map((wp) => ({
+    ...wp,
+    startDate: wp.originalStartDate,
+    endDate: addWeeksToDate(wp.originalStartDate, wp.originalDuration)
+  }));
+
+  // task rows have no original dates, so they're left as is
+  const addOriginalDates = (row: GanttTask<BaseWbsElement | GanttProjectTask>) => {
+    const workPackage = originalWorkPackages.find((wp) => wp.id === row.id);
+    if (!workPackage) return row;
+    return { ...row, retro: { comparativeStart: workPackage.startDate, comparativeEnd: workPackage.endDate } };
+  };
+
+  // the project's original span follows the same rule as its bar (its work packages and all its tasks, even hidden
+  // ones), using the work packages' original dates; tasks have no history, so they count at their current dates.
+  // A project without work packages has no schedule history, so it gets no bracket
+  const originalProject = { ...project, workPackages: originalWorkPackages };
+  const hasHistory = originalWorkPackages.length > 0;
+
   return {
-    ...transformWorkPackageToGanttTask(workPackage, allWorkPackages),
-    blocking: getBlockingGanttTasks(workPackage, allWorkPackages, transformRetrospectiveWorkPackageToGanttTask),
+    ...projectTask,
+    children: projectTask.children.map(addOriginalDates),
+    overlays: projectTask.overlays.map(addOriginalDates),
     retro: {
-      comparativeEnd: addWeeksToDate(workPackage.originalStartDate, workPackage.originalDuration),
-      comparativeStart: workPackage.originalStartDate
+      comparativeStart: hasHistory ? getProjectStartDate(originalProject) : undefined,
+      comparativeEnd: hasHistory ? getProjectEndDate(originalProject) : undefined
     }
   };
 };

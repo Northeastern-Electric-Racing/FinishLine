@@ -611,6 +611,12 @@ const executiveSummaryEditRecruitmentCycle = (id: string) => `${executiveSummary
 const executiveSummaryCompetitionDocumentsSummaryEdit = (id: string) =>
   `${executiveSummaryById(id)}/competition-documents-summary/edit`;
 
+/**************** Date Marker Endpoints ****************/
+const dateMarkers = () => `${API_URL}/date-markers`;
+const dateMarkersCreate = () => `${dateMarkers()}/create`;
+const dateMarkerEdit = (dateMarkerId: string) => `${dateMarkers()}/${dateMarkerId}/edit`;
+const dateMarkerDelete = (dateMarkerId: string) => `${dateMarkers()}/${dateMarkerId}/delete`;
+
 /**************** Bay Dashboard Endpoints ****************/
 const bayDashboard = () => `${API_URL}/bay-dashboard`;
 const bayDashboardEvents = (slug: string) => `${bayDashboard()}/${slug}/events`;
@@ -1080,6 +1086,11 @@ export const apiUrls = {
   executiveSummaryEditRecruitmentCycle,
   executiveSummaryNewMemberEvents,
   executiveSummaryEditNewMemberSignUps,
+
+  dateMarkers,
+  dateMarkersCreate,
+  dateMarkerEdit,
+  dateMarkerDelete,
 
   bayDashboardEvents,
   bayDashboardConfig,
