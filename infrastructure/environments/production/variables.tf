@@ -288,6 +288,13 @@ variable "admin_user_id" {
   default     = ""
 }
 
+variable "mbta_api_key" {
+  description = "MBTA V3 API key for the bay dashboard train widget"
+  type        = string
+  sensitive   = true
+  default     = ""
+}
+
 variable "slack_alerts_team_id" {
   description = "Slack workspace ID that CloudWatch alarm notifications are sent to (authorized once in the Amazon Q Developer in chat applications console)"
   type        = string

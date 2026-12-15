@@ -40,6 +40,8 @@ import { withRequestContext } from './src/utils/request-context.utils.js';
 import { logRequests } from './src/utils/request-logger.utils.js';
 import bayDashboardRouter from './src/routes/bay-dashboard.routes.js';
 import bayDashboardAdminRouter from './src/routes/bay-dashboard-admin.routes.js';
+import mbtaRouter from './src/routes/mbta.routes.js';
+import weatherRouter from './src/routes/weather.routes.js';
 
 const app = express();
 
@@ -105,6 +107,8 @@ app.use('/ics', icsRouter);
 
 // Bay TV can display the dashboard read-only with no one logged in
 app.use('/bay-dashboard', bayDashboardRouter);
+app.use('/mbta', mbtaRouter);
+app.use('/weather', weatherRouter);
 
 // API token routes — mounted before the JWT middleware so that per-user API tokens authenticate here
 // and ONLY here. Keeping this above the cookie middleware is what stops a token from reaching the

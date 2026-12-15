@@ -13,9 +13,12 @@ import {
   BayDashboardCountdownCreateArgs,
   BayDashboardSlotCreateArgs,
   dateToMidnightUTC,
+  PublicBayDashboardAppreciation,
   PublicBayDashboardCalendarEvent,
   PublicBayDashboardConfig,
-  PublicBayDashboardOverdueWorkPackage
+  PublicBayDashboardMbtaTrains,
+  PublicBayDashboardOverdueWorkPackage,
+  PublicBayDashboardWeather
 } from 'shared';
 import {
   bayDashboardConfigTransformer,
@@ -63,6 +66,35 @@ export const getBayDashboardCalendarEvents = (slug: string) => {
 export const getBayDashboardOverdueWorkPackages = (slug: string) => {
   return axios.get<PublicBayDashboardOverdueWorkPackage[]>(apiUrls.bayDashboardOverdueWorkPackages(slug), {
     transformResponse: (data) => JSON.parse(data).map(publicBayDashboardOverdueWorkPackageTransformer)
+  });
+};
+
+/**
+ * Fetches seconds until the next Green Line train at Northeastern University and Orange Line train at Ruggles,
+ * for the TV's MBTA widget. Consistent data for every organization.
+ */
+export const getMbtaNextTrains = () => {
+  return axios.get<PublicBayDashboardMbtaTrains>(apiUrls.mbtaNextTrains(), {
+    transformResponse: (data) => JSON.parse(data)
+  });
+};
+
+/**
+ * Gets the newest message in the appreciations Slack channel that the TV's appreciations widget shows for an organization
+ * @param slug the organization's slug
+ */
+export const getBayDashboardAppreciation = (slug: string) => {
+  return axios.get<PublicBayDashboardAppreciation | null>(apiUrls.bayDashboardAppreciation(slug), {
+    transformResponse: (data) => JSON.parse(data)
+  });
+};
+
+/**
+ * Gets the current temp and feels-like temp for the TV header. Same for every organization.
+ */
+export const getBayWeather = () => {
+  return axios.get<PublicBayDashboardWeather>(apiUrls.bayWeather(), {
+    transformResponse: (data) => JSON.parse(data)
   });
 };
 

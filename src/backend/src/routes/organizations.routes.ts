@@ -82,6 +82,13 @@ organizationRouter.post(
   OrganizationsController.setSlackSponsorshipNotificationsSlackId
 );
 
+organizationRouter.post(
+  '/appreciationsChannelId/set',
+  nonEmptyString(body('channelId')),
+  validateInputs,
+  OrganizationsController.setAppreciationsSlackChannelId
+);
+
 organizationRouter.get('/notification-channels', OrganizationsController.getNotificationChannels);
 
 organizationRouter.get('/finance-delegates', OrganizationsController.getFinanceDelegates);
