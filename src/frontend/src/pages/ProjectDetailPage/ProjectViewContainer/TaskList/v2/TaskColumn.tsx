@@ -164,6 +164,7 @@ export const TaskColumn = ({
                 <TaskCard
                   onDeleteTask={onDeleteTask}
                   onEditTask={onEditTask}
+                  onAddTask={onAddTask}
                   key={task.taskId}
                   task={task}
                   index={index}
