@@ -182,10 +182,12 @@ export const publicBayDashboardOverdueWorkPackageTransformer = (
  * projects whose end date has passed. A work package on a project shared by several teams counts for each of them.
  * @param team the team, with its head and the incomplete, non-deleted, already started work packages of its projects
  * @param now the time the overdue calculation is made against
+ * @param headPhotoUrl the head's Slack profile photo url, if one was found
  */
 export const publicBayDashboardTierListEntryTransformer = (
   team: Prisma.TeamGetPayload<BayDashboardTierListTeamQueryArgs>,
-  now: Date
+  now: Date,
+  headPhotoUrl?: string
 ): PublicBayDashboardTierListEntry => {
   const overdueCount = team.projects
     .flatMap((project) => project.workPackages)
@@ -193,7 +195,7 @@ export const publicBayDashboardTierListEntryTransformer = (
 
   return {
     teamName: team.teamName,
-    head: { firstName: team.head.firstName, lastName: team.head.lastName },
+    head: { firstName: team.head.firstName, lastName: team.head.lastName, photoUrl: headPhotoUrl },
     overdueCount,
     tier: getTier(overdueCount)
   };

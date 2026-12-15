@@ -176,7 +176,7 @@ export const BAY_DASHBOARD_TIER_THRESHOLDS: { tier: BayDashboardTier; maxOverdue
  */
 export interface PublicBayDashboardTierListEntry {
   teamName: string;
-  head: Pick<UserPreview, 'firstName' | 'lastName'>;
+  head: Pick<UserPreview, 'firstName' | 'lastName'> & { photoUrl?: string }; // photoUrl is the head's Slack profile photo
   overdueCount: number;
   tier: BayDashboardTier;
 }

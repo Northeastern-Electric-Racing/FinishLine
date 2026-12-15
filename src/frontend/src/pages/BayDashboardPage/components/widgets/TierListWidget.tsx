@@ -3,7 +3,7 @@
  * See the LICENSE file in the repository root folder for details.
  */
 
-import { Box, Stack, Typography } from '@mui/material';
+import { Avatar, Box, Stack, Typography } from '@mui/material';
 import { BAY_DASHBOARD_TIER_THRESHOLDS, BayDashboardTier, PublicBayDashboardTierListEntry } from 'shared';
 import LoadingIndicator from '../../../../components/LoadingIndicator';
 import NERWidget from '../../../../components/NERWidget';
@@ -65,17 +65,42 @@ const Tile: React.FC<{ size: string; children: React.ReactNode }> = ({ size, chi
   </Stack>
 );
 
-// TODO(#4715): show the head's Slack photo instead of their name
-const HeadTile: React.FC<{ entry: PublicBayDashboardTierListEntry; sizing: TileSizing }> = ({ entry, sizing }) => (
-  <Tile size={sizing.size}>
+const HeadName: React.FC<{ entry: PublicBayDashboardTierListEntry; sizing: TileSizing }> = ({ entry, sizing }) => (
+  <>
     <Typography noWrap sx={{ fontSize: sizing.nameFontSize, fontWeight: 'bold', lineHeight: 1.2, maxWidth: '100%' }}>
       {entry.head.firstName}
     </Typography>
     <Typography noWrap sx={{ fontSize: sizing.nameFontSize, fontWeight: 'bold', lineHeight: 1.2, maxWidth: '100%' }}>
       {entry.head.lastName}
     </Typography>
-  </Tile>
+  </>
 );
+
+// the head's Slack photo; their name shows instead when they have no photo or it fails to load
+const HeadTile: React.FC<{ entry: PublicBayDashboardTierListEntry; sizing: TileSizing }> = ({ entry, sizing }) => {
+  const { photoUrl, firstName, lastName } = entry.head;
+  if (!photoUrl) {
+    return (
+      <Tile size={sizing.size}>
+        <HeadName entry={entry} sizing={sizing} />
+      </Tile>
+    );
+  }
+
+  return (
+    <Avatar
+      variant="square"
+      src={photoUrl}
+      alt={`${firstName} ${lastName}`}
+      sx={{ width: sizing.size, height: sizing.size, flexShrink: 0, bgcolor: '#000000', color: 'white' }}
+    >
+      {/* only shows if the photo fails to load */}
+      <Stack sx={{ alignItems: 'center', maxWidth: '100%', p: '0.8cqw', boxSizing: 'border-box', textAlign: 'center' }}>
+        <HeadName entry={entry} sizing={sizing} />
+      </Stack>
+    </Avatar>
+  );
+};
 
 const TierBand: React.FC<{ style: (typeof TIER_STYLES)[number]; entries: PublicBayDashboardTierListEntry[] }> = ({
   style,
