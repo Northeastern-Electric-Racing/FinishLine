@@ -22,6 +22,7 @@ import {
   createBayDashboardCountdown,
   deleteBayDashboardCountdown,
   editBayDashboardCountdown,
+  editBayDashboardRotation,
   getAvailableBayDashboardWidgets,
   getBayDashboardCalendarEvents,
   getBayDashboardConfig,
@@ -127,6 +128,30 @@ export const useGetBayDashboardRotations = () => {
     const { data } = await getBayDashboardRotations();
     return data;
   });
+};
+
+/**
+ * Custom React Hook to edit how long a widget size stays on the TV before rotating.
+ */
+export const useEditBayDashboardRotation = () => {
+  const queryClient = useQueryClient();
+  const toast = useToast();
+  return useMutation<BayDashboardRotation, Error, BayDashboardRotation>(
+    ['bay-dashboard', 'admin', 'rotation', 'edit'],
+    async ({ size, rotationSeconds }) => {
+      const { data } = await editBayDashboardRotation(size, rotationSeconds);
+      return data;
+    },
+    {
+      onSuccess: () => {
+        queryClient.invalidateQueries(['bay-dashboard', 'admin', 'rotations']);
+        toast.success('Successfully updated rotation duration. The TV display has been updated.');
+      },
+      onError: (error) => {
+        toast.error(error.message);
+      }
+    }
+  );
 };
 
 /**
