@@ -403,6 +403,7 @@ const organizationsSetWorkspaceId = () => `${organizations()}/workspaceId/set`;
 const organizationsGetPartReviewGuideLink = () => `${organizations()}/part-review-guide-link/get`;
 const organizationsSetPartReviewGuideLink = () => `${organizations()}/part-review-guide-link/set`;
 const organizationsSetSlackSponsorshipNotificationChannelId = () => `${organizations()}/sponsorshipChannelId/set`;
+const organizationsSetAppreciationsSlackChannelId = () => `${organizations()}/appreciationsChannelId/set`;
 const organizationsFinanceDelegates = () => `${organizations()}/finance-delegates`;
 const organizationsSetFinanceDelegates = () => `${organizationsFinanceDelegates()}/set`;
 const organizationsNotificationChannels = () => `${organizations()}/notification-channels`;
@@ -608,6 +609,9 @@ const bayDashboardCountdowns = (slug: string) => `${bayDashboard()}/${slug}/coun
 const bayDashboardCalendar = (slug: string) => `${bayDashboard()}/${slug}/calendar`;
 const bayDashboardOverdueWorkPackages = (slug: string) => `${bayDashboard()}/${slug}/overdue-work-packages`;
 const mbtaNextTrains = () => `${API_URL}/mbta/next-trains`;
+const bayDashboardAppreciation = (slug: string) => `${bayDashboard()}/${slug}/appreciation`;
+const bayWeather = () => `${API_URL}/weather`;
+const bayDashboardTierList = (slug: string) => `${bayDashboard()}/${slug}/tier-list`;
 const bayDashboardAdmin = () => `${bayDashboard()}/admin`;
 const bayDashboardAdminWidgets = () => `${bayDashboardAdmin()}/widgets`;
 const bayDashboardAdminSave = () => `${bayDashboardAdmin()}/save`;
@@ -911,6 +915,7 @@ export const apiUrls = {
   organizationsGetPartReviewGuideLink,
   organizationsSetPartReviewGuideLink,
   organizationsSetSlackSponsorshipNotificationChannelId,
+  organizationsSetAppreciationsSlackChannelId,
   organizationsFinanceDelegates,
   organizationsSetFinanceDelegates,
   organizationsNotificationChannels,
@@ -1071,6 +1076,9 @@ export const apiUrls = {
   bayDashboardCalendar,
   bayDashboardOverdueWorkPackages,
   mbtaNextTrains,
+  bayDashboardAppreciation,
+  bayWeather,
+  bayDashboardTierList,
   bayDashboardAdmin,
   bayDashboardRotationSettings,
   bayDashboardAdminRotationEdit,

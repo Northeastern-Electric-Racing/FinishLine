@@ -64,6 +64,22 @@ export default class BayDashboardController {
   }
 
   /**
+   * Returns the newest message in the organization's appreciations Slack channel for the TV's appreciations widget,
+   * or null if there isn't one.
+   */
+  static async getBayDashboardAppreciation(req: Request, res: Response, next: NextFunction) {
+    try {
+      const { slug } = req.params as Record<string, string>;
+
+      const appreciation = await BayDashboardService.getBayDashboardAppreciation(slug);
+
+      res.status(200).json(appreciation);
+    } catch (error: unknown) {
+      next(error);
+    }
+  }
+
+  /**
    * Returns each active team's head ranked by their team's overdue work package count for the TV's tier list widget.
    */
   static async getBayDashboardTierList(req: Request, res: Response, next: NextFunction) {

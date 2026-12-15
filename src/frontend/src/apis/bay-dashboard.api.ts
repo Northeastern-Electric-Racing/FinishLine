@@ -14,10 +14,13 @@ import {
   BayDashboardSlotCreateArgs,
   BayDashboardWidgetSize,
   dateToMidnightUTC,
+  PublicBayDashboardAppreciation,
   PublicBayDashboardCalendarEvent,
   PublicBayDashboardConfig,
   PublicBayDashboardMbtaTrains,
-  PublicBayDashboardOverdueWorkPackage
+  PublicBayDashboardOverdueWorkPackage,
+  PublicBayDashboardWeather,
+  PublicBayDashboardTierListEntry
 } from 'shared';
 import {
   bayDashboardConfigTransformer,
@@ -74,6 +77,35 @@ export const getBayDashboardOverdueWorkPackages = (slug: string) => {
  */
 export const getMbtaNextTrains = () => {
   return axios.get<PublicBayDashboardMbtaTrains>(apiUrls.mbtaNextTrains(), {
+    transformResponse: (data) => JSON.parse(data)
+  });
+};
+
+/**
+ * Gets the newest message in the appreciations Slack channel that the TV's appreciations widget shows for an organization
+ * @param slug the organization's slug
+ */
+export const getBayDashboardAppreciation = (slug: string) => {
+  return axios.get<PublicBayDashboardAppreciation | null>(apiUrls.bayDashboardAppreciation(slug), {
+    transformResponse: (data) => JSON.parse(data)
+  });
+};
+
+/**
+ * Gets the current temp and feels-like temp for the TV header. Same for every organization.
+ */
+export const getBayWeather = () => {
+  return axios.get<PublicBayDashboardWeather>(apiUrls.bayWeather(), {
+    transformResponse: (data) => JSON.parse(data)
+  });
+};
+
+/**
+ * Gets each active team's head ranked by their team's overdue work package count, for the TV's tier list widget
+ * @param slug the organization's slug
+ */
+export const getBayDashboardTierList = (slug: string) => {
+  return axios.get<PublicBayDashboardTierListEntry[]>(apiUrls.bayDashboardTierList(slug), {
     transformResponse: (data) => JSON.parse(data)
   });
 };
