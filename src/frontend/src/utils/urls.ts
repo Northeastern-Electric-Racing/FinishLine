@@ -151,7 +151,6 @@ const changeRequestsCreate = () => `${changeRequests()}/new`;
 const changeRequestsCreateActivation = () => `${changeRequestsCreate()}/activation`;
 const changeRequestsCreateStageGate = () => `${changeRequestsCreate()}/stage-gate`;
 const changeRequestsCreateBudget = () => `${changeRequestsCreate()}/budget`;
-const changeRequestsCreateLeadership = () => `${changeRequestsCreate()}/leadership`;
 const changeRequestsCreateStandard = () => `${changeRequestsCreate()}/standard`;
 const changeRequestCreateProposeSolution = () => `${changeRequestsCreate()}/proposed-solution`;
 const changeRequestRequestReviewer = (id: string) => changeRequestsById(id) + '/request-review';
@@ -386,6 +385,8 @@ const projectTemplatesCreate = () => `${projectTemplates()}/create`;
 /******************* Organizations Endpoints ********************/
 const organizations = () => `${API_URL}/organizations`;
 const currentOrganization = () => `${organizations()}/current`;
+const organizationApiToken = () => `${organizations()}/api-token`;
+const generateOrganizationApiToken = () => `${organizationApiToken()}/generate`;
 const organizationsUsefulLinks = () => `${organizations()}/useful-links`;
 const organizationsSetUsefulLinks = () => `${organizationsUsefulLinks()}/set`;
 const organizationsUpdateContacts = () => `${organizations()}/contacts/set`;
@@ -403,6 +404,7 @@ const organizationsSetWorkspaceId = () => `${organizations()}/workspaceId/set`;
 const organizationsGetPartReviewGuideLink = () => `${organizations()}/part-review-guide-link/get`;
 const organizationsSetPartReviewGuideLink = () => `${organizations()}/part-review-guide-link/set`;
 const organizationsSetSlackSponsorshipNotificationChannelId = () => `${organizations()}/sponsorshipChannelId/set`;
+const organizationsSetAppreciationsSlackChannelId = () => `${organizations()}/appreciationsChannelId/set`;
 const organizationsFinanceDelegates = () => `${organizations()}/finance-delegates`;
 const organizationsSetFinanceDelegates = () => `${organizationsFinanceDelegates()}/set`;
 const organizationsNotificationChannels = () => `${organizations()}/notification-channels`;
@@ -607,12 +609,17 @@ const bayDashboardConfig = (slug: string) => `${bayDashboard()}/${slug}/config`;
 const bayDashboardCountdowns = (slug: string) => `${bayDashboard()}/${slug}/countdowns`;
 const bayDashboardCalendar = (slug: string) => `${bayDashboard()}/${slug}/calendar`;
 const bayDashboardOverdueWorkPackages = (slug: string) => `${bayDashboard()}/${slug}/overdue-work-packages`;
+const mbtaNextTrains = () => `${API_URL}/mbta/next-trains`;
+const bayDashboardAppreciation = (slug: string) => `${bayDashboard()}/${slug}/appreciation`;
+const bayWeather = () => `${API_URL}/weather`;
+const bayDashboardTierList = (slug: string) => `${bayDashboard()}/${slug}/tier-list`;
 const bayDashboardAdmin = () => `${bayDashboard()}/admin`;
 const bayDashboardAdminWidgets = () => `${bayDashboardAdmin()}/widgets`;
 const bayDashboardAdminSave = () => `${bayDashboardAdmin()}/save`;
 const bayDashboardAdminCountdownCreate = () => `${bayDashboardAdmin()}/countdown/create`;
 const bayDashboardAdminCountdownDelete = (countdownId: string) => `${bayDashboardAdmin()}/countdown/${countdownId}/delete`;
 const bayDashboardCountdownEdit = (countdownId: string) => `${bayDashboardAdmin()}/countdown/${countdownId}/edit`;
+const bayDashboardRotationSettings = () => `${bayDashboardAdmin()}/rotation-settings`;
 
 /**************** Other Endpoints ****************/
 const version = () => `https://api.github.com/repos/Northeastern-Electric-Racing/FinishLine/releases/latest`;
@@ -734,7 +741,6 @@ export const apiUrls = {
   changeRequestsCreateActivation,
   changeRequestsCreateStageGate,
   changeRequestsCreateBudget,
-  changeRequestsCreateLeadership,
   changeRequestsCreateStandard,
   changeRequestCreateProposeSolution,
   changeRequestRequestReviewer,
@@ -891,6 +897,8 @@ export const apiUrls = {
   projectTemplatesCreate,
 
   currentOrganization,
+  organizationApiToken,
+  generateOrganizationApiToken,
   organizationsUsefulLinks,
   organizationsSetUsefulLinks,
   organizationsUpdateContacts,
@@ -908,6 +916,7 @@ export const apiUrls = {
   organizationsGetPartReviewGuideLink,
   organizationsSetPartReviewGuideLink,
   organizationsSetSlackSponsorshipNotificationChannelId,
+  organizationsSetAppreciationsSlackChannelId,
   organizationsFinanceDelegates,
   organizationsSetFinanceDelegates,
   organizationsNotificationChannels,
@@ -1067,7 +1076,12 @@ export const apiUrls = {
   bayDashboardCountdowns,
   bayDashboardCalendar,
   bayDashboardOverdueWorkPackages,
+  mbtaNextTrains,
+  bayDashboardAppreciation,
+  bayWeather,
+  bayDashboardTierList,
   bayDashboardAdmin,
+  bayDashboardRotationSettings,
   bayDashboardCountdownEdit,
   bayDashboardAdminWidgets,
   bayDashboardAdminSave,

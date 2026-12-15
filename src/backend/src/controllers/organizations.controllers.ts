@@ -1,12 +1,32 @@
 import { NextFunction, Request, Response } from 'express';
 import OrganizationsService from '../services/organizations.services.js';
+import ApiTokenService from '../services/api-tokens.services.js';
 import { HttpException } from '../utils/errors.utils.js';
+import { broadcastBayDashboardUpdate } from '../utils/bay-dashboard-events.utils.js';
 
 export default class OrganizationsController {
   static async getCurrentOrganization(req: Request, res: Response, next: NextFunction) {
     try {
       const organization = await OrganizationsService.getCurrentOrganization(req.organization.organizationId);
       res.status(200).json(organization);
+    } catch (error: unknown) {
+      next(error);
+    }
+  }
+
+  static async hasOrganizationApiToken(req: Request, res: Response, next: NextFunction) {
+    try {
+      const hasApiToken = await ApiTokenService.hasOrganizationApiToken(req.currentUser, req.organization);
+      res.status(200).json(hasApiToken);
+    } catch (error: unknown) {
+      next(error);
+    }
+  }
+
+  static async generateOrganizationApiToken(req: Request, res: Response, next: NextFunction) {
+    try {
+      const token = await ApiTokenService.generateOrganizationApiToken(req.currentUser, req.organization);
+      res.status(200).json({ token });
     } catch (error: unknown) {
       next(error);
     }
@@ -209,6 +229,23 @@ export default class OrganizationsController {
         req.currentUser,
         req.organization.organizationId
       );
+      res.status(200).json(updatedOrg);
+    } catch (error: unknown) {
+      next(error);
+    }
+  }
+
+  static async setAppreciationsSlackChannelId(req: Request, res: Response, next: NextFunction) {
+    try {
+      const { channelId } = req.body;
+
+      const updatedOrg = await OrganizationsService.setAppreciationsSlackChannelId(
+        channelId,
+        req.currentUser,
+        req.organization.organizationId
+      );
+      // the TV's appreciations widget switches to the new channel without a refresh
+      broadcastBayDashboardUpdate(updatedOrg.slug);
       res.status(200).json(updatedOrg);
     } catch (error: unknown) {
       next(error);

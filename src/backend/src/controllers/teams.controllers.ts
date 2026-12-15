@@ -1,5 +1,6 @@
 import { NextFunction, Request, Response } from 'express';
 import TeamsService from '../services/teams.services.js';
+import { broadcastBayDashboardUpdate } from '../utils/bay-dashboard-events.utils.js';
 import { HttpException } from '../utils/errors.utils.js';
 
 export default class TeamsController {
@@ -122,6 +123,8 @@ export default class TeamsController {
       const { teamId } = req.params as Record<string, string>;
 
       const team = await TeamsService.setTeamHead(req.currentUser, teamId, userId, req.organization);
+      broadcastBayDashboardUpdate(req.organization.slug);
+
       res.status(200).json(team);
     } catch (error: unknown) {
       next(error);
@@ -141,6 +144,8 @@ export default class TeamsController {
         isFinanceTeam,
         req.organization
       );
+      broadcastBayDashboardUpdate(req.organization.slug);
+
       res.status(200).json(team);
     } catch (error: unknown) {
       next(error);
@@ -213,6 +218,8 @@ export default class TeamsController {
       const { teamId } = req.params as Record<string, string>;
 
       await TeamsService.deleteTeam(req.currentUser, teamId, req.organization);
+      broadcastBayDashboardUpdate(req.organization.slug);
+
       res.status(204).json({ message: `Successfully deleted team with id ${teamId}` });
     } catch (error: unknown) {
       next(error);
@@ -224,6 +231,8 @@ export default class TeamsController {
       const { teamId } = req.params as Record<string, string>;
 
       const archivedTeam = await TeamsService.archiveTeam(req.currentUser, teamId, req.organization);
+      broadcastBayDashboardUpdate(req.organization.slug);
+
       res.status(200).json(archivedTeam);
     } catch (error: unknown) {
       next(error);

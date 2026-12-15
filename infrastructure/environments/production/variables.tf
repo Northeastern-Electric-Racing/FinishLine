@@ -35,7 +35,7 @@ variable "vpc_cidr" {
 variable "rds_instance_class" {
   description = "RDS instance class"
   type        = string
-  default     = "db.t4g.medium"
+  default     = "db.t4g.small"
 }
 
 variable "rds_allocated_storage" {
@@ -285,6 +285,13 @@ variable "user_email" {
 variable "admin_user_id" {
   description = "Admin user ID"
   type        = string
+  default     = ""
+}
+
+variable "mbta_api_key" {
+  description = "MBTA V3 API key for the bay dashboard train widget"
+  type        = string
+  sensitive   = true
   default     = ""
 }
 

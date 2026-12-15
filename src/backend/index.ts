@@ -40,6 +40,8 @@ import { withRequestContext } from './src/utils/request-context.utils.js';
 import { logRequests } from './src/utils/request-logger.utils.js';
 import bayDashboardRouter from './src/routes/bay-dashboard.routes.js';
 import bayDashboardAdminRouter from './src/routes/bay-dashboard-admin.routes.js';
+import mbtaRouter from './src/routes/mbta.routes.js';
+import weatherRouter from './src/routes/weather.routes.js';
 
 const app = express();
 
@@ -105,6 +107,8 @@ app.use('/ics', icsRouter);
 
 // Bay TV can display the dashboard read-only with no one logged in
 app.use('/bay-dashboard', bayDashboardRouter);
+app.use('/mbta', mbtaRouter);
+app.use('/weather', weatherRouter);
 
 // API token routes — mounted before the JWT middleware so that per-user API tokens authenticate here
 // and ONLY here. Keeping this above the cookie middleware is what stops a token from reaching the
@@ -112,10 +116,12 @@ app.use('/bay-dashboard', bayDashboardRouter);
 app.use('/agent', agentRouter);
 
 // The MCP endpoint, authenticated with the same per-user API tokens. JSON-RPC requires POST, so it
-// cannot sit behind the readOnlyGuard the /agent router uses and is mounted separately; registering
-// every tool through registerReadOnlyTool in src/mcp/tools.ts is what keeps it read only instead.
+// cannot sit behind the readOnlyGuard the /agent router uses and is mounted separately. Its tools are
+// registered per domain in src/mcp; tools that change data use registerWriteTool, and the services
+// they call do the permission checks. getCurrentCar runs after requireApiToken, since it needs the
+// organization, and scopes car specific tools to the carid header the same way the app does.
 // The handler is async, so its rejections are forwarded to the error handler rather than dropped.
-app.all('/mcp', requireApiToken, attachAuthInfo, (req, res, next) => {
+app.all('/mcp', requireApiToken, getCurrentCar, attachAuthInfo, (req, res, next) => {
   mcpNodeHandler(req, res, req.body).catch(next);
 });
 

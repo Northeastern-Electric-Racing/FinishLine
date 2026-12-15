@@ -5,7 +5,7 @@ import {
   Link,
   ProjectDetail,
   ProjectProposedChanges,
-  TeamPreview,
+  TeamNamePreview,
   User,
   WbsElementStatus,
   WbsNumber,
@@ -22,7 +22,7 @@ export type ProposedChangeValue =
   | number
   | string[]
   | User
-  | TeamPreview[]
+  | TeamNamePreview[]
   | DescriptionBullet[]
   | Link[]
   | Date
@@ -74,7 +74,7 @@ export const changeBulletDetailText = (changeBullet: ChangeBullet): string | str
   if (typeof testVal === 'string') {
     return detail as string[];
   } else if ('teamName' in testVal) {
-    return (detail as TeamPreview[]).map((team) => team.teamName);
+    return (detail as TeamNamePreview[]).map((team) => team.teamName);
   } else if ('detail' in testVal && 'type' in testVal) {
     return (detail as DescriptionBullet[]).map((bullet) => bullet.detail);
   } else if ('carNumber' in testVal) {

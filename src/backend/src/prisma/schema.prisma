@@ -13,7 +13,7 @@ generator client {
 }
 
 enum CR_Type {
-  LEADERSHIP
+  NON_MEANINGFUL
   STAGE_GATE
   ACTIVATION
   BUDGET
@@ -348,8 +348,6 @@ model User {
   deniedEvents                            Event[]                              @relation(name: "deniedEventAttendee")
   deletedDocuments                        Document[]                           @relation(name: "deletedDocuments")
   createdDocuments                        Document[]                           @relation(name: "documentsCreatedBy")
-  leadershipCrAsLead                      Leadership_CR[]                      @relation(name: "leadershipCrLead")
-  leadershipCrAsManager                   Leadership_CR[]                      @relation(name: "leadershipCrManager")
   prospectiveSponsorsContacted            Prospective_Sponsor[]                @relation(name: "prospectiveSponsorContactor")
   createdMeetingAttendances               Meeting_Attendance[]                 @relation(name: "meetingAttendanceCreated")
   attendedMeetingAttendances              Meeting_Attendance[]                 @relation(name: "meetingAttendees")
@@ -361,6 +359,8 @@ model User {
   createdBayDashboardConfigs              Bay_Dashboard_Config[]               @relation(name: "bayDashboardConfigCreator")
   createdBayDashboardCountdowns           Bay_Dashboard_Countdown[]            @relation(name: "bayDashboardCountdownCreator")
   deletedBayDashboardCountdowns           Bay_Dashboard_Countdown[]            @relation(name: "bayDashboardCountdownDeleter")
+  createdBayDashboardRotations            Bay_Dashboard_Rotation[]             @relation(name: "bayDashboardRotationCreator")
+  deletedBayDashboardRotations            Bay_Dashboard_Rotation[]             @relation(name: "bayDashboardRotationDeleter")
 }
 
 model Role {
@@ -471,13 +471,13 @@ model Change_Request {
   stageGateChangeRequest   Stage_Gate_CR?
   activationChangeRequest  Activation_CR?
   budgetChangeRequest      Budget_CR?
-  leadershipChangeRequest  Leadership_CR?
   notificationSlackThreads Message_Info[]
   wbsProposedChangesId     String?                             @unique
   wbsProposedChanges       Wbs_Proposed_Changes?               @relation("wbsProposedChanges", fields: [wbsProposedChangesId], references: [wbsProposedChangesId])
   snapshotBlockingCount    Int?
   snapshotStartDate        DateTime?                           @db.Date
   snapshotDuration         Int?
+  snapshotBudget           Int?
 
   @@unique([identifier, organizationId], name: "uniqueChangeRequest")
   @@index([reviewerId])
@@ -530,18 +530,6 @@ model Budget_CR {
   changeRequestId String         @unique
   changeRequest   Change_Request @relation(fields: [changeRequestId], references: [crId])
   proposedBudget  Int
-
-  @@index([changeRequestId])
-}
-
-model Leadership_CR {
-  leadershipCrId  String         @id @default(uuid())
-  changeRequestId String         @unique
-  changeRequest   Change_Request @relation(fields: [changeRequestId], references: [crId])
-  leadId          String?
-  lead            User?          @relation(name: "leadershipCrLead", fields: [leadId], references: [userId])
-  managerId       String?
-  manager         User?          @relation(name: "leadershipCrManager", fields: [managerId], references: [userId])
 
   @@index([changeRequestId])
 }
@@ -1199,6 +1187,7 @@ model Schedule_Slot {
 
   @@index([endTime])
   @@index([startTime])
+  @@index([eventId])
 }
 
 enum Conflict_Status {
@@ -1473,6 +1462,7 @@ model Organization {
   dateDeleted                            DateTime?
   userDeletedId                          String?
   userDeleted                            User?     @relation(fields: [userDeletedId], references: [userId], name: "organizationDeleter")
+  apiTokenHash                           String?   @unique
   treasurerId                            String?
   treasurer                              User?     @relation(name: "treasurer", fields: [treasurerId], references: [userId])
   advisor                                User?     @relation(name: "advisor", fields: [advisorId], references: [userId])
@@ -1485,6 +1475,7 @@ model Organization {
   partReviewSampleImageId                String?
   partReviewGuideLink                    String?
   sponsorshipNotificationsSlackChannelId String?
+  appreciationsSlackChannelId            String?
   platformDescription                    String    @default("")
   platformLogoImageId                    String?
   activationBufferDays                   Int       @default(7)
@@ -1535,6 +1526,7 @@ model Organization {
   dashboards               Dashboard[]
   bayDashboardConfigs      Bay_Dashboard_Config[]
   bayDashboardCountdowns   Bay_Dashboard_Countdown[]
+  bayDashboardRotations    Bay_Dashboard_Rotation[]
 }
 
 model Dashboard {
@@ -2162,13 +2154,28 @@ model Bay_Dashboard_Slot {
   size                 Bay_Dashboard_Widget_Size
   // 0 = left large, 1 = right medium, 2 = right small
   position             Int
-  rotationSeconds      Int                       @default(30)
   widgets              Bay_Dashboard_Widget[]
   bayDashboardConfigId String
   bayDashboardConfig   Bay_Dashboard_Config      @relation(fields: [bayDashboardConfigId], references: [bayDashboardConfigId], onDelete: Cascade)
 
   @@unique([bayDashboardConfigId, position])
   @@index([bayDashboardConfigId])
+}
+
+model Bay_Dashboard_Rotation {
+  bayDashboardRotationId String                    @id @default(uuid())
+  size                   Bay_Dashboard_Widget_Size
+  rotationSeconds        Int                       @default(30)
+  dateCreated            DateTime                  @default(now())
+  dateDeleted            DateTime?
+  userCreated            User                      @relation(fields: [userCreatedId], references: [userId], name: "bayDashboardRotationCreator")
+  userCreatedId          String
+  userDeleted            User?                     @relation(fields: [userDeletedId], references: [userId], name: "bayDashboardRotationDeleter")
+  userDeletedId          String?
+  organizationId         String
+  organization           Organization              @relation(fields: [organizationId], references: [organizationId])
+
+  @@index([organizationId, size, dateDeleted])
 }
 
 model Bay_Dashboard_Widget {

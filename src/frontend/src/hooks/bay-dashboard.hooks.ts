@@ -9,11 +9,16 @@ import {
   AvailableBayDashboardWidgets,
   BayDashboardConfig,
   BayDashboardCountdown,
+  BayDashboardRotation,
   BayDashboardCountdownCreateArgs,
   BayDashboardSlotCreateArgs,
+  PublicBayDashboardAppreciation,
   PublicBayDashboardCalendarEvent,
   PublicBayDashboardConfig,
-  PublicBayDashboardOverdueWorkPackage
+  PublicBayDashboardMbtaTrains,
+  PublicBayDashboardOverdueWorkPackage,
+  PublicBayDashboardWeather,
+  PublicBayDashboardTierListEntry
 } from 'shared';
 import { apiUrls } from '../utils/urls';
 import {
@@ -21,11 +26,16 @@ import {
   deleteBayDashboardCountdown,
   editBayDashboardCountdown,
   getAvailableBayDashboardWidgets,
+  getBayDashboardAppreciation,
   getBayDashboardCalendarEvents,
   getBayDashboardConfig,
   getBayDashboardCountdowns,
+  getBayDashboardRotations,
   getBayDashboardOverdueWorkPackages,
+  getBayDashboardTierList,
   getCurrentBayDashboardConfig,
+  getMbtaNextTrains,
+  getBayWeather,
   saveBayDashboardConfig
 } from '../apis/bay-dashboard.api';
 import { useToast } from './toasts.hooks';
@@ -89,6 +99,69 @@ export const useGetBayDashboardOverdueWorkPackages = (slug?: string) => {
 };
 
 /**
+ * Custom React Hook to get the next Green and Orange Line trains for the public TV display.
+ */
+export const useGetMbtaNextTrains = () => {
+  return useQuery<PublicBayDashboardMbtaTrains, Error>(
+    ['mbta', 'next-trains'],
+    async () => {
+      const { data } = await getMbtaNextTrains();
+      return data;
+    },
+    { refetchInterval: 10 * 1000 } // refetches every 10 seconds
+  );
+};
+
+/**
+ * Custom React Hook to get the newest appreciations channel message the public TV's appreciations widget shows.
+ * Null if the organization has no appreciations channel or nobody has posted in it recently.
+ * The server's update events refetch it as soon as a new message is posted.
+ * @param slug the organization slug from the /bay-dashboard/:slug route
+ */
+export const useGetBayDashboardAppreciation = (slug?: string) => {
+  return useQuery<PublicBayDashboardAppreciation | null, Error>(
+    ['bay-dashboard', slug, 'appreciation'],
+    async () => {
+      if (!slug) throw new Error('Cannot get the bay dashboard appreciation without an organization');
+      const { data } = await getBayDashboardAppreciation(slug);
+      return data;
+    },
+    { enabled: !!slug, refetchInterval: 5 * 60 * 1000 }
+  );
+};
+
+/**
+ * Custom React Hook to get the current weather at the bay for the public TV header.
+ */
+export const useGetBayWeather = () => {
+  return useQuery<PublicBayDashboardWeather, Error>(
+    ['weather'],
+    async () => {
+      const { data } = await getBayWeather();
+      return data;
+    },
+    // every 5 minutes; with the backend's 10 minute cache the weather is at most ~15 minutes old
+    { refetchInterval: 5 * 60 * 1000 }
+  );
+};
+
+/**
+ * Custom React Hook to get the tier list the public TV display shows, ranking each team's head by overdue work packages.
+ * @param slug the organization slug from /bay-dashboard/:slug route
+ */
+export const useGetBayDashboardTierList = (slug?: string) => {
+  return useQuery<PublicBayDashboardTierListEntry[], Error>(
+    ['bay-dashboard', slug, 'tier-list'],
+    async () => {
+      if (!slug) throw new Error('Cannot get the tier list without an organization');
+      const { data } = await getBayDashboardTierList(slug);
+      return data;
+    },
+    { enabled: !!slug, refetchInterval: 5 * 60 * 1000 }
+  );
+};
+
+/**
  * Custom React Hook to get an organization's bay dashboard countdowns, for the TV, the Admin Tools preview and the countdown table.
  * The key sits under ['bay-dashboard', slug] so the server's update events refetch it on the TV.
  * @param slug the organization slug
@@ -96,6 +169,17 @@ export const useGetBayDashboardOverdueWorkPackages = (slug?: string) => {
 export const useGetBayDashboardCountdowns = (slug: string) => {
   return useQuery<BayDashboardCountdown[], Error>(['bay-dashboard', slug, 'countdowns'], async () => {
     const { data } = await getBayDashboardCountdowns(slug);
+    return data;
+  });
+};
+
+/**
+ * Custom React Hook to get the rotation time for each widget size, for the Admin Tools rotation table (not the TV).
+ * Sizes the organization hasn't set yet come back with the default rotation time.
+ */
+export const useGetBayDashboardRotations = () => {
+  return useQuery<BayDashboardRotation[], Error>(['bay-dashboard', 'admin', 'rotations'], async () => {
+    const { data } = await getBayDashboardRotations();
     return data;
   });
 };

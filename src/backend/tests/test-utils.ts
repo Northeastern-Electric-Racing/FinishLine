@@ -155,7 +155,6 @@ export const resetUsers = async () => {
   await prisma.activation_CR.deleteMany();
   await prisma.change.deleteMany();
   await prisma.budget_CR.deleteMany();
-  await prisma.leadership_CR.deleteMany();
   await prisma.change_Request.deleteMany();
   await prisma.link.deleteMany();
   await prisma.link_Type.deleteMany();
@@ -200,6 +199,7 @@ export const resetUsers = async () => {
   await prisma.dashboard.deleteMany();
   await prisma.bay_Dashboard_Config.deleteMany();
   await prisma.bay_Dashboard_Countdown.deleteMany();
+  await prisma.bay_Dashboard_Rotation.deleteMany();
   await prisma.organization.deleteMany();
   await prisma.user.deleteMany();
 };
