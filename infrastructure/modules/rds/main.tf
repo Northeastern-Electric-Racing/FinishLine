@@ -155,3 +155,47 @@ resource "aws_cloudwatch_metric_alarm" "database_connections" {
     Project     = var.project_name
   }
 }
+
+resource "aws_cloudwatch_metric_alarm" "database_swap" {
+  alarm_name          = "${var.project_name}-${var.environment}-db-swap-high"
+  comparison_operator = "GreaterThanThreshold"
+  evaluation_periods  = 3
+  metric_name         = "SwapUsage"
+  namespace           = "AWS/RDS"
+  period              = 300
+  statistic           = "Average"
+  threshold           = 209715200 # 200 MB in bytes (normal is ~24 MB)
+  alarm_description   = "RDS is swapping: the instance is short on memory"
+  alarm_actions       = var.alarm_actions
+
+  dimensions = {
+    DBInstanceIdentifier = aws_db_instance.main.identifier
+  }
+
+  tags = {
+    Environment = var.environment
+    Project     = var.project_name
+  }
+}
+
+resource "aws_cloudwatch_metric_alarm" "database_read_iops" {
+  alarm_name          = "${var.project_name}-${var.environment}-db-read-iops-high"
+  comparison_operator = "GreaterThanThreshold"
+  evaluation_periods  = 3
+  metric_name         = "ReadIOPS"
+  namespace           = "AWS/RDS"
+  period              = 300
+  statistic           = "Average"
+  threshold           = 20 # normal is ~0.3; sustained disk reads mean data no longer fits in the cache
+  alarm_description   = "RDS is reading from disk: the buffer cache is too small for the working set"
+  alarm_actions       = var.alarm_actions
+
+  dimensions = {
+    DBInstanceIdentifier = aws_db_instance.main.identifier
+  }
+
+  tags = {
+    Environment = var.environment
+    Project     = var.project_name
+  }
+}

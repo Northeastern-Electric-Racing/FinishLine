@@ -94,6 +94,7 @@ interface GanttChartFiltersProps {
   }[];
   teamHandlers: { filterLabel: string; handler: (event: ChangeEvent<HTMLInputElement>) => void; defaultChecked: boolean }[];
   showTasks?: boolean;
+  showTasksDisabled?: boolean; // true when the selected view, i.e. year, doesn't show tasks
   showTasksHandler?: (event: ChangeEvent<HTMLInputElement>) => void;
   resetHandler: () => void;
   onClose: () => void;
@@ -104,6 +105,7 @@ const GanttChartFilters = ({
   teamTypeHandlers,
   teamHandlers,
   showTasks,
+  showTasksDisabled,
   showTasksHandler,
   resetHandler,
   onClose
@@ -185,6 +187,7 @@ const GanttChartFilters = ({
           key={`show-tasks-${resetKey}`}
           slotProps={{ typography: { fontSize: '14px' } }}
           sx={{ ml: 0, mt: 1 }}
+          disabled={showTasksDisabled}
           control={
             <Checkbox
               size="small"

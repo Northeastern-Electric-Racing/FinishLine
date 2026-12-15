@@ -23,10 +23,22 @@ const NoOverdueWPsDisplay: React.FC = () => {
 const OverdueWorkPackagesView: React.FC<OverdueWorkPackagesViewProps> = ({ theme, workPackages }) => {
   const isEmpty = workPackages.length === 0;
 
-  workPackages = workPackages.sort((a, b) => daysOverdue(new Date(b.endDate)) - daysOverdue(new Date(a.endDate)));
+  // Sort a copy so the prop array isn't mutated
+  const sortedWorkPackages = [...workPackages].sort(
+    (a, b) => daysOverdue(new Date(b.endDate)) - daysOverdue(new Date(a.endDate))
+  );
 
   return (
-    <Box sx={{ position: 'relative', mt: 5, height: '90%' }}>
+    <Box
+      sx={{
+        position: 'relative',
+        mt: 5,
+        flex: 1,
+        minHeight: 0,
+        display: 'flex',
+        flexDirection: 'column'
+      }}
+    >
       <Box
         sx={{
           display: 'flex',
@@ -36,6 +48,7 @@ const OverdueWorkPackagesView: React.FC<OverdueWorkPackagesViewProps> = ({ theme
           width: '75%',
           left: '50%',
           transform: 'translateX(-50%)',
+          zIndex: 1,
           background: theme.palette.background.paper,
           padding: 2,
           borderRadius: 2,
@@ -49,30 +62,38 @@ const OverdueWorkPackagesView: React.FC<OverdueWorkPackagesViewProps> = ({ theme
         </Typography>
       </Box>
       <Card
+        variant="outlined"
         sx={{
-          height: '100%',
+          flex: 1,
+          minHeight: 0,
+          display: 'flex',
+          flexDirection: 'column',
           my: 2,
           background: theme.palette.background.paper,
           borderWidth: 2,
           borderColor: theme.palette.primary.main
         }}
-        variant="outlined"
       >
         <CardContent
           sx={{
-            mt: isEmpty ? 0 : 4,
-            height: '100%'
+            flex: 1,
+            minHeight: 0,
+            display: 'flex',
+            flexDirection: 'column',
+            pt: isEmpty ? 2 : 6,
+            '&:last-child': { pb: 2 } // override MUI's default 24px bottom padding
           }}
         >
           <Box
             sx={{
-              mt: 2,
+              flex: 1,
+              minHeight: 0,
+              overflowY: 'auto',
               display: 'flex',
               flexDirection: 'row',
               flexWrap: 'wrap',
+              alignContent: 'flex-start', // keep wrapped rows from stretching
               gap: 2,
-              height: '100%',
-              overflowY: 'auto',
               '&::-webkit-scrollbar': {
                 width: '20px'
               },
@@ -89,7 +110,11 @@ const OverdueWorkPackagesView: React.FC<OverdueWorkPackagesViewProps> = ({ theme
               scrollbarColor: `${theme.palette.primary.main} transparent`
             }}
           >
-            {isEmpty ? <NoOverdueWPsDisplay /> : workPackages.map((wp) => <OverdueWorkPackageCard key={wp.id} wp={wp} />)}
+            {isEmpty ? (
+              <NoOverdueWPsDisplay />
+            ) : (
+              sortedWorkPackages.map((wp) => <OverdueWorkPackageCard key={wp.id} wp={wp} />)
+            )}
           </Box>
         </CardContent>
       </Card>

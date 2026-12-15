@@ -4,6 +4,8 @@ import dayjs from 'dayjs';
 import { arrayOrNull } from '../utils/arrays.js';
 import { addDaysToDate } from 'shared';
 import { DAY_MS, MINUTE_MS } from '../../utils/time.utils.js';
+import { seedConfig } from '../seed-config.js';
+
 type ConflictResult = {
   approved: Conflict_Status;
   approvalRequiredFromUserId: string | undefined;
@@ -56,6 +58,9 @@ const CONFIRMED_WINDOW = 14;
 
 export const generateEventCount = (faker: Faker): number => faker.number.int({ min: 1, max: EVENTS_PER_PROJECT });
 
+export const generateEventWorkPackageLinkCount = (faker: Faker): number =>
+  faker.helpers.weightedArrayElement(seedConfig.event.workPackageLinkWeights);
+
 export const generateScheduleSlotCount = (faker: Faker, title: string): number => {
   const isRecurring =
     title.includes('Weekly') || title.includes('Meeting') || title.includes('Office Hours') || title.includes('Bay Time');
@@ -82,6 +87,23 @@ export const shouldCreateMeetingAttendance = (faker: Faker): boolean =>
 // Picks between 40% and 100% of the team's roster to attend, always at least one person.
 export const generateRosterAttendeeCount = (faker: Faker, rosterSize: number): number =>
   Math.max(1, Math.round(rosterSize * faker.number.float({ min: 0.4, max: 1 })));
+
+export const generateNewMemberSignUps = (faker: Faker): number => faker.number.int({ min: 5, max: 80 });
+
+export const NEW_MEMBER_EVENT_TYPE_NAME = 'New Member Event';
+export const NEW_MEMBER_EVENT_TITLES = ['Club Fair', 'Member Mixer', 'Info Session', 'Open House', 'Shop Tour'];
+export const NEW_MEMBER_TERMS_SEEDED = 6;
+
+/**
+ * Plans the date of one new member event inside a recruitment term. Fall events land in
+ * September/October and spring events in January/February, matching when sign-ups happen.
+ */
+export const generateNewMemberEventDate = (faker: Faker, year: number, isFall: boolean): Date =>
+  new Date(
+    year,
+    isFall ? faker.number.int({ min: 8, max: 9 }) : faker.number.int({ min: 0, max: 1 }),
+    faker.number.int({ min: 1, max: 28 })
+  );
 
 export const generateLocation = (faker: Faker): string | null => arrayOrNull(faker, EVENT_LOCATIONS, 0.5);
 
@@ -194,6 +216,7 @@ export const eventCreateInput = (
     documents: boolean;
     requiredMembers: boolean;
     optionalMembers: boolean;
+    workPackage: boolean;
   },
   title: string,
   userCreatedId: string,
@@ -210,7 +233,9 @@ export const eventCreateInput = (
   confirmedMemberIds: string[],
   deniedMemberIds: string[],
   dateCreated: Date,
-  approvalRequiredFromUserId?: string
+  approvalRequiredFromUserId?: string,
+  workPackageIds: string[] = [],
+  newMemberSignUps?: number
 ): Prisma.EventCreateInput => ({
   title,
   status,
@@ -231,12 +256,17 @@ export const eventCreateInput = (
     : {}),
   confirmedMembers: { connect: confirmedMemberIds.map((userId) => ({ userId })) },
   deniedMembers: { connect: deniedMemberIds.map((userId) => ({ userId })) },
+  ...(newMemberSignUps !== undefined ? { newMemberSignUps } : {}),
   ...(eventType.location && location ? { location } : {}),
   ...(eventType.zoomLink && zoomLink ? { zoomLink } : {}),
   ...(eventType.description && description ? { description } : {}),
   ...(eventType.questionDocument && questionDocumentLink ? { questionDocumentLink } : {}),
   ...(approved !== Conflict_Status.NO_CONFLICT && approvalRequiredFromUserId
     ? { approvalRequiredBy: { connect: { userId: approvalRequiredFromUserId } } }
+    : {}),
+  // createEvent rejects work packages on an event type that doesn't allow them
+  ...(eventType.workPackage && workPackageIds.length > 0
+    ? { workPackages: { connect: workPackageIds.map((workPackageId) => ({ workPackageId })) } }
     : {})
 });
 

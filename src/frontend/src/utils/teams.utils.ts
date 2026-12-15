@@ -53,6 +53,7 @@ export type SubmitText =
   | 'Copy BOM'
   | 'Regenerate'
   | 'Deny'
-  | 'Submit CR';
+  | 'Submit CR'
+  | 'Leave';
 
 export type CancelText = 'Cancel' | 'Delete' | 'Exit' | 'No';

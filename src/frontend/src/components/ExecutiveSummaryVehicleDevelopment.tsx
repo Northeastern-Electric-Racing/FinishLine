@@ -15,13 +15,21 @@ import { EXEC_SUMMARY_BACKGROUND, getDaysAxisTicks, getElapsedDays } from '../ut
 import { datePipe } from '../utils/pipes';
 import LoadingIndicator from './LoadingIndicator';
 import ErrorPage from '../pages/ErrorPage';
+import Button from '@mui/material/Button';
+import { Link as RouterLink } from 'react-router-dom';
+import { routes } from '../utils/routes';
+import { useGlobalCarFilter } from '../app/AppGlobalCarFilterContext';
 
 Chart.register(BarElement, CategoryScale, LinearScale, Legend, Tooltip);
 
-const ROW_HEIGHT = 34;
+const ROW_HEIGHT = 28;
 const ALL_TEAMS = 'all';
+const MAX_LABEL_LENGTH = 15;
 const ELAPSED_COLOR = '#ef4345';
 const REMAINING_COLOR = '#9B3425';
+
+const truncateLabel = (label: string) =>
+  label.length > MAX_LABEL_LENGTH ? `${label.slice(0, MAX_LABEL_LENGTH)}...` : label;
 
 interface ExecutiveSummaryVehicleDevelopmentProps {
   executiveSummary: ExecutiveSummary;
@@ -30,6 +38,7 @@ interface ExecutiveSummaryVehicleDevelopmentProps {
 const ExecutiveSummaryVehicleDevelopment: React.FC<ExecutiveSummaryVehicleDevelopmentProps> = ({ executiveSummary }) => {
   const accent = useTheme().palette.primary.main;
   const today = new Date();
+  const { allCars } = useGlobalCarFilter();
   const [teamId, setTeamId] = useState<string>(ALL_TEAMS);
   const { data: teams, isLoading: teamsIsLoading, isError: teamsIsError, error: teamsError } = useAllTeams();
   const {
@@ -80,13 +89,20 @@ const ExecutiveSummaryVehicleDevelopment: React.FC<ExecutiveSummaryVehicleDevelo
         const progressX = x.getPixelForValue(elapsedDays[idx]);
         ctx.textAlign = 'left';
         const startLabel = datePipe(project.startDate, false);
+        const todayLabel = datePipe(today, false);
         const endX = x.getPixelForValue(lengths[idx]) + 6;
+        const startRight = startX + 6 + ctx.measureText(startLabel).width + 6;
+        const todayLeft = progressX + 6;
+        const todayRight = todayLeft + ctx.measureText(todayLabel).width + 6;
+        const inProgress = elapsedDays[idx] > 0 && elapsedDays[idx] < lengths[idx];
+        // today's date is the same on every row, so it gives way to the start and end dates when space is tight
+        const showToday = inProgress && todayLeft >= startRight && todayRight <= endX;
         ctx.fillText(startLabel, startX + 6, yPos);
         // hide the end date if it would overlap the start date on very short bars
-        if (endX >= startX + 6 + ctx.measureText(startLabel).width + 6) {
+        if (endX >= startRight) {
           ctx.fillText(datePipe(project.plannedEndDate, false), endX, yPos);
         }
-        if (elapsedDays[idx] > 0 && elapsedDays[idx] < lengths[idx]) {
+        if (inProgress) {
           ctx.save();
           ctx.setLineDash([2, 2]);
           ctx.strokeStyle = 'white';
@@ -95,7 +111,7 @@ const ExecutiveSummaryVehicleDevelopment: React.FC<ExecutiveSummaryVehicleDevelo
           ctx.lineTo(progressX, yPos + 11);
           ctx.stroke();
           ctx.restore();
-          ctx.fillText(datePipe(today, false), progressX + 6, yPos);
+          if (showToday) ctx.fillText(todayLabel, todayLeft, yPos);
         }
       });
       ctx.restore();
@@ -120,7 +136,16 @@ const ExecutiveSummaryVehicleDevelopment: React.FC<ExecutiveSummaryVehicleDevelo
         ticks: { color: 'white' },
         grid: { color: '#B3B3B3' }
       },
-      y: { ticks: { color: 'white' }, grid: { display: false } }
+      y: {
+        ticks: {
+          color: 'white',
+          // long project names are shortened on the axis; the tooltip still shows the full name
+          callback(value) {
+            return truncateLabel(this.getLabelForValue(Number(value)));
+          }
+        },
+        grid: { display: false }
+      }
     },
     plugins: {
       legend: { display: true, labels: { color: 'white' } },
@@ -138,9 +163,19 @@ const ExecutiveSummaryVehicleDevelopment: React.FC<ExecutiveSummaryVehicleDevelo
     }
   };
 
+  const teamName = teams?.find((t) => t.teamId === teamId)?.teamName;
+  // pass the summary's car along so the Gantt page shows it instead of the global car selection
+  const summaryCar = allCars.find((car) => car.name === executiveSummary.car.name);
+  const carParam = summaryCar ? `&car=${summaryCar.wbsNum.carNumber}` : '';
+  const ganttLink = teamName
+    ? `${routes.GANTT}?${carParam}&team=${encodeURIComponent(teamName)}`
+    : `${routes.GANTT}?restoreFilters=false${carParam}`; // any query param stops useGanttFilters from restoring a saved filter
+
   return (
     <Card sx={{ borderRadius: 5, backgroundColor: EXEC_SUMMARY_BACKGROUND, color: 'white', width: '100%', height: '100%' }}>
-      <CardContent sx={{ p: 2, '&:last-child': { pb: 2 } }}>
+      <CardContent
+        sx={{ p: 1.5, '&:last-child': { pb: 1.5 }, height: '100%', display: 'flex', flexDirection: 'column', minHeight: 0 }}
+      >
         <Box display="flex" justifyContent="space-between" alignItems="center" flexWrap="wrap" gap={2} mb={1}>
           <Typography variant="h5" fontWeight="bold" sx={{ flexGrow: 1, textAlign: 'center' }}>
             Vehicle Development
@@ -173,17 +208,18 @@ const ExecutiveSummaryVehicleDevelopment: React.FC<ExecutiveSummaryVehicleDevelo
         ) : projects.length === 0 ? (
           <Typography>No projects to show.</Typography>
         ) : (
-          <Box sx={{ position: 'relative', height: projects.length * ROW_HEIGHT + 80 }}>
-            <Bar key={teamId} data={chartData} options={chartOptions} plugins={[dateLabels]} />
+          <Box sx={{ flex: 1, minHeight: 0, overflowY: 'auto' }}>
+            <Box sx={{ position: 'relative', height: projects.length * ROW_HEIGHT + 70 }}>
+              <Bar key={teamId} data={chartData} options={chartOptions} plugins={[dateLabels]} />
+            </Box>
           </Box>
         )}
 
-        {/* TODO: re-enable once the "view more" destination is decided
-        <Box display="flex" justifyContent="center" mt={2}>
-          <Button variant="contained" color="primary">
+        <Box display="flex" justifyContent="center" mt={1}>
+          <Button variant="contained" color="primary" component={RouterLink} to={ganttLink}>
             View more
           </Button>
-        </Box> */}
+        </Box>
       </CardContent>
     </Card>
   );

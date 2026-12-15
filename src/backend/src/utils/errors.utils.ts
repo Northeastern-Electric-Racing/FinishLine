@@ -182,6 +182,7 @@ export type ExceptionObjectNames =
   | 'Organization'
   | 'Car'
   | 'Milestone'
+  | 'Date Marker'
   | 'Faq'
   | 'Checklist'
   | 'Checklist Item'
@@ -230,6 +231,7 @@ export type ExceptionObjectNames =
   | 'Team Join Request'
   | 'Executive Summary'
   | 'Competition Performance'
+  | 'Recruitment Cycle'
   | 'Slack Channel'
-  | 'Team Join Request'
+  | 'Competition Documents Summary'
   | 'Bay Dashboard Countdown';
