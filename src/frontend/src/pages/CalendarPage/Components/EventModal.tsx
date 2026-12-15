@@ -569,7 +569,7 @@ const EventModal: React.FC<BaseEventModalProps> = ({
       documentFiles: data.documentFiles,
       questionDocumentLink: data.questionDocumentLink,
       description: data.description,
-      notificationChannelIds: data.sendSlackNotifications ? selectedNotificationChannels.map((c) => c.id) : [],
+      notificationChannelIds: selectedNotificationChannels.map((c) => c.id),
       sendSlackNotifications: data.sendSlackNotifications,
       mention: data.mention
     };
