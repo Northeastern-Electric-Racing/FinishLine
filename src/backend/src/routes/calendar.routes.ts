@@ -154,6 +154,7 @@ calendarRouter.post(
   body('notificationChannelIds.*').isString(),
   body('questionDocumentLink').optional().isString(),
   body('description').optional().isString(),
+  body('mention').isIn(['USER', 'CHANNEL']),
   body('sendSlackNotifications').isBoolean(),
   validateInputs,
   CalendarController.editEvent

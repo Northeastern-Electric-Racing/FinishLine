@@ -110,6 +110,7 @@ export interface EditEventArgs {
   questionDocumentLink?: string;
   description?: string;
   notificationChannelIds: string[];
+  mention: SlackMentionType;
   sendSlackNotifications: boolean;
 }
 

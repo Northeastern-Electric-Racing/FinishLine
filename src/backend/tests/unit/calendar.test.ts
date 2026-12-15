@@ -2885,6 +2885,7 @@ describe('Calendar Tests', () => {
         'Conference Room A', // location
         undefined, // zoomLink
         undefined, // description
+        undefined, // mention
         false // sendSlackNotifications
       );
 
@@ -2912,11 +2913,44 @@ describe('Calendar Tests', () => {
         'Conference Room A', // location
         undefined, // zoomLink
         undefined, // description
+        undefined, // mention
         true // sendSlackNotifications
       );
 
       const result = await getEventDetail(adminUser, offEvent.eventId, organization);
       expect(result.sendSlackNotifications).toBe(true);
+    });
+
+    it('sends notifications when turned back on through editEvent', async () => {
+      await CalendarService.editEvent(
+        adminUser,
+        offEvent.eventId,
+        offEvent.title,
+        organization,
+        [member.userId],
+        [],
+        offEvent.status,
+        [],
+        [],
+        [],
+        [],
+        [],
+        [], // notificationChannelIds
+        undefined, // teamTypeId
+        undefined, // questionDocumentLink
+        'Conference Room A', // location
+        undefined, // zoomLink
+        undefined, // description
+        undefined, // mention
+        true // sendSlackNotifications
+      );
+
+      // editEvent sends the event pop-up createEvent skipped while notifications were off
+      const popUps = await prisma.popUp.findMany({
+        where: { eventLink: `/settings/preferences?eventId=${offEvent.eventId}` }
+      });
+
+      expect(popUps).toHaveLength(1);
     });
 
     it('fails if event does not exist', async () => {
@@ -2940,6 +2974,7 @@ describe('Calendar Tests', () => {
           'Conference Room A', // location
           undefined, // zoomLink
           undefined, // description
+          undefined, // mention
           false // sendSlackNotifications
         )
       ).rejects.toThrow(new NotFoundException('Event', 'non-existent-id'));

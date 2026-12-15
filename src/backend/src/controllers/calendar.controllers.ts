@@ -361,6 +361,7 @@ export default class CalendarController {
         location,
         zoomLink,
         description,
+        mention,
         sendSlackNotifications
       } = req.body;
 
@@ -383,6 +384,7 @@ export default class CalendarController {
         location,
         zoomLink,
         description,
+        mention,
         sendSlackNotifications
       );
       broadcastBayDashboardUpdate(req.organization.slug);

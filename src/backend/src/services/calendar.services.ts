@@ -665,6 +665,7 @@ export default class CalendarService {
     location?: string,
     zoomLink?: string,
     description?: string,
+    mention?: SlackMentionType,
     sendSlackNotifications: boolean = false
   ): Promise<void> {
     if (!title.trim()) throw new HttpException(400, 'Title cannot be only whitespace');
@@ -900,16 +901,47 @@ export default class CalendarService {
           workPackages: {
             select: {
               wbsElement: { select: { name: true } },
-              project: { select: { teams: { select: { teamId: true, slackId: true } } } }
+              project: {
+                select: { wbsElement: { select: { name: true } }, teams: { select: { teamId: true, slackId: true } } }
+              }
             }
           }
         }
       });
+
+      const workPackageNames = updatedEventNotifs.workPackages.map((wp) => wp.wbsElement.name).join(', ');
+
+      const projects = updatedEventNotifs.workPackages.map((wp) => wp.project);
+
+      // Send a slack message to all members invited to the event if the event requires confirmation
+      if (status === Event_Status.UNCONFIRMED) {
+        for (const memberUserSetting of memberUserSettings) {
+          if (memberUserSetting.slackId) {
+            await sendSlackEventConfirmNotification(
+              memberUserSetting.slackId,
+              eventId,
+              title,
+              projects.map((project) => project.wbsElement.name).join(', ')
+            );
+          }
+        }
+      }
+
+      // Send popup notification
+      await sendEventPopUp(
+        updatedEventNotifs,
+        [...allRequiredMembers, ...optionalMemberIds].map((userId) => ({ userId })),
+        submitter,
+        workPackageNames,
+        organization.organizationId
+      );
+
       await sendEventAnnouncement(
         updatedEventNotifs,
         submitter,
         organization.name,
-        memberUserSettings.map((s) => s.slackId).filter((id): id is string => !!id)
+        memberUserSettings.map((s) => s.slackId).filter((id): id is string => !!id),
+        mention
       );
       notificationSlackThreads = await prisma.message_Info.findMany({ where: { eventId } });
     }

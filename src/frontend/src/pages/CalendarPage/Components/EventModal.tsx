@@ -328,7 +328,7 @@ const EventModal: React.FC<BaseEventModalProps> = ({
       days: [],
       selectedScheduleSlotId: initialValues?.selectedScheduleSlotId,
       mention: SlackMentionType.USER,
-      sendSlackNotifications: initialValues?.sendSlackNotifications ?? true
+      sendSlackNotifications: initialValues?.sendSlackNotifications ?? false
     };
   }, [initialValues, defaultDate, defaultStartTime, defaultEndTime]);
 
@@ -668,7 +668,11 @@ const EventModal: React.FC<BaseEventModalProps> = ({
   const handleSlackAnnouncementConfirmation = async () => {
     setShowSlackAnnouncementWarning(false);
     if (!pendingFormData) return;
-    await submitForm(pendingFormData);
+    try {
+      await submitForm(pendingFormData);
+    } catch {
+      // onSubmit handles toast popup
+    }
   };
 
   /**
@@ -1341,7 +1345,7 @@ const EventModal: React.FC<BaseEventModalProps> = ({
                 )}
 
               {/* Slack Mention Type Toggle */}
-              {preferSlackNotifications && !initialValues && (
+              {preferSlackNotifications && !initialValues?.sendSlackNotifications && (
                 <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, marginLeft: 'auto' }}>
                   <Controller
                     name="mention"
