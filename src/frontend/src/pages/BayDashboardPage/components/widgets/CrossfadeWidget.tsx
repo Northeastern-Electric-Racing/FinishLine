@@ -10,7 +10,7 @@ import { BayDashboardWidgetProps } from '../../../../utils/bay-dashboard.utils';
 import BayDashboardWidgetView from './BayDashboardWidgetView';
 
 // duration of crossfade animation
-const CROSSFADE_MS = 1000;
+const CROSSFADE_MS = 2000;
 
 // only animate when widget changes, checked by type + order + text combination
 const widgetContentKey = (widget: PublicBayDashboardWidget) => `${widget.type}:${widget.order}:${widget.text ?? ''}`;
