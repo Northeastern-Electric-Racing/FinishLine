@@ -167,11 +167,7 @@ export const TierListWidgetView: React.FC<TierListWidgetViewProps> = ({ entries,
   return (
     <Stack sx={{ gap: '1.5cqw' }}>
       {TIER_STYLES.map((style) => (
-        <TierBand
-          key={style.tier}
-          style={style}
-          entries={entries.filter((entry) => entry.tier === style.tier).sort((a, b) => a.overdueCount - b.overdueCount)}
-        />
+        <TierBand key={style.tier} style={style} entries={entries.filter((entry) => entry.tier === style.tier)} />
       ))}
     </Stack>
   );

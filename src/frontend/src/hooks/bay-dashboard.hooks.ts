@@ -104,7 +104,7 @@ export const useGetBayDashboardTierList = (slug?: string) => {
       const { data } = await getBayDashboardTierList(slug);
       return data;
     },
-    { enabled: !!slug }
+    { enabled: !!slug, refetchInterval: 5 * 60 * 1000 }
   );
 };
 
