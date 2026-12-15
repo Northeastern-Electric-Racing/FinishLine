@@ -89,13 +89,20 @@ const ExecutiveSummaryVehicleDevelopment: React.FC<ExecutiveSummaryVehicleDevelo
         const progressX = x.getPixelForValue(elapsedDays[idx]);
         ctx.textAlign = 'left';
         const startLabel = datePipe(project.startDate, false);
+        const todayLabel = datePipe(today, false);
         const endX = x.getPixelForValue(lengths[idx]) + 6;
+        const startRight = startX + 6 + ctx.measureText(startLabel).width + 6;
+        const todayLeft = progressX + 6;
+        const todayRight = todayLeft + ctx.measureText(todayLabel).width + 6;
+        const inProgress = elapsedDays[idx] > 0 && elapsedDays[idx] < lengths[idx];
+        // today's date is the same on every row, so it gives way to the start and end dates when space is tight
+        const showToday = inProgress && todayLeft >= startRight && todayRight <= endX;
         ctx.fillText(startLabel, startX + 6, yPos);
         // hide the end date if it would overlap the start date on very short bars
-        if (endX >= startX + 6 + ctx.measureText(startLabel).width + 6) {
+        if (endX >= startRight) {
           ctx.fillText(datePipe(project.plannedEndDate, false), endX, yPos);
         }
-        if (elapsedDays[idx] > 0 && elapsedDays[idx] < lengths[idx]) {
+        if (inProgress) {
           ctx.save();
           ctx.setLineDash([2, 2]);
           ctx.strokeStyle = 'white';
@@ -104,7 +111,7 @@ const ExecutiveSummaryVehicleDevelopment: React.FC<ExecutiveSummaryVehicleDevelo
           ctx.lineTo(progressX, yPos + 11);
           ctx.stroke();
           ctx.restore();
-          ctx.fillText(datePipe(today, false), progressX + 6, yPos);
+          if (showToday) ctx.fillText(todayLabel, todayLeft, yPos);
         }
       });
       ctx.restore();
