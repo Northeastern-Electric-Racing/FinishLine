@@ -13,6 +13,7 @@ import {
   BayDashboardCountdownCreateArgs,
   BayDashboardSlotCreateArgs,
   dateToMidnightUTC,
+  PublicBayDashboardAppreciation,
   PublicBayDashboardCalendarEvent,
   PublicBayDashboardConfig,
   PublicBayDashboardMbtaTrains,
@@ -74,6 +75,16 @@ export const getBayDashboardOverdueWorkPackages = (slug: string) => {
  */
 export const getMbtaNextTrains = () => {
   return axios.get<PublicBayDashboardMbtaTrains>(apiUrls.mbtaNextTrains(), {
+    transformResponse: (data) => JSON.parse(data)
+  });
+};
+
+/**
+ * Gets the newest message in the appreciations Slack channel that the TV's appreciations widget shows for an organization
+ * @param slug the organization's slug
+ */
+export const getBayDashboardAppreciation = (slug: string) => {
+  return axios.get<PublicBayDashboardAppreciation | null>(apiUrls.bayDashboardAppreciation(slug), {
     transformResponse: (data) => JSON.parse(data)
   });
 };

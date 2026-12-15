@@ -2,6 +2,7 @@ import bolt from '@slack/bolt';
 import type { App, ExpressReceiver } from '@slack/bolt';
 import { LRUCache } from 'lru-cache';
 import { HttpException } from '../utils/errors.utils.js';
+import type { SlackRichTextNode } from '../utils/slack.utils.js';
 
 const { App: AppClass, ExpressReceiver: ExpressReceiverClass } = bolt;
 
@@ -399,22 +400,71 @@ export const checkBotInChannel = async (channelId: string): Promise<boolean> => 
  * Looks up a channel directly from Slack, bypassing the name cache so the result reflects the
  * channel's current state.
  * @param channelId the id of the slack channel
- * @returns the channel's name, archived status, and whether the bot is a member, or undefined if slack has no such channel
+ * @returns the channel's name, archived and private status, and whether the bot is a member, or undefined if slack has no such channel
  * @throws if slack is not configured or the lookup fails for any reason other than the channel not existing
  */
 export const getChannelInfo = async (
   channelId: string
-): Promise<{ name: string; isArchived: boolean; isMember: boolean } | undefined> => {
+): Promise<{ name: string; isArchived: boolean; isMember: boolean; isPrivate: boolean } | undefined> => {
   const client = getSlackClient();
   if (!client) throw new HttpException(500, 'Slack client not configured');
 
   try {
     const { channel } = await client.conversations.info({ channel: channelId });
-    return { name: channel?.name ?? channelId, isArchived: !!channel?.is_archived, isMember: !!channel?.is_member };
+    return {
+      name: channel?.name ?? channelId,
+      isArchived: !!channel?.is_archived,
+      isMember: !!channel?.is_member,
+      isPrivate: !!channel?.is_private
+    };
   } catch (error) {
     const slackError = (error as { data?: { error?: string } }).data?.error;
     if (slackError === 'channel_not_found') return undefined;
     throw new HttpException(502, 'Error looking up slack channel: ' + (slackError ?? (error as Error).message));
+  }
+};
+
+/**
+ * A message as Slack returns it from a channel's history, limited to the fields FinishLine reads.
+ */
+export interface SlackChannelHistoryMessage {
+  type?: string;
+  subtype?: string;
+  user?: string;
+  bot_id?: string;
+  text?: string;
+  ts?: string;
+  thread_ts?: string;
+  blocks?: SlackRichTextNode[];
+}
+
+/**
+ * Gets a page of the newest top-level messages in a channel, newest first. The bot must be a member of the channel.
+ * @param channelId the id of the slack channel
+ * @param limit the most messages to return
+ * @param cursor where to continue from, from the previous page's nextCursor; leave out for the newest messages
+ * @returns the messages, newest first, and the cursor for the next older page if there is one
+ * @throws if slack is not configured or the lookup fails
+ */
+export const getRecentChannelMessages = async (
+  channelId: string,
+  limit: number,
+  cursor?: string
+): Promise<{ messages: SlackChannelHistoryMessage[]; nextCursor?: string }> => {
+  const client = getSlackClient();
+  if (!client) throw new HttpException(500, 'Slack client not configured');
+
+  try {
+    const { messages, response_metadata: responseMetadata } = await client.conversations.history({
+      channel: channelId,
+      limit,
+      cursor
+    });
+    // slack sends an empty cursor on the last page
+    return { messages: messages ?? [], nextCursor: responseMetadata?.next_cursor || undefined };
+  } catch (error) {
+    const slackError = (error as { data?: { error?: string } }).data?.error;
+    throw new HttpException(502, 'Error reading slack channel history: ' + (slackError ?? (error as Error).message));
   }
 };
 
