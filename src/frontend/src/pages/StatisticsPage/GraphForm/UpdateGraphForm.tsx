@@ -26,6 +26,7 @@ const UpdateGraphForm: React.FC = () => {
     graphType: graph.graphType,
     graphDisplayType: graph.graphDisplayType,
     carIds: graph.carIds,
+    teamIds: graph.teamIds,
     specialPermissions: graph.specialPermissions
   };
 

@@ -13,6 +13,7 @@ import ErrorPage from '../../ErrorPage';
 import PageLayout from '../../../components/PageLayout';
 import { GraphFormView } from './GraphFormView';
 import { useGetAllCars } from '../../../hooks/cars.hooks';
+import { useAllTeamPreviews } from '../../../hooks/teams.hooks';
 import { SubmitText } from '../../../utils/teams.utils';
 
 const schema = yup.object().shape({
@@ -22,6 +23,7 @@ const schema = yup.object().shape({
   graphType: yup.mixed<GraphType>().oneOf(Object.values(GraphType)),
   graphDisplayType: yup.mixed<GraphDisplayType>().oneOf(Object.values(GraphDisplayType)).required(),
   carIds: yup.array().required(),
+  teamIds: yup.array().required(),
   measure: yup.mixed<Measure>().oneOf(Object.values(Measure)).required(),
   specialPermissions: yup.array().required()
 });
@@ -40,6 +42,7 @@ const GraphForm = ({ title, action, defaultValues, submitText, successText }: Gr
   const history = useHistory();
   const toast = useToast();
   const { data: cars, isLoading, isError, error } = useGetAllCars();
+  const { data: teams, isLoading: teamsIsLoading, isError: teamsIsError, error: teamsError } = useAllTeamPreviews();
 
   const {
     control,
@@ -81,7 +84,11 @@ const GraphForm = ({ title, action, defaultValues, submitText, successText }: Gr
     return <ErrorPage error={error} />;
   }
 
-  if (!cars || isLoading) {
+  if (teamsIsError) {
+    return <ErrorPage error={teamsError} />;
+  }
+
+  if (!cars || isLoading || !teams || teamsIsLoading) {
     return <LoadingIndicator />;
   }
 
@@ -112,7 +119,7 @@ const GraphForm = ({ title, action, defaultValues, submitText, successText }: Gr
           </Box>
         }
       >
-        <GraphFormView control={control} errors={errors} cars={cars} />
+        <GraphFormView control={control} errors={errors} cars={cars} teams={teams} />
       </PageLayout>
     </form>
   );

@@ -110,6 +110,7 @@ enum Graph_Type {
 
   ATTENDANCE_BY_TEAM
   ATTENDANCE_BY_DIVISION
+  ATTENDANCE_BY_COUNT
 }
 
 enum Graph_Display_Type {
@@ -399,6 +400,7 @@ model Team {
   meetingAttendances     Meeting_Attendance[]
   joinRequests           Team_Join_Request[]        @relation(name: "teamJoinRequests")
   rules                  Rule[]                     @relation(name: "teamRules")
+  linkedGraphs           Graph[]                    @relation(name: "graphTeams")
 
   @@index([headId])
   @@index([organizationId])
@@ -1614,6 +1616,7 @@ model Graph {
   organizationId String
   organization   Organization @relation(fields: [organizationId], references: [organizationId])
   cars           Car[]        @relation(name: "graphCars")
+  teams          Team[]       @relation(name: "graphTeams")
 
   @@index([graphCollectionId])
   @@index([organizationId])

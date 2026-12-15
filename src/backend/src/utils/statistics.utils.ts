@@ -4,7 +4,7 @@ import prisma from '../prisma/prisma.js';
 import { getGraphCollectionQueryArgs } from '../prisma-query-args/statistics.query-args.js';
 import { AccessDeniedException, DeletedException, InvalidOrganizationException, NotFoundException } from './errors.utils.js';
 import { userHasPermissionNew } from './users.utils.js';
-import { calculateTeamMemberAttendancePercent } from './attendance.utils.js';
+import { calculateTeamMemberAttendanceCount, calculateTeamMemberAttendancePercent } from './attendance.utils.js';
 
 interface CarSegmentedData {
   carIds: string[];
@@ -723,10 +723,14 @@ const getGraphDataForAttendanceByTeam = async (
   organizationId: string,
   startDate: Date | null,
   endDate: Date | null,
-  _params: { carIds: string[] }
+  params: { carIds: string[]; teamIds: string[] }
 ): Promise<GraphData> => {
   const teams = await prisma.team.findMany({
-    where: { organizationId, dateArchived: null },
+    where: {
+      organizationId,
+      dateArchived: null,
+      ...(params.teamIds.length > 0 ? { teamId: { in: params.teamIds } } : {})
+    },
     include: {
       members: { select: { userId: true } },
       leads: { select: { userId: true } },
@@ -738,23 +742,56 @@ const getGraphDataForAttendanceByTeam = async (
   });
 
   const data: GraphData = {
-    tipLabel: '% Attendance',
-    // teams with no sessions in range are excluded so they aren't confused with 0% attendance
+    tipLabel: '# Attendance',
+    // teams with no sessions in range are excluded so they aren't confused with 0 attendance
     values: teams.flatMap((team) => {
       const numSessions = team.meetingAttendances.length;
 
       if (numSessions === 0) return [];
 
-      const totalPercent = team.meetingAttendances.reduce((prev, session) => {
-        return prev + calculateTeamMemberAttendancePercent(team, session.attendees);
+      const totalAttended = team.meetingAttendances.reduce((prev, session) => {
+        return prev + calculateTeamMemberAttendanceCount(team, session.attendees);
       }, 0);
 
       return [
         {
-          value: totalPercent / numSessions,
+          value: totalAttended / numSessions,
           label: team.teamName
         }
       ];
+    })
+  };
+
+  return data;
+};
+
+const getGraphDataForAttendanceByCount = async (
+  _measure: Measure,
+  organizationId: string,
+  startDate: Date | null,
+  endDate: Date | null,
+  params: { carIds: string[]; teamIds: string[] }
+): Promise<GraphData> => {
+  const teams = await prisma.team.findMany({
+    where: {
+      organizationId,
+      dateArchived: null,
+      ...(params.teamIds.length > 0 ? { teamId: { in: params.teamIds } } : {})
+    },
+    include: {
+      meetingAttendances: {
+        where: getMeetingAttendanceDateWhereInput(startDate, endDate)
+      }
+    }
+  });
+
+  const data: GraphData = {
+    tipLabel: '# Sessions',
+    values: teams.map((team) => {
+      return {
+        value: team.meetingAttendances.length,
+        label: team.teamName
+      };
     })
   };
 
@@ -821,7 +858,7 @@ export const getGraphData = (
   organizationId: string,
   startDate: Date | null,
   endDate: Date | null,
-  params: { carIds: string[] }
+  params: { carIds: string[]; teamIds: string[] }
 ): Promise<GraphData[]> => {
   switch (graphType) {
     case Graph_Type.PROJECT_BUDGET_BY_PROJECT:
@@ -862,6 +899,8 @@ export const getGraphData = (
       return getGraphDataForAttendanceByTeam(measure, organizationId, startDate, endDate, params).then((val) => [val]);
     case Graph_Type.ATTENDANCE_BY_DIVISION:
       return getGraphDataForAttendanceByDivision(measure, organizationId, startDate, endDate, params).then((val) => [val]);
+    case Graph_Type.ATTENDANCE_BY_COUNT:
+      return getGraphDataForAttendanceByCount(measure, organizationId, startDate, endDate, params).then((val) => [val]);
   }
 };
 
@@ -912,8 +951,10 @@ export const getAxisLabels = (graphType: Graph_Type): { x: string; y: string } =
     case Graph_Type.CHANGE_REQUESTS_BY_STATUS:
       return { x: 'Status', y: '# Change Requests' };
     case Graph_Type.ATTENDANCE_BY_TEAM:
-      return { x: 'Team', y: '% Attendance' };
+      return { x: 'Team', y: '# Attendance' };
     case Graph_Type.ATTENDANCE_BY_DIVISION:
       return { x: 'Division', y: '% Attendance' };
+    case Graph_Type.ATTENDANCE_BY_COUNT:
+      return { x: 'Team', y: '# Sessions' };
   }
 };
