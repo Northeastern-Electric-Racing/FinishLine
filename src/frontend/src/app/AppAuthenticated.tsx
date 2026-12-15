@@ -28,6 +28,7 @@ import { Role, isGuest } from 'shared';
 import { useCurrentOrganization } from '../hooks/organizations.hooks';
 import { GlobalCarFilterProvider } from './AppGlobalCarFilterContext';
 import Statistics from '../pages/StatisticsPage/Statistics';
+import EditRecruitmentCyclePage from '../pages/ExecutiveSummariesPage/EditRecruitmentCyclePage';
 import ExecutiveSummariesPage from '../pages/ExecutiveSummariesPage/ExecutiveSummariesPage';
 import Calendar from '../pages/CalendarPage/Calendar';
 import GuestEventPage from '../pages/GuestEventPage/GuestEventPage';
@@ -87,6 +88,7 @@ const AppAuthenticated: React.FC<AppAuthenticatedProps> = ({ userId, userRole, c
               <Route path={routes.HOME} component={Home} />
               {/* retrospective is now a toggle on the gantt chart */}
               <Redirect from={routes.RETROSPECTIVE} to={routes.GANTT} />
+              <Route path={routes.EXECUTIVE_SUMMARIES_EDIT_RECRUITMENT_CYCLE} component={EditRecruitmentCyclePage} />
               <Route path={routes.EXECUTIVE_SUMMARIES} component={ExecutiveSummariesPage} />
               <Route path={routes.RULES} component={Rules} />
               <Route path={routes.PROJECT_MANAGEMENT} component={ProjectManagementPage} />

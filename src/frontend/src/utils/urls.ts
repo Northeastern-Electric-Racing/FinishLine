@@ -597,8 +597,19 @@ const dashboardDelete = (dashboardId: string) => `${dashboards()}/${dashboardId}
 const executiveSummaries = () => `${API_URL}/executive-summaries`;
 const executiveSummaryById = (id: string) => `${executiveSummaries()}/${id}`;
 const executiveSummaryVehicleDevelopment = (id: string) => `${executiveSummaryById(id)}/vehicle-development`;
+const executiveSummaryNewMemberSignUps = () => `${executiveSummaries()}/new-member-sign-ups`;
 const executiveSummaryBudget = (id: string) => `${executiveSummaryById(id)}/budget`;
+const executiveSummaryTeamAttendance = (id: string) => `${executiveSummaryById(id)}/team-attendance`;
+const executiveSummaryMembership = (id: string) => `${executiveSummaryById(id)}/membership-summary`;
 const executiveSummaryEdit = (id: string) => `${executiveSummaries()}/${id}/edit`;
+const executiveSummaryEditCompetitionPerformance = (id: string) =>
+  `${executiveSummaries()}/competition-performance/${id}/edit`;
+const executiveSummaryNewMemberEvents = () => `${executiveSummaries()}/new-member-events`;
+const executiveSummaryEditNewMemberSignUps = (eventId: string) =>
+  `${executiveSummaryNewMemberEvents()}/${eventId}/sign-ups/edit`;
+const executiveSummaryEditRecruitmentCycle = (id: string) => `${executiveSummaryById(id)}/recruitment-cycle/edit`;
+const executiveSummaryCompetitionDocumentsSummaryEdit = (id: string) =>
+  `${executiveSummaryById(id)}/competition-documents-summary/edit`;
 
 /**************** Date Marker Endpoints ****************/
 const dateMarkers = () => `${API_URL}/date-markers`;
@@ -1065,8 +1076,16 @@ export const apiUrls = {
   executiveSummaries,
   executiveSummaryById,
   executiveSummaryVehicleDevelopment,
+  executiveSummaryCompetitionDocumentsSummaryEdit,
   executiveSummaryBudget,
+  executiveSummaryTeamAttendance,
+  executiveSummaryMembership,
+  executiveSummaryNewMemberSignUps,
   executiveSummaryEdit,
+  executiveSummaryEditCompetitionPerformance,
+  executiveSummaryEditRecruitmentCycle,
+  executiveSummaryNewMemberEvents,
+  executiveSummaryEditNewMemberSignUps,
 
   dateMarkers,
   dateMarkersCreate,

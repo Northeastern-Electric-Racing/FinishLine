@@ -8,6 +8,7 @@ import TextField from '@mui/material/TextField';
 import Typography from '@mui/material/Typography';
 import { useTheme } from '@mui/material/styles';
 import EditIcon from '@mui/icons-material/Edit';
+import OpenInFullIcon from '@mui/icons-material/OpenInFull';
 import { BudgetHighlight, ExecutiveSummary, isAdmin } from 'shared';
 import { useBudgetSummary, useEditExecutiveSummary } from '../hooks/exec-summaries.hooks';
 import { useToast } from '../hooks/toasts.hooks';
@@ -15,6 +16,7 @@ import { useCurrentUser } from '../hooks/users.hooks';
 import LoadingIndicator from './LoadingIndicator';
 import ErrorPage from '../pages/ErrorPage';
 import BudgetDonut from './BudgetDonut';
+import ExecutiveSummaryBudgetModal from './ExecutiveSummaryBudgetModal';
 import { EXEC_SUMMARY_BACKGROUND, formatDollars } from '../utils/exec-summary.utils';
 
 interface ExecutiveSummaryBudgetProps {
@@ -54,6 +56,7 @@ const ExecutiveSummaryBudget: React.FC<ExecutiveSummaryBudgetProps> = ({ executi
   const canEdit = isAdmin(user.role) || !!user.isOperations;
   const [isEditingNotes, setIsEditingNotes] = useState(false);
   const [notesDraft, setNotesDraft] = useState('');
+  const [showModal, setShowModal] = useState(false);
 
   if (budgetIsError) return <ErrorPage message={budgetError?.message} />;
   if (budgetIsLoading || !budgetSummary) return <LoadingIndicator />;
@@ -92,11 +95,30 @@ const ExecutiveSummaryBudget: React.FC<ExecutiveSummaryBudgetProps> = ({ executi
         : 'Exactly on budget';
 
   return (
-    <Card sx={{ borderRadius: 5, backgroundColor: EXEC_SUMMARY_BACKGROUND, color: 'white', width: '100%', height: '100%' }}>
-      <CardContent sx={{ p: 2, '&:last-child': { pb: 2 } }}>
-        <Typography variant="h5" fontWeight="bold" textAlign="center" mb={1}>
-          Budget
-        </Typography>
+    <Card
+      sx={{
+        borderRadius: 5,
+        backgroundColor: EXEC_SUMMARY_BACKGROUND,
+        color: 'white',
+        width: '100%',
+        height: '100%',
+        overflowY: 'auto'
+      }}
+    >
+      <CardContent sx={{ p: 1.5, '&:last-child': { pb: 1.5 } }}>
+        <Box display="flex" alignItems="center" justifyContent="center" gap={1} mb={1}>
+          <Typography variant="h5" fontWeight="bold">
+            Budget
+          </Typography>
+          <IconButton
+            aria-label="Open budget details"
+            size="small"
+            sx={{ color: 'white' }}
+            onClick={() => setShowModal(true)}
+          >
+            <OpenInFullIcon fontSize="small" />
+          </IconButton>
+        </Box>
 
         <Box display="flex" flexWrap="wrap" justifyContent="center" alignItems="center" gap={2}>
           <BudgetDonut values={budgetByDivision.values} centerText={formatDollars(totalSpent)} />
@@ -107,7 +129,7 @@ const ExecutiveSummaryBudget: React.FC<ExecutiveSummaryBudgetProps> = ({ executi
                 backgroundColor: overage > 0 ? accent : theme.palette.success.main,
                 borderRadius: 3,
                 py: 1,
-                mb: 2,
+                mb: 1,
                 textAlign: 'center'
               }}
             >
@@ -175,6 +197,13 @@ const ExecutiveSummaryBudget: React.FC<ExecutiveSummaryBudgetProps> = ({ executi
           </Box>
         )}
       </CardContent>
+      {showModal && (
+        <ExecutiveSummaryBudgetModal
+          open={showModal}
+          onHide={() => setShowModal(false)}
+          initialExecutiveSummaryId={executiveSummaryId}
+        />
+      )}
     </Card>
   );
 };

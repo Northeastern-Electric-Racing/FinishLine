@@ -148,12 +148,18 @@ const ProjectGanttChartPage: FC = () => {
     error: retroProjectsError
   } = useGetRetrospectiveTimelines(filters.startDate, filters.endDate, isRetro);
 
-  // Local car filter state — resets to global selection whenever global car filter changes
+  // Local car filter state — resets to global selection whenever global car filter changes,
+  // unless the link we arrived from specified cars (e.g. the executive summary), which take priority
   const [showCars, setShowCars] = useState<number[]>([]);
+  const urlCarsKey = filters.showCars.filter((car) => !isNaN(car)).join(',');
   useEffect(() => {
     if (carFilterLoading) return;
+    if (urlCarsKey) {
+      setShowCars(urlCarsKey.split(',').map(Number));
+      return;
+    }
     setShowCars(selectedCar === 'all-cars' ? allCars.map((car) => car.wbsNum.carNumber) : [selectedCar.wbsNum.carNumber]);
-  }, [carFilterLoading, selectedCar, allCars]);
+  }, [carFilterLoading, selectedCar, allCars, urlCarsKey]);
 
   useEffect(() => {
     const requestRefresh = (
