@@ -1,6 +1,8 @@
 import { NextFunction, Request, Response } from 'express';
+import { BayDashboardWidgetSize } from 'shared';
 import BayDashboardAdminService from '../services/bay-dashboard-admin.services.js';
 import { broadcastBayDashboardUpdate } from '../utils/bay-dashboard-events.utils.js';
+import { HttpException } from '../utils/errors.utils.js';
 
 export default class BayDashboardAdminController {
   static async getCurrentBayDashboardConfig(req: Request, res: Response, next: NextFunction) {
@@ -105,6 +107,28 @@ export default class BayDashboardAdminController {
       );
       broadcastBayDashboardUpdate(organization.slug);
       res.status(200).json(countdown);
+    } catch (error: unknown) {
+      next(error);
+    }
+  }
+
+  static async editBayDashboardRotation(req: Request, res: Response, next: NextFunction) {
+    try {
+      const { size } = req.params as Record<string, string>;
+      const widgetSize = Object.values(BayDashboardWidgetSize).find((value) => value === size);
+      if (!widgetSize) throw new HttpException(400, `Invalid widget size: ${size}`);
+
+      const { rotationSeconds } = req.body;
+      const { currentUser, organization } = req;
+
+      const rotation = await BayDashboardAdminService.editBayDashboardRotation(
+        currentUser,
+        organization,
+        widgetSize,
+        rotationSeconds
+      );
+      broadcastBayDashboardUpdate(organization.slug);
+      res.status(200).json(rotation);
     } catch (error: unknown) {
       next(error);
     }
