@@ -143,6 +143,15 @@ export interface PublicBayDashboardOverdueWorkPackage {
   blockedBy: { wbsNum: WbsNumber; name: string }[];
 }
 
+/**
+ * The newest message in the organization's appreciations Slack channel, which the unauthenticated TV's appreciations widget shows.
+ * Only messages from members who have linked their Slack account are shown, so the sender's name is their FinishLine name.
+ */
+export interface PublicBayDashboardAppreciation {
+  message: string;
+  senderName: string;
+}
+
 export enum BayDashboardTier {
   S = 'S',
   A = 'A',
