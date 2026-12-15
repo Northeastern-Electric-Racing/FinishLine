@@ -21,13 +21,22 @@ const WorkPackagePage: React.FC<WorkPackagePageProps> = ({ wbsNum }) => {
   const query = useQuery();
   const { isLoading, isError, data, error } = useSingleWorkPackage(wbsNum);
   const [editMode, setEditMode] = useState<boolean>(query.get('edit') === 'true');
+  // set when the edit form was opened from a declined change request, to edit and resubmit it
+  const resubmitCrId = query.get('resubmitCrId') ?? undefined;
   const auth = useAuth();
 
   if (isError) return <ErrorPage message={error?.message} />;
   if (isLoading || !auth.user || !data) return <LoadingIndicator />;
 
   if (editMode) {
-    return <EditWorkPackageForm wbsNum={wbsNum} workPackageName={data?.name} setPageMode={setEditMode} />;
+    return (
+      <EditWorkPackageForm
+        wbsNum={wbsNum}
+        workPackageName={data?.name}
+        setPageMode={setEditMode}
+        resubmitCrId={resubmitCrId}
+      />
+    );
   }
 
   return (

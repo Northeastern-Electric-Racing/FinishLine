@@ -53,6 +53,8 @@ interface ProjectFormContainerProps {
   schema: yup.ObjectSchema<any>;
   leadId?: string;
   managerId?: string;
+  // editing a declined change request: always goes through the why step and resubmits it
+  isResubmit?: boolean;
 }
 
 const ProjectFormContainer: React.FC<ProjectFormContainerProps> = ({
@@ -64,7 +66,8 @@ const ProjectFormContainer: React.FC<ProjectFormContainerProps> = ({
   setManagerId,
   schema,
   leadId,
-  managerId
+  managerId,
+  isResubmit = false
 }) => {
   const [isModalOpen, setIsModalOpen] = useState<boolean>(false);
   const toast = useToast();
@@ -149,18 +152,20 @@ const ProjectFormContainer: React.FC<ProjectFormContainerProps> = ({
   const anyChangesMade = meaningfulFieldsChanged || nonMeaningfulFieldsChanged;
 
   const getButtonLabel = () => {
+    if (isResubmit) return 'Resubmit Change Request';
     if (!project) return 'Create Project';
     if (meaningfulFieldsChanged) return 'Submit Change Request';
     return 'Save Changes';
   };
 
   const isButtonDisabled = () => {
-    if (!project) return false;
+    if (isResubmit || !project) return false;
     return !anyChangesMade;
   };
 
   const handleButtonClick = (e: React.MouseEvent) => {
-    if (project && meaningfulFieldsChanged) {
+    // a resubmit always goes through the why step, even if nothing was edited
+    if (project && (isResubmit || meaningfulFieldsChanged)) {
       e.preventDefault();
       e.stopPropagation();
       setIsModalOpen(true);

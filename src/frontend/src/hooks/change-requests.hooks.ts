@@ -26,7 +26,8 @@ import {
   getUnreviewedChangeRequests,
   getApprovedChangeRequests,
   createBudgetChangeRequest,
-  getAllGuestChangeRequests
+  getAllGuestChangeRequests,
+  resubmitChangeRequest
 } from '../apis/change-requests.api';
 
 /**
@@ -87,12 +88,17 @@ export const useGetApprovedChangeRequests = (wbsNum?: WbsNumber) => {
  * Custom React Hook to supply a single change request.
  *
  * @param id Change request ID of the requested change request.
+ * @param enabled whether to fetch it, for callers that only sometimes have a change request to load
  */
-export const useSingleChangeRequest = (id: string) => {
-  return useQuery<ChangeRequest, Error>(['change requests', id], async () => {
-    const { data } = await getSingleChangeRequest(id);
-    return data;
-  });
+export const useSingleChangeRequest = (id: string, enabled = true) => {
+  return useQuery<ChangeRequest, Error>(
+    ['change requests', id],
+    async () => {
+      const { data } = await getSingleChangeRequest(id);
+      return data;
+    },
+    { enabled }
+  );
 };
 
 export interface ReviewPayload {
@@ -163,6 +169,31 @@ export const useCreateStandardChangeRequest = () => {
     async (payload: CreateStandardChangeRequestPayload) => {
       const { data } = await createStandardChangeRequest(payload);
       return data;
+    },
+    {
+      onSuccess: () => {
+        queryClient.invalidateQueries(['change requests']);
+      }
+    }
+  );
+};
+
+export type ResubmitChangeRequestPayload = {
+  why: string;
+  projectProposedChanges?: ProjectProposedChangesCreateArgs;
+  workPackageProposedChanges?: WorkPackageProposedChangesCreateArgs;
+};
+
+/**
+ * Custom React Hook to resubmit a declined standard change request with edited proposed changes.
+ * @param crId the id of the declined change request
+ */
+export const useResubmitChangeRequest = (crId: string) => {
+  const queryClient = useQueryClient();
+  return useMutation<void, Error, ResubmitChangeRequestPayload>(
+    ['change requests', 'resubmit', crId],
+    async (payload: ResubmitChangeRequestPayload) => {
+      await resubmitChangeRequest(crId, payload);
     },
     {
       onSuccess: () => {

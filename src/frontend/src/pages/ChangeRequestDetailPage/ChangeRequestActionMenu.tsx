@@ -1,7 +1,20 @@
-import { ChangeRequest, ChangeRequestStatus, isLeadership, User } from 'shared';
+import {
+  ChangeRequest,
+  ChangeRequestStatus,
+  ChangeRequestType,
+  isLeadership,
+  isProjectWbs,
+  isWorkPackageWbs,
+  StandardChangeRequest,
+  User
+} from 'shared';
 import ActionsMenu from '../../components/ActionsMenu';
 import { Autocomplete, Checkbox, TextField, Box } from '@mui/material';
 import DeleteIcon from '@mui/icons-material/Delete';
+import EditIcon from '@mui/icons-material/Edit';
+import { useHistory } from 'react-router-dom';
+import { routes } from '../../utils/routes';
+import { wbsPipe } from '../../utils/pipes';
 import ContentPasteIcon from '@mui/icons-material/ContentPaste';
 import CheckBoxIcon from '@mui/icons-material/CheckBox';
 import CheckBoxOutlineBlankIcon from '@mui/icons-material/CheckBoxOutlineBlank';
@@ -33,6 +46,7 @@ const ChangeRequestActionMenu: React.FC<ChangeRequestActionMenuProps> = ({
 }: ChangeRequestActionMenuProps) => {
   const { mutateAsync: requestCRReview } = useRequestCRReview(changeRequest.crId.toString());
   const toast = useToast();
+  const history = useHistory();
   const currentUser = useCurrentUser();
   const [reviewers, setReviewers] = useState(changeRequest.requestedReviewers.map(taskUserToAutocompleteOption));
   const { data: users, isLoading: isLoadingAllUsers, isError: isErrorAllUsers, error: errorAllUsers } = useAllMembers();
@@ -62,10 +76,36 @@ const ChangeRequestActionMenu: React.FC<ChangeRequestActionMenuProps> = ({
     return isLeadership(value.role) && value.userId !== currentUser.userId;
   };
 
+  // only CRs that edit an existing work package or project can be reopened in that one's edit form
+  const { wbsNum } = changeRequest;
+  const { workPackageProposedChanges, projectProposedChanges } = changeRequest as StandardChangeRequest;
+  const editsExistingWorkPackage = !!wbsNum && isWorkPackageWbs(wbsNum) && !!workPackageProposedChanges;
+  const editsExistingProject = !!wbsNum && isProjectWbs(wbsNum) && wbsNum.projectNumber !== 0 && !!projectProposedChanges;
+  const isUserAllowedToResubmit =
+    changeRequest.submitter.userId === currentUser.userId &&
+    changeRequest.type === ChangeRequestType.Standard &&
+    changeRequest.status === ChangeRequestStatus.Denied &&
+    (editsExistingWorkPackage || editsExistingProject);
+
+  const handleEditClick = () => {
+    if (!wbsNum) return;
+    history.push(`${routes.PROJECTS}/${wbsPipe(wbsNum)}?edit=true&resubmitCrId=${changeRequest.crId}`);
+  };
+
   const UnreviewedActionsDropdown = () => (
     <div style={{ marginTop: '10px' }}>
       <ActionsMenu
         buttons={[
+          ...(isUserAllowedToResubmit
+            ? [
+                {
+                  title: 'Edit',
+                  onClick: handleEditClick,
+                  disabled: false,
+                  icon: <EditIcon fontSize="small" />
+                }
+              ]
+            : []),
           {
             title: 'Review',
             onClick: handleReviewOpen,
