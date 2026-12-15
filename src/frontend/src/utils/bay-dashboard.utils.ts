@@ -19,7 +19,7 @@ export interface BayDashboardWidgetProps {
   slug?: string;
 }
 
-// the widget stack index the public TV display is showing for each size, while rotating 
+// the widget stack index the public TV display is showing for each size, while rotating
 export type ActiveWidgetIndexBySize = Partial<Record<BayDashboardWidgetSize, number>>;
 
 export const bayDashboardWidgetDisplayNames: Record<BayDashboardWidgetType, string> = {

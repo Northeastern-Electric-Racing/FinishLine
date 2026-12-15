@@ -6,7 +6,11 @@
 import { Box } from '@mui/material';
 import { useParams } from 'react-router-dom';
 import LoadingIndicator from '../../components/LoadingIndicator';
-import { useBayDashboardEvents, useBayDashboardWidgetRotation, useGetBayDashboardConfig } from '../../hooks/bay-dashboard.hooks';
+import {
+  useBayDashboardEvents,
+  useBayDashboardWidgetRotation,
+  useGetBayDashboardConfig
+} from '../../hooks/bay-dashboard.hooks';
 import { defaultBayDashboardSlots } from '../../utils/bay-dashboard.utils';
 import ErrorPage from '../ErrorPage';
 import BayDashboardGrid from './components/BayDashboardGrid';
