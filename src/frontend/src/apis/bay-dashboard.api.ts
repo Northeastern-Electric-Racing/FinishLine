@@ -18,7 +18,8 @@ import {
   PublicBayDashboardConfig,
   PublicBayDashboardMbtaTrains,
   PublicBayDashboardOverdueWorkPackage,
-  PublicBayDashboardWeather
+  PublicBayDashboardWeather,
+  PublicBayDashboardTierListEntry
 } from 'shared';
 import {
   bayDashboardConfigTransformer,
@@ -94,6 +95,16 @@ export const getBayDashboardAppreciation = (slug: string) => {
  */
 export const getBayWeather = () => {
   return axios.get<PublicBayDashboardWeather>(apiUrls.bayWeather(), {
+    transformResponse: (data) => JSON.parse(data)
+  });
+};
+
+/**
+ * Gets each active team's head ranked by their team's overdue work package count, for the TV's tier list widget
+ * @param slug the organization's slug
+ */
+export const getBayDashboardTierList = (slug: string) => {
+  return axios.get<PublicBayDashboardTierListEntry[]>(apiUrls.bayDashboardTierList(slug), {
     transformResponse: (data) => JSON.parse(data)
   });
 };

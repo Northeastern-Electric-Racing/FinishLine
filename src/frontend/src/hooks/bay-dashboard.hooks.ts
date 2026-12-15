@@ -17,7 +17,8 @@ import {
   PublicBayDashboardConfig,
   PublicBayDashboardMbtaTrains,
   PublicBayDashboardOverdueWorkPackage,
-  PublicBayDashboardWeather
+  PublicBayDashboardWeather,
+  PublicBayDashboardTierListEntry
 } from 'shared';
 import { apiUrls } from '../utils/urls';
 import {
@@ -31,6 +32,7 @@ import {
   getBayDashboardCountdowns,
   getBayDashboardRotations,
   getBayDashboardOverdueWorkPackages,
+  getBayDashboardTierList,
   getCurrentBayDashboardConfig,
   getMbtaNextTrains,
   getBayWeather,
@@ -140,6 +142,22 @@ export const useGetBayWeather = () => {
     },
     // every 5 minutes; with the backend's 10 minute cache the weather is at most ~15 minutes old
     { refetchInterval: 5 * 60 * 1000 }
+  );
+};
+
+/**
+ * Custom React Hook to get the tier list the public TV display shows, ranking each team's head by overdue work packages.
+ * @param slug the organization slug from /bay-dashboard/:slug route
+ */
+export const useGetBayDashboardTierList = (slug?: string) => {
+  return useQuery<PublicBayDashboardTierListEntry[], Error>(
+    ['bay-dashboard', slug, 'tier-list'],
+    async () => {
+      if (!slug) throw new Error('Cannot get the tier list without an organization');
+      const { data } = await getBayDashboardTierList(slug);
+      return data;
+    },
+    { enabled: !!slug, refetchInterval: 5 * 60 * 1000 }
   );
 };
 
