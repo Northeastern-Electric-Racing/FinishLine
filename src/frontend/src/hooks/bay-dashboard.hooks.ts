@@ -14,6 +14,7 @@ import {
   BayDashboardSlotCreateArgs,
   PublicBayDashboardCalendarEvent,
   PublicBayDashboardConfig,
+  PublicBayDashboardMbtaTrains,
   PublicBayDashboardOverdueWorkPackage,
   PublicBayDashboardWeather
 } from 'shared';
@@ -29,6 +30,7 @@ import {
   getBayDashboardRotations,
   getBayDashboardOverdueWorkPackages,
   getCurrentBayDashboardConfig,
+  getMbtaNextTrains,
   getBayWeather,
   saveBayDashboardConfig
 } from '../apis/bay-dashboard.api';
@@ -89,6 +91,20 @@ export const useGetBayDashboardOverdueWorkPackages = (slug?: string) => {
       return data;
     },
     { enabled: !!slug, refetchInterval: 5 * 60 * 1000 }
+  );
+};
+
+/**
+ * Custom React Hook to get the next Green and Orange Line trains for the public TV display.
+ */
+export const useGetMbtaNextTrains = () => {
+  return useQuery<PublicBayDashboardMbtaTrains, Error>(
+    ['mbta', 'next-trains'],
+    async () => {
+      const { data } = await getMbtaNextTrains();
+      return data;
+    },
+    { refetchInterval: 10 * 1000 } // refetches every 10 seconds
   );
 };
 

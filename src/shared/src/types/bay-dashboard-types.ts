@@ -173,6 +173,33 @@ export interface PublicBayDashboardTierListEntry {
 }
 
 /**
+ * An MBTA service alert (suspension, shuttle, etc.) affecting a line at our stop.
+ */
+export interface MbtaAlert {
+  message: string;
+}
+
+/**
+ * Seconds until the next train in each direction, as of when the response was sent, or null when there's no upcoming prediction.
+ * Inbound is toward Medford/Tufts (Green-E) or Oak Grove (Orange)
+ * Outbound toward Heath Street (Green-E) or Forest Hills (Orange)
+ */
+export interface MbtaLineStatus {
+  inbound: { seconds: number | null };
+  outbound: { seconds: number | null };
+  alert: MbtaAlert | null;
+}
+
+/**
+ * Next Green Line train at Northeastern University and next Orange Line train at Ruggles, for the bay dashboard MBTA widget.
+ */
+export interface PublicBayDashboardMbtaTrains {
+  greenLine: MbtaLineStatus;
+  orangeLine: MbtaLineStatus;
+  fetchAgeMs: number | null; // how long ago the backend last received train times from MBTA; null if it never has
+}
+
+/**
  * The weather conditions at the bay, grouped from Open-Meteo's weather codes into TV header icons.
  */
 export enum BayDashboardWeatherCondition {
