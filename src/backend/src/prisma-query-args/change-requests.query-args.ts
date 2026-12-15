@@ -1,5 +1,5 @@
 import { Prisma } from '@prisma/client';
-import { getUserQueryArgs } from './user.query-args.js';
+import { getBaseUserQueryArgs, getUserQueryArgs } from './user.query-args.js';
 import { getBaseWorkPackageQueryArgs } from './work-packages.query-args.js';
 import { getReimbursementProductOtherReasonQueryArgs } from './reimbursement-product-other-reason.query-args.js';
 import { getAccountCodeQueryArgs } from './account-code.query-args.js';
@@ -261,6 +261,16 @@ export const getChangeRequestWithProjectAndWorkPackageQueryArgs = (organizationI
       },
       budgetChangeRequest: true,
       deletedBy: getUserQueryArgs(organizationId),
-      requestedReviewers: getUserQueryArgs(organizationId)
+      requestedReviewers: getUserQueryArgs(organizationId),
+      previousReviews: {
+        orderBy: { dateReviewed: 'asc' },
+        select: {
+          reviewer: getBaseUserQueryArgs(),
+          accepted: true,
+          reviewNotes: true,
+          dateReviewed: true,
+          wbsProposedChangesId: true
+        }
+      }
     }
   });

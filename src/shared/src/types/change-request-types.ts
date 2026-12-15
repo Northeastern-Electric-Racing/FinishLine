@@ -3,7 +3,7 @@
  * See the LICENSE file in the repository root folder for details.
  */
 
-import { User } from './user-types.js';
+import { User, BaseUser } from './user-types.js';
 import { AccountCode, OtherProductReason } from './reimbursement-requests-types.js';
 import { LinkCreateArgs, ProjectProposedChanges, WbsNumber, WorkPackageProposedChanges } from './project-types.js';
 import { WorkPackageStage } from './work-package-types.js';
@@ -22,11 +22,21 @@ export interface ChangeRequest {
   dateReviewed?: Date;
   accepted?: boolean;
   reviewNotes?: string;
+  previousReviews?: ChangeRequestReview[];
   dateImplemented?: Date;
   implementedChanges?: ImplementedChange[];
   status: ChangeRequestStatus;
   requestedReviewers: User[];
   triageScore: number;
+}
+
+export interface ChangeRequestReview {
+  reviewer: BaseUser;
+  accepted: boolean;
+  reviewNotes?: string;
+  dateReviewed: Date;
+  // the proposed changes that were declined in this review
+  wbsProposedChangesId?: string;
 }
 
 export const ChangeRequestType = {
