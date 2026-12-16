@@ -162,6 +162,15 @@ export interface PublicBayDashboardSlackMention {
   createdAt: Date;
 }
 
+/**
+ * The newest message in the organization's appreciations Slack channel, which the unauthenticated TV's appreciations widget shows.
+ * Only messages from members who have linked their Slack account are shown, so the sender's name is their FinishLine name.
+ */
+export interface PublicBayDashboardAppreciation {
+  message: string;
+  senderName: string;
+}
+
 export enum BayDashboardTier {
   S = 'S',
   A = 'A',
@@ -189,4 +198,55 @@ export interface PublicBayDashboardTierListEntry {
   head: Pick<UserPreview, 'firstName' | 'lastName'>;
   overdueCount: number;
   tier: BayDashboardTier;
+}
+
+/**
+ * An MBTA service alert (suspension, shuttle, etc.) affecting a line at our stop.
+ */
+export interface MbtaAlert {
+  message: string;
+}
+
+/**
+ * Seconds until the next train in each direction, as of when the response was sent, or null when there's no upcoming prediction.
+ * Inbound is toward Medford/Tufts (Green-E) or Oak Grove (Orange)
+ * Outbound toward Heath Street (Green-E) or Forest Hills (Orange)
+ */
+export interface MbtaLineStatus {
+  inbound: { seconds: number | null };
+  outbound: { seconds: number | null };
+  alert: MbtaAlert | null;
+}
+
+/**
+ * Next Green Line train at Northeastern University and next Orange Line train at Ruggles, for the bay dashboard MBTA widget.
+ */
+export interface PublicBayDashboardMbtaTrains {
+  greenLine: MbtaLineStatus;
+  orangeLine: MbtaLineStatus;
+  fetchAgeMs: number | null; // how long ago the backend last received train times from MBTA; null if it never has
+}
+
+/**
+ * The weather conditions at the bay, grouped from Open-Meteo's weather codes into TV header icons.
+ */
+export enum BayDashboardWeatherCondition {
+  SUNNY = 'SUNNY',
+  CLEAR_NIGHT = 'CLEAR_NIGHT',
+  PARTLY_CLOUDY = 'PARTLY_CLOUDY',
+  PARTLY_CLOUDY_NIGHT = 'PARTLY_CLOUDY_NIGHT',
+  CLOUDY = 'CLOUDY',
+  RAIN = 'RAIN',
+  SNOW = 'SNOW',
+  THUNDERSTORM = 'THUNDERSTORM'
+}
+
+/**
+ * Current weather at the bay, for the TV header.
+ * Temperatures are in Fahrenheit, rounded.
+ */
+export interface PublicBayDashboardWeather {
+  temperature: number;
+  feelsLike: number;
+  condition: BayDashboardWeatherCondition;
 }

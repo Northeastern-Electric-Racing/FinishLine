@@ -13,6 +13,7 @@ bayDashboardRouter.get('/:slug/countdowns', BayDashboardController.getBayDashboa
 bayDashboardRouter.get('/:slug/calendar', BayDashboardController.getBayDashboardCalendarEvents);
 bayDashboardRouter.get('/:slug/overdue-work-packages', BayDashboardController.getBayDashboardOverdueWorkPackages);
 bayDashboardRouter.get('/:slug/slack-mention', BayDashboardController.getBayDashboardSlackMention);
+bayDashboardRouter.get('/:slug/appreciation', BayDashboardController.getBayDashboardAppreciation);
 bayDashboardRouter.get('/:slug/tier-list', BayDashboardController.getBayDashboardTierList);
 
 export default bayDashboardRouter;
