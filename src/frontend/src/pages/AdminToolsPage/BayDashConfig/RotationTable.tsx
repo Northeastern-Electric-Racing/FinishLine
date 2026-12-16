@@ -37,7 +37,7 @@ const RotationTable: React.FC = () => {
               Widget Size
             </TableCell>
             <TableCell align="center" sx={headerCellSx}>
-              Rotation Time
+              Rotation Duration
             </TableCell>
             <TableCell align="center" sx={{ ...headerCellSx, width: '1%', borderRadius: '0px 10px 0px 0px' }} />
           </TableRow>
