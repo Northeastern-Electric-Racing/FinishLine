@@ -9,7 +9,6 @@ import { useState } from 'react';
 import { BayDashboardRotation } from 'shared';
 import LoadingIndicator from '../../../components/LoadingIndicator';
 import { useGetBayDashboardRotations } from '../../../hooks/bay-dashboard.hooks';
-import ErrorPage from '../../ErrorPage';
 import { headerCellSx } from './CountdownTable';
 import RotationFormModal from './RotationFormModal';
 
@@ -17,8 +16,7 @@ const RotationTable: React.FC = () => {
   const [editingRotation, setEditingRotation] = useState<BayDashboardRotation>();
   const { data: rotations, isLoading, isError, error } = useGetBayDashboardRotations();
 
-  if (isError) return <ErrorPage message={error.message} />;
-  if (isLoading || !rotations) return <LoadingIndicator />;
+  if (isLoading) return <LoadingIndicator />;
 
   return (
     <Box>
@@ -43,7 +41,14 @@ const RotationTable: React.FC = () => {
           </TableRow>
         </TableHead>
         <TableBody>
-          {rotations.map((rotation) => (
+          {(isError || !rotations) && (
+            <TableRow>
+              <TableCell colSpan={3} align="center" sx={{ color: 'error.main' }}>
+                Error loading rotation times{error?.message ? `: ${error.message}` : ''}
+              </TableCell>
+            </TableRow>
+          )}
+          {rotations?.map((rotation) => (
             <TableRow key={rotation.size}>
               <TableCell align="center">{rotation.size.charAt(0) + rotation.size.slice(1).toLowerCase()}</TableCell>
               <TableCell align="center">{rotation.rotationSeconds}s</TableCell>

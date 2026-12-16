@@ -38,7 +38,7 @@ interface RotationFormModalProps {
  * Modal form for editing how long a widget size stays on the bay dashboard before rotating
  */
 const RotationFormModal: React.FC<RotationFormModalProps> = ({ showModal, handleClose, rotation }) => {
-  const { mutateAsync: editRotation, isLoading } = useEditBayDashboardRotation();
+  const { mutateAsync: editRotation, isLoading, isError, error } = useEditBayDashboardRotation();
   const {
     handleSubmit,
     control,
@@ -52,8 +52,7 @@ const RotationFormModal: React.FC<RotationFormModalProps> = ({ showModal, handle
     try {
       await editRotation({ size: rotation.size, rotationSeconds: data.rotationSeconds });
       handleClose();
-    } catch {
-    }
+    } catch {}
   };
 
   return (
@@ -74,7 +73,7 @@ const RotationFormModal: React.FC<RotationFormModalProps> = ({ showModal, handle
           Rotation Time (seconds):
         </Typography>
         <ReactHookTextField name="rotationSeconds" control={control} type="number" fullWidth />
-        <FormHelperText error>{errors.rotationSeconds?.message}</FormHelperText>
+        <FormHelperText error>{errors.rotationSeconds?.message ?? (isError ? error?.message : undefined)}</FormHelperText>
       </FormControl>
     </NERFormModal>
   );
