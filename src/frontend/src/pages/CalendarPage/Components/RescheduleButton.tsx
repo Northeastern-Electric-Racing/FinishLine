@@ -1,6 +1,6 @@
 import React from 'react';
 import { Button, Stack, Tooltip, useTheme } from '@mui/material';
-import { BaseEvent, EventStatus } from 'shared';
+import { BaseEvent, EventStatus, isAdmin } from 'shared';
 import { Link as RouterLink } from 'react-router-dom';
 import { routes } from '../../../utils/routes';
 import { EventInstance } from '../../../utils/calendar.utils';
@@ -21,7 +21,12 @@ const RescheduleButton: React.FC<RescheduleButtonProps> = ({ event, eventDate, d
   const theme = useTheme();
   const currentUser = useCurrentUser();
 
-  if (!event || event.status !== EventStatus.SCHEDULED || event.userCreated.userId !== currentUser.userId) return null;
+  if (
+    !event ||
+    event.status !== EventStatus.SCHEDULED ||
+    (event.userCreated.userId !== currentUser.userId && !isAdmin(currentUser.role))
+  )
+    return null;
 
   const availabilityUrl = `${routes.CALENDAR}/event/${event.eventId}?date=${eventDate.toISOString()}`;
 
