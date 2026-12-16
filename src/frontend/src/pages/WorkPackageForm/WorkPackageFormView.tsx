@@ -193,8 +193,8 @@ const WorkPackageFormView: React.FC<WorkPackageFormViewProps> = ({
     }
   }, [currentWorkPackageTemplate, watchedName, watchedStage, watchedDuration, watchedDescriptionBullets]);
 
-  if (workPackageTemplateisLoading || !workPackageTemplates) return <LoadingIndicator />;
   if (workPackageTemplateisError) return <ErrorPage message={workPackageTemplateError.message} />;
+  if (workPackageTemplateisLoading || !workPackageTemplates) return <LoadingIndicator />;
 
   const leadershipChanged = defaultValues
     ? leadId !== wbsElement.lead?.userId.toString() || managerId !== wbsElement.manager?.userId.toString()
@@ -402,6 +402,7 @@ const WorkPackageFormView: React.FC<WorkPackageFormViewProps> = ({
         open={isModalOpen}
         changeRequestFormReturn={changeRequestFormMethods}
         showUnmarkedBlockerCheckbox={timelineChanged}
+        hideRequestedReviewer={isResubmit}
       />
     </form>
   );

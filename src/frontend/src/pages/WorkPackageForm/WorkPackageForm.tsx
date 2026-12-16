@@ -118,9 +118,17 @@ const WorkPackageForm: React.FC<WorkPackageFormProps> = ({
 
   const leadOrManagerOptions = users.filter((user) => !isGuest(user.role));
 
+  // the declined proposal's blockers are pre-filled, so they need options too, even if one was deleted since or isn't
+  // in the list anymore. they go first so a real work package with the same wbs number replaces the placeholder
+  const proposedBlockers = (proposedChanges?.blockedBy ?? []).map((blockerWbsNum) => ({
+    wbsNum: blockerWbsNum,
+    name: '(no longer available)'
+  }));
+
   // the current project's work packages and the existing blockers are always included, so a selection never goes
   // missing from the picker
   const sameCarWorkPackages = [
+    ...proposedBlockers,
     ...project.workPackages,
     ...allWorkPackages.filter((wp) => wp.wbsNum.carNumber === wbsNum.carNumber),
     ...(workPackage?.blockedBy ?? [])

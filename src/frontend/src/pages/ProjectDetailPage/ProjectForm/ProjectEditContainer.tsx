@@ -70,9 +70,9 @@ const ProjectEditContainer: React.FC<ProjectEditContainerProps> = ({ project, ex
     setManagerId(proposedChanges.manager?.userId.toString());
   }, [proposedChanges]);
 
-  if (!allLinkTypes || allLinkTypesIsLoading) return <LoadingIndicator />;
   if (allLinkTypesIsError) return <ErrorPage message={allLinkTypesError.message} />;
   if (resubmitCrId && resubmitCRIsError) return <ErrorPage message={resubmitCRError.message} />;
+  if (!allLinkTypes || allLinkTypesIsLoading) return <LoadingIndicator />;
   if (resubmitCrId && (resubmitCRIsLoading || !resubmitCR)) return <LoadingIndicator />;
   if (isCRHookLoading || isEditProjectLoading || isResubmitLoading) return <LoadingIndicator />;
 
@@ -132,7 +132,8 @@ const ProjectEditContainer: React.FC<ProjectEditContainerProps> = ({ project, ex
     const projectPayload: ProjectProposedChangesCreateArgs = {
       name,
       summary,
-      teamIds: project.teams.map((team) => team.teamId),
+      // when resubmitting, keep the teams the declined change request proposed
+      teamIds: (proposedChanges?.teams ?? project.teams).map((team) => team.teamId),
       budget,
       descriptionBullets,
       links,

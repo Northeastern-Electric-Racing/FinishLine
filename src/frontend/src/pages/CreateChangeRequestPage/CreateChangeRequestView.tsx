@@ -51,6 +51,8 @@ interface CreateChangeRequestViewProps {
   modalView?: boolean;
   changeRequestFormReturn: ChangeRequestFormReturn;
   showUnmarkedBlockerCheckbox?: boolean;
+  // resubmitting doesn't take a reviewer: the backend re-pings the original ones
+  hideRequestedReviewer?: boolean;
 }
 
 const CreateChangeRequestsView: React.FC<CreateChangeRequestViewProps> = ({
@@ -60,7 +62,8 @@ const CreateChangeRequestsView: React.FC<CreateChangeRequestViewProps> = ({
   handleCancel,
   modalView = false,
   changeRequestFormReturn,
-  showUnmarkedBlockerCheckbox = false
+  showUnmarkedBlockerCheckbox = false,
+  hideRequestedReviewer = false
 }) => {
   const {
     handleSubmit,
@@ -186,20 +189,22 @@ const CreateChangeRequestsView: React.FC<CreateChangeRequestViewProps> = ({
                 />
               </Grid>
             )}
-            <Grid item xs={12}>
-              <FormLabel>Requested Reviewer (optional)</FormLabel>
-              <NERAutocomplete
-                id="requested-reviewer-autocomplete"
-                onChange={(_event, value) => {
-                  changeRequestFormReturn.setValue('requestedReviewerId', value?.id ?? undefined);
-                }}
-                options={memberOptions}
-                size="small"
-                placeholder="Select a reviewer"
-                value={memberOptions.find((m) => m.id === changeRequestFormReturn.watch('requestedReviewerId')) ?? null}
-                required={false}
-              />
-            </Grid>
+            {!hideRequestedReviewer && (
+              <Grid item xs={12}>
+                <FormLabel>Requested Reviewer (optional)</FormLabel>
+                <NERAutocomplete
+                  id="requested-reviewer-autocomplete"
+                  onChange={(_event, value) => {
+                    changeRequestFormReturn.setValue('requestedReviewerId', value?.id ?? undefined);
+                  }}
+                  options={memberOptions}
+                  size="small"
+                  placeholder="Select a reviewer"
+                  value={memberOptions.find((m) => m.id === changeRequestFormReturn.watch('requestedReviewerId')) ?? null}
+                  required={false}
+                />
+              </Grid>
+            )}
           </Grid>
         </Grid>
       </PageLayout>

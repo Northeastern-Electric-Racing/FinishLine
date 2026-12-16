@@ -193,8 +193,8 @@ const ProjectFormContainer: React.FC<ProjectFormContainerProps> = ({
     }
   }, [selectedProjectTemplate, watchedName, watchedBudget, watchedTeams, watchedDescriptionBullets, watchedSummary]);
 
-  if (usersIsLoading || !users) return <LoadingIndicator />;
   if (usersIsError) return <ErrorPage message={usersError?.message} />;
+  if (usersIsLoading || !users) return <LoadingIndicator />;
 
   const detectCycle = (workPackages: WorkPackageFormViewPayload[]): boolean => {
     const visited = new Set<string>();
@@ -353,6 +353,7 @@ const ProjectFormContainer: React.FC<ProjectFormContainerProps> = ({
           wbsNum={wbsPipe(project.wbsNum)}
           open={isModalOpen}
           changeRequestFormReturn={crFormMethods}
+          hideRequestedReviewer={isResubmit}
         />
       )}
     </form>
