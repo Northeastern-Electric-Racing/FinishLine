@@ -2015,7 +2015,6 @@ describe('Executive Summary Tests', () => {
           description: false,
           onlyHeadsOrAboveForEventCreation: false,
           requiresConfirmation: false,
-          sendSlackNotifications: false,
           takeAttendance: false
         }
       });

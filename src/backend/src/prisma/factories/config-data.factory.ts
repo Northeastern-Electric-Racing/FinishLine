@@ -625,7 +625,6 @@ export const eventTypeConfigs: EventTypeConfig[] = [
     description: true,
     onlyHeadsOrAboveForEventCreation: false,
     requiresConfirmation: false,
-    sendSlackNotifications: false,
     takeAttendance: false
   }
 ];
