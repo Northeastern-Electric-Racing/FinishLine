@@ -1,5 +1,6 @@
 import express from 'express';
 import { body, param } from 'express-validator';
+import { MAX_ROTATION_SECONDS } from 'shared';
 import BayDashboardAdminController from '../controllers/bay-dashboard-admin.controllers.js';
 import {
   intMinZero,
@@ -64,7 +65,7 @@ bayDashboardAdminRouter.post(
 bayDashboardAdminRouter.post(
   '/admin/rotation/:size/edit',
   isBayDashboardWidgetSize(param('size')),
-  body('rotationSeconds').isInt({ min: 1 }).not().isString(),
+  body('rotationSeconds').isInt({ min: 1, max: MAX_ROTATION_SECONDS }).not().isString(),
   validateInputs,
   BayDashboardAdminController.editBayDashboardRotation
 );

@@ -15,6 +15,7 @@ import {
   PublicBayDashboardAppreciation,
   BayDashboardWidgetSize,
   DEFAULT_ROTATION_SECONDS,
+  MAX_ROTATION_SECONDS,
   PublicBayDashboardCalendarEvent,
   PublicBayDashboardConfig,
   PublicBayDashboardMbtaTrains,
@@ -347,7 +348,8 @@ const useWidgetStackRotation = (count: number, rotationSeconds: number): number 
 
     const interval = setInterval(
       () => setActiveIndex((previous) => (previous + 1) % count),
-      rotationSeconds * 1000 // setInterval takes milliseconds
+      // setInterval takes milliseconds
+      Math.min(rotationSeconds, MAX_ROTATION_SECONDS) * 1000
     );
     return () => clearInterval(interval);
   }, [count, rotationSeconds]);
