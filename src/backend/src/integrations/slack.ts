@@ -497,7 +497,7 @@ interface SlackUserProfile {
 /**
  * Fetches a user's display name and profile photo url from Slack.
  * @param userId the id of the slack user
- * @returns the user's name (real name if no display name) and the url of a 512px square photo, either of which may be undefined
+ * @returns the user's name (real name if no display name) and the url of a 512px square photo (only if they uploaded one), either of which may be undefined
  */
 const fetchUserProfile = async (userId: string): Promise<SlackUserProfile> => {
   const client = getSlackClient();
@@ -506,7 +506,7 @@ const fetchUserProfile = async (userId: string): Promise<SlackUserProfile> => {
   const userRes = await client.users.info({ user: userId });
   return {
     name: userRes.user?.profile?.display_name || userRes.user?.real_name,
-    imageUrl: userRes.user?.profile?.image_512
+    imageUrl: userRes.user?.profile?.is_custom_image ? userRes.user.profile.image_512 : undefined
   };
 };
 
