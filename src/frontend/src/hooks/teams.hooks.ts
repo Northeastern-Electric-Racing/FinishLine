@@ -33,6 +33,7 @@ export interface CreateTeamPayload {
   slackId: string;
   description: string;
   isFinanceTeam: boolean;
+  isOperationsTeam: boolean;
 }
 
 export const useAllTeamPreviews = () => {

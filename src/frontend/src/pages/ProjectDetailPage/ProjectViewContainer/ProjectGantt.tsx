@@ -5,25 +5,29 @@
 
 import { GanttWorkPackage } from 'shared';
 import { Box } from '@mui/material';
-import { add, sub } from 'date-fns';
 import GanttChart from '../../GanttPage/GanttChart/GanttChart';
-import { GanttCollection, transformWorkPackageToGanttTask } from '../../../utils/gantt.utils';
+import { GanttCollection, getGanttDateBounds, transformWorkPackageToGanttTask } from '../../../utils/gantt.utils';
+import { useAllDateMarkers } from '../../../hooks/date-markers.hooks';
+import LoadingIndicator from '../../../components/LoadingIndicator';
+import ErrorPage from '../../ErrorPage';
 
 interface ProjectGanttProps {
   workPackages: GanttWorkPackage[];
 }
 
 const ProjectGantt: React.FC<ProjectGanttProps> = ({ workPackages }) => {
+  const {
+    isLoading: dateMarkersIsLoading,
+    isError: dateMarkersIsError,
+    data: dateMarkers,
+    error: dateMarkersError
+  } = useAllDateMarkers();
+
+  if (dateMarkersIsError) return <ErrorPage message={dateMarkersError.message} />;
+  if (dateMarkersIsLoading || !dateMarkers) return <LoadingIndicator />;
   if (workPackages.length === 0) return <Box sx={{ my: 2 }} />;
 
-  const startDate = sub(
-    workPackages.map((wp) => wp.startDate).reduce((prev, curr) => (prev < curr ? prev : curr), new Date(8.64e15)),
-    { weeks: 2 }
-  );
-  const endDate = add(
-    workPackages.map((wp) => wp.endDate).reduce((prev, curr) => (prev > curr ? prev : curr), new Date(-8.64e15)),
-    { months: 6 }
-  );
+  const { start: startDate, end: endDate } = getGanttDateBounds(workPackages);
 
   const collection: GanttCollection<string, GanttWorkPackage> = {
     id: 'project-gantt',
@@ -34,7 +38,7 @@ const ProjectGantt: React.FC<ProjectGanttProps> = ({ workPackages }) => {
 
   return (
     <Box sx={{ my: 2 }}>
-      <GanttChart collections={[collection]} startDate={startDate} endDate={endDate} />
+      <GanttChart collections={[collection]} startDate={startDate} endDate={endDate} dateMarkers={dateMarkers} />
     </Box>
   );
 };

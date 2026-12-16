@@ -347,6 +347,7 @@ export default class TeamsService {
    * @param slackId the slack id for the slack channel for the team
    * @param description a short description of the team (must be less than 300 words)
    * @param isFinanceTeam whether the team is the finance team
+   * @param isOperationsTeam whether the team is the operations team
    * @param organizationId The organization the user is currently in
    * @returns The newly created team
    */
@@ -357,6 +358,7 @@ export default class TeamsService {
     slackId: string,
     description: string,
     isFinanceTeam: boolean,
+    isOperationsTeam: boolean,
     organization: Organization
   ): Promise<Team> {
     if (!(await userHasPermission(submitter.userId, organization.organizationId, isAdmin))) {
@@ -385,6 +387,15 @@ export default class TeamsService {
 
     if (isFinanceTeam && financeTeam) throw new HttpException(400, 'There can only be one finance team in an organization');
 
+    if (isOperationsTeam) {
+      const operationsTeam = await prisma.team.findFirst({
+        where: { operationsTeam: true, organizationId: organization.organizationId }
+      });
+
+      if (isOperationsTeam && operationsTeam)
+        throw new HttpException(400, 'There can only be one operations team in an organization');
+    }
+
     const createdTeam = await prisma.team.create({
       data: {
         teamName,
@@ -392,7 +403,8 @@ export default class TeamsService {
         description,
         head: { connect: { userId: headId } },
         organization: { connect: { organizationId: organization.organizationId } },
-        financeTeam: isFinanceTeam
+        financeTeam: isFinanceTeam,
+        operationsTeam: isOperationsTeam
       },
       ...getTeamQueryArgs(organization.organizationId)
     });

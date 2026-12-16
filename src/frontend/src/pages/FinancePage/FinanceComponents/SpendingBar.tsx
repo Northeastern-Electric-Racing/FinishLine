@@ -1,5 +1,5 @@
 import { Box, IconButton, Tooltip, Typography } from '@mui/material';
-import { ChartOptions, Chart } from 'chart.js';
+import { ChartOptions } from 'chart.js';
 import { Bar } from 'react-chartjs-2';
 import ChartDataLabels from 'chartjs-plugin-datalabels';
 import { ReimbursementRequestData, SpendingBarData } from 'shared';
@@ -102,7 +102,6 @@ const SpendingBarEditButton = ({ title }: SpendingBarEditButtonProps) => {
 };
 
 const SpendingBar = ({ data, title, edit }: SpendingBarProps) => {
-  Chart.register(ChartDataLabels);
   const chartRef = useRef<HTMLElement | null>(null);
 
   const [hoveredIndex, setHoveredIndex] = useState<number | undefined>(undefined);
@@ -316,7 +315,7 @@ const SpendingBar = ({ data, title, edit }: SpendingBarProps) => {
       </Box>
       {data.length > 0 ? (
         <Box ref={chartRef} height={100} sx={{ padding: 0, margin: 0 }}>
-          <Bar data={barData} options={config} />
+          <Bar data={barData} options={config} plugins={[ChartDataLabels]} />
         </Box>
       ) : (
         <Typography sx={{ mb: 1 }}>No Spending Data Available</Typography>
