@@ -42,6 +42,7 @@ const RotationFormModal: React.FC<RotationFormModalProps> = ({ showModal, handle
   const {
     handleSubmit,
     control,
+    reset,
     formState: { errors }
   } = useForm<RotationFormValues>({
     resolver: yupResolver(schema),
@@ -59,8 +60,8 @@ const RotationFormModal: React.FC<RotationFormModalProps> = ({ showModal, handle
     <NERFormModal
       open={showModal}
       onHide={handleClose}
-      title={`Edit ${rotation.size.charAt(0) + rotation.size.slice(1).toLowerCase()} Rotation Time`}
-      reset={() => {}}
+      title={`Edit ${rotation.size.charAt(0) + rotation.size.slice(1).toLowerCase()} Rotation Duration`}
+      reset={() => reset({ rotationSeconds: rotation.rotationSeconds })}
       handleUseFormSubmit={handleSubmit}
       onFormSubmit={onFormSubmit}
       formId="edit-bay-dashboard-rotation-form"
