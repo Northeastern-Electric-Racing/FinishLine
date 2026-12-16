@@ -1,9 +1,11 @@
 import { Organization } from '@prisma/client';
 import { getChannelInfo, getChannelName, getUserName, getWorkspaceId, postMessageToChannel } from '../integrations/slack.js';
 import AnnouncementService from './announcement.services.js';
-import { ReimbursementStatusType } from 'shared';
+import { BAY_DASHBOARD_SLACK_COMMAND, BAY_DASHBOARD_SLACK_MENTION_MAX_LENGTH, ReimbursementStatusType } from 'shared';
 import prisma from '../prisma/prisma.js';
-import { blockToMentionedUsers, blockToString } from '../utils/slack.utils.js';
+import { blockToMentionedUsers, blockToString, slackCommandTextToMessage } from '../utils/slack.utils.js';
+import BayDashboardService from './bay-dashboard.services.js';
+import { getFrontendBaseUrl } from '../utils/urls.utils.js';
 import {
   AccessDeniedAdminOnlyException,
   AccessDeniedException,
@@ -150,6 +152,15 @@ export interface CrApprovalActionValue {
  */
 export interface TeamJoinRequestApprovalActionValue {
   teamJoinRequestId: string;
+}
+
+/**
+ * What the bot tells the person who ran the bay dashboard slash command, and the slug of the organization whose
+ * bay dashboard changed if the message was posted.
+ */
+export interface BayDashboardCommandResult {
+  reply: string;
+  slug?: string;
 }
 
 export default class SlackServices {
@@ -551,5 +562,64 @@ export default class SlackServices {
     const { ts } = await postMessageToChannel(channelId, escapedMessage);
 
     return { channelId, channelName: channel.name, ts };
+  }
+
+  /**
+   * Posts a message to the bay dashboard when someone runs the bay dashboard slash command from any channel,
+   * e.g. "/bay-dashboard Pizza in the bay at 6!".
+   * The sender must have linked this Slack account to a FinishLine member of an organization in this workspace.
+   *
+   * @param slackUserId the Slack user id of the person who ran the command
+   * @param slackWorkspaceId the id of the Slack workspace the command was run in
+   * @param text the text typed after the command
+   * @returns what to tell the sender, and the slug of the organization whose bay dashboard changed if it was posted
+   */
+  static async handleBayDashboardCommand(
+    slackUserId: string,
+    slackWorkspaceId: string,
+    text: string
+  ): Promise<BayDashboardCommandResult> {
+    const message = slackCommandTextToMessage(text);
+
+    if (!message) {
+      return {
+        reply: `To post to the bay dashboard, type your message after the command, e.g. \`${BAY_DASHBOARD_SLACK_COMMAND} Pizza in the bay at 6!\``
+      };
+    }
+
+    if (message.length > BAY_DASHBOARD_SLACK_MENTION_MAX_LENGTH) {
+      return {
+        reply: `Your message is ${message.length} characters, but the bay dashboard only fits ${BAY_DASHBOARD_SLACK_MENTION_MAX_LENGTH}. Please shorten it and try again.`
+      };
+    }
+
+    const user = await prisma.user.findFirst({
+      where: {
+        userSettings: { slackId: slackUserId },
+        organizations: { some: { slackWorkspaceId, dateDeleted: null } }
+      },
+      select: {
+        userId: true,
+        organizations: {
+          where: { slackWorkspaceId, dateDeleted: null },
+          select: { organizationId: true, slug: true },
+          orderBy: { dateCreated: 'asc' },
+          take: 1
+        }
+      }
+    });
+
+    const [organization] = user?.organizations ?? [];
+    if (!user || !organization) {
+      return {
+        reply: `Your Slack account isn't linked to a FinishLine member, so your message wasn't posted to the bay dashboard. Add your Slack ID in <${getFrontendBaseUrl()}/settings|your FinishLine settings> and try again.`
+      };
+    }
+
+    await BayDashboardService.createBayDashboardSlackMention(organization.organizationId, user.userId, message);
+
+    // escaped so the echoed message shows as typed rather than as Slack markup
+    const escapedMessage = message.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    return { reply: `:white_check_mark: Posted to the bay dashboard: "${escapedMessage}"`, slug: organization.slug };
   }
 }

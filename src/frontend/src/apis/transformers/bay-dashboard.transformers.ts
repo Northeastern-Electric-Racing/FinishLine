@@ -2,7 +2,8 @@ import {
   BayDashboardConfig,
   BayDashboardCountdown,
   PublicBayDashboardCalendarEvent,
-  PublicBayDashboardOverdueWorkPackage
+  PublicBayDashboardOverdueWorkPackage,
+  PublicBayDashboardSlackMention
 } from 'shared';
 
 export const bayDashboardConfigTransformer = (config: BayDashboardConfig): BayDashboardConfig => {
@@ -36,5 +37,14 @@ export const publicBayDashboardOverdueWorkPackageTransformer = (
   return {
     ...workPackage,
     endDate: new Date(workPackage.endDate)
+  };
+};
+
+export const publicBayDashboardSlackMentionTransformer = (
+  mention: PublicBayDashboardSlackMention
+): PublicBayDashboardSlackMention => {
+  return {
+    ...mention,
+    createdAt: new Date(mention.createdAt)
   };
 };

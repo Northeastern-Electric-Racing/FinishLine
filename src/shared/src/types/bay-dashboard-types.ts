@@ -144,6 +144,25 @@ export interface PublicBayDashboardOverdueWorkPackage {
 }
 
 /**
+ * The Slack slash command that posts a message to the bay dashboard, e.g. "/bay-dashboard Pizza in the bay at 6!"
+ */
+export const BAY_DASHBOARD_SLACK_COMMAND = '/bay-dashboard';
+
+/**
+ * The most characters a Slack message posted to the @bay-dashboard widget can have, so it fits in the small widget
+ */
+export const BAY_DASHBOARD_SLACK_MENTION_MAX_LENGTH = 90;
+
+/**
+ * The newest message posted from Slack, which the unauthenticated TV's @bay-dashboard widget shows.
+ */
+export interface PublicBayDashboardSlackMention {
+  message: string;
+  sender: Pick<UserPreview, 'firstName' | 'lastName'>;
+  createdAt: Date;
+}
+
+/**
  * The newest message in the organization's appreciations Slack channel, which the unauthenticated TV's appreciations widget shows.
  * Only messages from members who have linked their Slack account are shown, so the sender's name is their FinishLine name.
  */

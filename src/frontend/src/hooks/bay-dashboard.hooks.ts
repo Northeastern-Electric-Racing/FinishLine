@@ -17,6 +17,7 @@ import {
   PublicBayDashboardConfig,
   PublicBayDashboardMbtaTrains,
   PublicBayDashboardOverdueWorkPackage,
+  PublicBayDashboardSlackMention,
   PublicBayDashboardWeather,
   PublicBayDashboardTierListEntry
 } from 'shared';
@@ -32,6 +33,7 @@ import {
   getBayDashboardCountdowns,
   getBayDashboardRotations,
   getBayDashboardOverdueWorkPackages,
+  getBayDashboardSlackMention,
   getBayDashboardTierList,
   getCurrentBayDashboardConfig,
   getMbtaNextTrains,
@@ -92,6 +94,23 @@ export const useGetBayDashboardOverdueWorkPackages = (slug?: string) => {
     async () => {
       if (!slug) throw new Error('Cannot get overdue work packages without an organization');
       const { data } = await getBayDashboardOverdueWorkPackages(slug);
+      return data;
+    },
+    { enabled: !!slug, refetchInterval: 5 * 60 * 1000 }
+  );
+};
+
+/**
+ * Custom React Hook to get the newest Slack message the public TV's @bay-dashboard widget shows.
+ * Null if nobody has posted one. The server's update events refetch it as soon as a new message is posted.
+ * @param slug the organization slug from the /bay-dashboard/:slug route
+ */
+export const useGetBayDashboardSlackMention = (slug?: string) => {
+  return useQuery<PublicBayDashboardSlackMention | null, Error>(
+    ['bay-dashboard', slug, 'slack-mention'],
+    async () => {
+      if (!slug) throw new Error('Cannot get the bay dashboard Slack message without an organization');
+      const { data } = await getBayDashboardSlackMention(slug);
       return data;
     },
     { enabled: !!slug, refetchInterval: 5 * 60 * 1000 }

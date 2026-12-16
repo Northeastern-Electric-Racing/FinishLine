@@ -18,6 +18,7 @@ import {
   PublicBayDashboardConfig,
   PublicBayDashboardMbtaTrains,
   PublicBayDashboardOverdueWorkPackage,
+  PublicBayDashboardSlackMention,
   PublicBayDashboardWeather,
   PublicBayDashboardTierListEntry
 } from 'shared';
@@ -25,7 +26,8 @@ import {
   bayDashboardConfigTransformer,
   bayDashboardCountdownTransformer,
   publicBayDashboardCalendarEventTransformer,
-  publicBayDashboardOverdueWorkPackageTransformer
+  publicBayDashboardOverdueWorkPackageTransformer,
+  publicBayDashboardSlackMentionTransformer
 } from './transformers/bay-dashboard.transformers';
 
 /**
@@ -67,6 +69,19 @@ export const getBayDashboardCalendarEvents = (slug: string) => {
 export const getBayDashboardOverdueWorkPackages = (slug: string) => {
   return axios.get<PublicBayDashboardOverdueWorkPackage[]>(apiUrls.bayDashboardOverdueWorkPackages(slug), {
     transformResponse: (data) => JSON.parse(data).map(publicBayDashboardOverdueWorkPackageTransformer)
+  });
+};
+
+/**
+ * Gets the newest Slack message the TV's @bay-dashboard widget shows for an organization
+ * @param slug the organization's slug
+ */
+export const getBayDashboardSlackMention = (slug: string) => {
+  return axios.get<PublicBayDashboardSlackMention | null>(apiUrls.bayDashboardSlackMention(slug), {
+    transformResponse: (data) => {
+      const mention: PublicBayDashboardSlackMention | null = JSON.parse(data);
+      return mention ? publicBayDashboardSlackMentionTransformer(mention) : null;
+    }
   });
 };
 

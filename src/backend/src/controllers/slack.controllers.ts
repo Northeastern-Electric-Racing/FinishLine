@@ -59,6 +59,26 @@ export default class SlackController {
   }
 
   /**
+   * Handles the bay dashboard slash command: posts the message to the bay dashboard, tells the organization's TV to
+   * refetch, and privately tells the sender whether it worked.
+   *
+   * @param slackUserId the Slack user id of the person who ran the command
+   * @param slackWorkspaceId the id of the Slack workspace the command was run in
+   * @param text the text typed after the command
+   * @param respond Bolt's callback for replying to the command, bound to its response_url
+   */
+  static async handleBayDashboardCommand(
+    slackUserId: string,
+    slackWorkspaceId: string,
+    text: string,
+    respond: (msg: { response_type: 'ephemeral'; text: string }) => Promise<unknown>
+  ) {
+    const { reply, slug } = await SlackServices.handleBayDashboardCommand(slackUserId, slackWorkspaceId, text);
+    if (slug) broadcastBayDashboardUpdate(slug);
+    await respond({ response_type: 'ephemeral', text: reply });
+  }
+
+  /**
    * Handles the Slack block action for SABO submission confirmation.
    * Performs action-specific validation and extracts relevant fields from the Slack action body.
    * If validation fails, replies to the user in Slack with an error message.

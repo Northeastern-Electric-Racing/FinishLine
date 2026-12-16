@@ -8,6 +8,7 @@ import {
   PublicBayDashboardCalendarEvent,
   PublicBayDashboardConfig,
   PublicBayDashboardOverdueWorkPackage,
+  PublicBayDashboardSlackMention,
   PublicBayDashboardTierListEntry,
   RotationSecondsBySize
 } from 'shared';
@@ -17,7 +18,8 @@ import {
   getBayDashboardCountdownQueryArgs,
   getBayDashboardOverdueWorkPackageQueryArgs,
   getBayDashboardTierListTeamQueryArgs,
-  getPublicBayDashboardConfigQueryArgs
+  getPublicBayDashboardConfigQueryArgs,
+  getPublicBayDashboardSlackMentionQueryArgs
 } from '../prisma-query-args/bay-dashboard.query-args.js';
 import {
   bayDashboardCountdownTransformer,
@@ -25,6 +27,7 @@ import {
   publicBayDashboardCalendarEventsTransformer,
   publicBayDashboardConfigTransformer,
   publicBayDashboardOverdueWorkPackageTransformer,
+  publicBayDashboardSlackMentionTransformer,
   publicBayDashboardTierListEntryTransformer
 } from '../transformers/bay-dashboard.transformer.js';
 import { DeletedException, NotFoundException } from '../utils/errors.utils.js';
@@ -276,6 +279,43 @@ export default class BayDashboardService {
       .map((wp) => publicBayDashboardOverdueWorkPackageTransformer(wp, now))
       .filter(({ endDate }) => endDate < now)
       .sort((a, b) => a.endDate.getTime() - b.endDate.getTime());
+  }
+
+  /**
+   * Gets the newest message posted from Slack, which the TV's @bay-dashboard widget shows.
+   * @param slug the organization slug from the /bay-dashboard/:slug URL
+   * @returns the newest message with its sender's name, or null if nobody has posted one
+   */
+  static async getBayDashboardSlackMention(slug: string): Promise<PublicBayDashboardSlackMention | null> {
+    const organization = await BayDashboardService.getOrganizationBySlug(slug);
+
+    const mention = await prisma.bay_Dashboard_Slack_Mention.findFirst({
+      where: { organizationId: organization.organizationId },
+      orderBy: { createdAt: 'desc' },
+      ...getPublicBayDashboardSlackMentionQueryArgs()
+    });
+
+    return mention && publicBayDashboardSlackMentionTransformer(mention);
+  }
+
+  /**
+   * Saves a message someone posted to the bay dashboard from Slack, replacing the one the TV shows.
+   * @param organizationId the organization whose bay dashboard the message is for
+   * @param userId the FinishLine user who sent the message, already checked to be in the organization
+   * @param message the message to show
+   * @returns the saved message with its sender's name
+   */
+  static async createBayDashboardSlackMention(
+    organizationId: string,
+    userId: string,
+    message: string
+  ): Promise<PublicBayDashboardSlackMention> {
+    const mention = await prisma.bay_Dashboard_Slack_Mention.create({
+      data: { message, userCreatedId: userId, organizationId },
+      ...getPublicBayDashboardSlackMentionQueryArgs()
+    });
+
+    return publicBayDashboardSlackMentionTransformer(mention);
   }
 
   /**

@@ -1177,3 +1177,11 @@ export const slackMarkupToString = (text: string): string =>
     .replace(/&lt;/g, '<')
     .replace(/&gt;/g, '>')
     .replace(/&amp;/g, '&');
+
+/**
+ * Turns the text Slack sends with a slash command into a plain, single-line message.
+ * Line breaks are collapsed since the small bay dashboard widget only fits two lines.
+ * @param text the text typed after the command
+ * @returns the readable message, empty if nothing but whitespace was typed
+ */
+export const slackCommandTextToMessage = (text: string): string => slackMarkupToString(text).replace(/\s+/g, ' ').trim();

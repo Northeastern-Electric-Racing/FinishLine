@@ -9,6 +9,7 @@ import CalendarWidget from './CalendarWidget';
 import MbtaTrackerWidget from './MbtaTrackerWidget';
 import OverdueWorkPackagesWidget from './OverdueWorkPackagesWidget';
 import SlackAppreciationsWidget from './SlackAppreciationsWidget';
+import SlackMentionsWidget from './SlackMentionsWidget';
 import TextFieldWidget from './TextFieldWidget';
 import TierListWidget from './TierListWidget';
 
@@ -18,7 +19,8 @@ const widgetComponents: Partial<Record<BayDashboardWidgetType, React.FC<BayDashb
   [BayDashboardWidgetType.TEXT_FIELD]: TextFieldWidget,
   [BayDashboardWidgetType.MBTA_TRACKER]: MbtaTrackerWidget,
   [BayDashboardWidgetType.SLACK_APPRECIATIONS]: SlackAppreciationsWidget,
-  [BayDashboardWidgetType.TIER_LIST]: TierListWidget
+  [BayDashboardWidgetType.TIER_LIST]: TierListWidget,
+  [BayDashboardWidgetType.SLACK_MENTIONS]: SlackMentionsWidget
 };
 
 interface BayDashboardWidgetViewProps extends BayDashboardWidgetProps {
