@@ -1,5 +1,6 @@
 import { Conflict_Status, Event_Status, Organization, Team, User, WBS_Element_Status, Work_Package } from '@prisma/client';
 import { BayDashboardTier } from 'shared';
+import { Mock, vi } from 'vitest';
 import {
   createTestCar,
   createTestOrganization,
@@ -12,6 +13,13 @@ import { batmanAppAdmin, greenlanternHead, member } from '../test-data/users.tes
 import BayDashboardService from '../../src/services/bay-dashboard.services.js';
 import { DeletedException, NotFoundException } from '../../src/utils/errors.utils.js';
 import prisma from '../../src/prisma/prisma.js';
+import { getUserImageUrl } from '../../src/integrations/slack.js';
+
+// only the photo lookup is mocked, tier list never reaches Slack
+vi.mock('../../src/integrations/slack.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../src/integrations/slack.js')>()),
+  getUserImageUrl: vi.fn()
+}));
 
 const HOUR_MS = 60 * 60 * 1000;
 const DAY_MS = 24 * HOUR_MS;
@@ -602,17 +610,55 @@ describe('Bay Dashboard Tier List Tests', () => {
       expect(await getTierList()).toEqual([]);
     });
 
-    it("returns only the team name, the head's first and last name, the overdue count and the tier", async () => {
+    it("returns only the team name, the head's name and photo, the overdue count and the tier", async () => {
+      await prisma.user_Settings.create({ data: { userId: head.userId, slackId: 'U0HEAD' } });
+      (getUserImageUrl as Mock).mockResolvedValue('https://slack.example/head.png');
       await createTeamWithOverdue('Software', 6);
 
       expect(await getTierList()).toEqual([
         {
           teamName: 'Software',
-          head: { firstName: head.firstName, lastName: head.lastName },
+          head: { firstName: head.firstName, lastName: head.lastName, photoUrl: 'https://slack.example/head.png' },
           overdueCount: 6,
           tier: BayDashboardTier.A
         }
       ]);
+    });
+
+    describe("the head's photo", () => {
+      beforeEach(() => {
+        (getUserImageUrl as Mock).mockReset();
+      });
+
+      it("looks up the photo with the head's slack id", async () => {
+        await prisma.user_Settings.create({ data: { userId: head.userId, slackId: 'U0HEAD' } });
+        (getUserImageUrl as Mock).mockResolvedValue('https://slack.example/head.png');
+        await createTeam('Software');
+
+        const [entry] = await getTierList();
+
+        expect(getUserImageUrl).toHaveBeenCalledWith('U0HEAD');
+        expect(entry.head.photoUrl).toBe('https://slack.example/head.png');
+      });
+
+      it('leaves the photo out when the head has no slack id', async () => {
+        await createTeam('Software');
+
+        const [entry] = await getTierList();
+
+        expect(getUserImageUrl).not.toHaveBeenCalled();
+        expect(entry.head.photoUrl).toBeUndefined();
+      });
+
+      it('leaves the photo out when Slack has no photo for the head', async () => {
+        await prisma.user_Settings.create({ data: { userId: head.userId, slackId: 'U0HEAD' } });
+        (getUserImageUrl as Mock).mockResolvedValue(undefined);
+        await createTeam('Software');
+
+        const [entry] = await getTierList();
+
+        expect(entry.head.photoUrl).toBeUndefined();
+      });
     });
 
     describe('teams with zero overdue work packages', () => {

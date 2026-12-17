@@ -31,7 +31,12 @@ import {
   publicBayDashboardTierListEntryTransformer
 } from '../transformers/bay-dashboard.transformer.js';
 import { DeletedException, NotFoundException } from '../utils/errors.utils.js';
-import { getChannelInfo, getRecentChannelMessages, SlackChannelHistoryMessage } from '../integrations/slack.js';
+import {
+  getChannelInfo,
+  getRecentChannelMessages,
+  getUserImageUrl,
+  SlackChannelHistoryMessage
+} from '../integrations/slack.js';
 import { slackMarkupToString, slackRichTextToString } from '../utils/slack.utils.js';
 
 /**
@@ -404,7 +409,7 @@ export default class BayDashboardService {
 
   /**
    * Gets the tier list the TV's tier list widget shows, ranking each active team's head by how many overdue work
-   * packages their team has across all of its projects.
+   * packages their team has across all of its projects. Each head's Slack photo url is included.
    * @param slug the organization slug from the /bay-dashboard/:slug URL
    * @returns one entry per non-archived team, fewest overdue work packages (best tier) first, ties by team name
    */
@@ -417,8 +422,15 @@ export default class BayDashboardService {
       ...getBayDashboardTierListTeamQueryArgs(organization.organizationId, now)
     });
 
-    return teams
-      .map((team) => publicBayDashboardTierListEntryTransformer(team, now))
-      .sort((a, b) => a.overdueCount - b.overdueCount || a.teamName.localeCompare(b.teamName));
+    // photo urls are cached per slack id, so this only reaches Slack for heads it hasn't seen in the last day
+    const entries = await Promise.all(
+      teams.map(async (team) => {
+        const slackId = team.head.userSettings?.slackId;
+        const photoUrl = slackId ? await getUserImageUrl(slackId) : undefined;
+        return publicBayDashboardTierListEntryTransformer(team, now, photoUrl);
+      })
+    );
+
+    return entries.sort((a, b) => a.overdueCount - b.overdueCount || a.teamName.localeCompare(b.teamName));
   }
 }
