@@ -20,7 +20,7 @@ import TableCellHuge from './YourEventsComponents/TableCellHuge';
 import React, { useState } from 'react';
 import { Calendar, CalendarEvent, ConflictStatus, EventType } from 'shared';
 import WarningTooltip from './YourEventsComponents/WarningTooltip';
-import { EventSlotTarget, getMeetingDates } from '../../utils/calendar.utils';
+import { canEditEvent, EventSlotTarget, getMeetingDates } from '../../utils/calendar.utils';
 import { EventClickPopup } from './EventClickPopup';
 import { useDeleteEvent, useCalendarViewEvents, useReviewBookingEvents } from '../../hooks/calendar.hooks';
 import { useCurrentUser } from '../../hooks/users.hooks';
@@ -398,19 +398,25 @@ const EventsTable: React.FC<EventTableArgs> = ({ tab, allEventTypes, allCalendar
                   {tab === 1 && (
                     <TableCell align="center">
                       <Box display="flex" gap={1} justifyContent="center">
-                        <Tooltip title="Edit" arrow>
-                          <span>
-                            <IconButton
-                              size="small"
-                              aria-label="edit shop"
-                              onClick={() => {
-                                handleEdit(event);
-                              }}
-                            >
-                              <EditIcon fontSize="small" />
-                            </IconButton>
-                          </span>
-                        </Tooltip>
+                        {canEditEvent(
+                          user,
+                          event,
+                          allEventTypes.find((et) => et.eventTypeId === event.eventTypeId)
+                        ) && (
+                          <Tooltip title="Edit" arrow>
+                            <span>
+                              <IconButton
+                                size="small"
+                                aria-label="edit event"
+                                onClick={() => {
+                                  handleEdit(event);
+                                }}
+                              >
+                                <EditIcon fontSize="small" />
+                              </IconButton>
+                            </span>
+                          </Tooltip>
+                        )}
                         <Tooltip title="Delete" arrow>
                           <span>
                             <IconButton

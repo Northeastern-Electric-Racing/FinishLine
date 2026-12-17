@@ -324,6 +324,26 @@ export const calendarEventConfigs: CalendarEventConfig[] = [
     allDay: false
   },
   {
+    title: 'Leads Sync',
+    eventTypeName: 'Lead Meeting',
+    location: 'Richards 050',
+    startDaysFromNow: 1,
+    startHour: 19,
+    endDaysFromNow: 1,
+    endHour: 20,
+    allDay: false
+  },
+  {
+    title: 'Admin Planning Meeting',
+    eventTypeName: 'Admin Meeting',
+    location: 'Curry Student Center',
+    startDaysFromNow: 3,
+    startHour: 16,
+    endDaysFromNow: 3,
+    endHour: 17,
+    allDay: false
+  },
+  {
     title: 'FSAE Comp Prep Meeting',
     eventTypeName: 'FSAE',
     startDaysFromNow: 1,

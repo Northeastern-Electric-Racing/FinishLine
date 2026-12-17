@@ -40,7 +40,7 @@ import DeleteSeriesConfirmationModal from './Components/DeleteSeriesConfirmation
 import { useToast } from '../../hooks/toasts.hooks';
 import NERDeleteModal from '../../components/NERDeleteModal';
 import NotificationsIcon from '@mui/icons-material/Notifications';
-import { EventInstance, EventSlotTarget, getPendingReason } from '../../utils/calendar.utils';
+import { canEditEvent, EventInstance, EventSlotTarget, getPendingReason } from '../../utils/calendar.utils';
 
 export const getStatusIcon = (status: string, isLarge?: boolean) => {
   const statusIcons: Map<string, JSX.Element> = new Map([
@@ -164,6 +164,8 @@ const EventClickDetails: React.FC<EventClickDetailsProps> = ({
   const canEditOrDelete =
     event.userCreated.userId === currentUser.userId || isAdmin(currentUser.role) || isHead(currentUser.role);
 
+  const canEdit = canEditEvent(currentUser, event, specificEventType);
+
   // Creators and admins can schedule the event from the availability page
   const canScheduleEvent = event.userCreated.userId === currentUser.userId || isAdmin(currentUser.role);
 
@@ -262,7 +264,7 @@ const EventClickDetails: React.FC<EventClickDetailsProps> = ({
               </IconButton>
             </Tooltip>
 
-            {!disable && canEditOrDelete && (
+            {!disable && canEdit && (
               <Tooltip title="Edit Event" arrow placement="top">
                 <IconButton
                   size="small"
