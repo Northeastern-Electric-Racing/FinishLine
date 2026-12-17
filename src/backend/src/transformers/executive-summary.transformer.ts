@@ -117,6 +117,8 @@ export const recruitmentCycleTransformer = (recruitmentCycle: RecruitmentCyclePa
     signUps: recruitmentCycle.signUps ?? undefined,
     onboarded: recruitmentCycle.onboarded ?? undefined,
     activeMembers: recruitmentCycle.activeMembers ?? undefined,
+    activeNewMembers: recruitmentCycle.activeNewMembers ?? undefined,
+    retainedMembers: recruitmentCycle.retainedMembers ?? undefined,
     divisionCounts: recruitmentCycle.divisionCounts.map(recruitmentDivisionCountTransformer)
   };
 };
@@ -129,7 +131,8 @@ export const recruitmentDivisionCountTransformer = (
     recruitmentCycleId: divisionCount.recruitmentCycleId,
     teamType: teamTypeTransformer(divisionCount.teamType),
     newMembers: divisionCount.newMembers ?? undefined,
-    returningMembers: divisionCount.returningMembers ?? undefined
+    returningMembers: divisionCount.returningMembers ?? undefined,
+    retainedMembers: divisionCount.retainedMembers ?? undefined
   };
 };
 

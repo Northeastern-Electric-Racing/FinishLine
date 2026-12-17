@@ -150,7 +150,6 @@ const changeRequestsCreate = () => `${changeRequests()}/new`;
 const changeRequestsCreateActivation = () => `${changeRequestsCreate()}/activation`;
 const changeRequestsCreateStageGate = () => `${changeRequestsCreate()}/stage-gate`;
 const changeRequestsCreateBudget = () => `${changeRequestsCreate()}/budget`;
-const changeRequestsCreateLeadership = () => `${changeRequestsCreate()}/leadership`;
 const changeRequestsCreateStandard = () => `${changeRequestsCreate()}/standard`;
 const changeRequestCreateProposeSolution = () => `${changeRequestsCreate()}/proposed-solution`;
 const changeRequestRequestReviewer = (id: string) => changeRequestsById(id) + '/request-review';
@@ -385,6 +384,8 @@ const projectTemplatesCreate = () => `${projectTemplates()}/create`;
 /******************* Organizations Endpoints ********************/
 const organizations = () => `${API_URL}/organizations`;
 const currentOrganization = () => `${organizations()}/current`;
+const organizationApiToken = () => `${organizations()}/api-token`;
+const generateOrganizationApiToken = () => `${organizationApiToken()}/generate`;
 const organizationsUsefulLinks = () => `${organizations()}/useful-links`;
 const organizationsSetUsefulLinks = () => `${organizationsUsefulLinks()}/set`;
 const organizationsUpdateContacts = () => `${organizations()}/contacts/set`;
@@ -596,8 +597,25 @@ const dashboardDelete = (dashboardId: string) => `${dashboards()}/${dashboardId}
 const executiveSummaries = () => `${API_URL}/executive-summaries`;
 const executiveSummaryById = (id: string) => `${executiveSummaries()}/${id}`;
 const executiveSummaryVehicleDevelopment = (id: string) => `${executiveSummaryById(id)}/vehicle-development`;
+const executiveSummaryNewMemberSignUps = () => `${executiveSummaries()}/new-member-sign-ups`;
 const executiveSummaryBudget = (id: string) => `${executiveSummaryById(id)}/budget`;
+const executiveSummaryTeamAttendance = (id: string) => `${executiveSummaryById(id)}/team-attendance`;
+const executiveSummaryMembership = (id: string) => `${executiveSummaryById(id)}/membership-summary`;
 const executiveSummaryEdit = (id: string) => `${executiveSummaries()}/${id}/edit`;
+const executiveSummaryEditCompetitionPerformance = (id: string) =>
+  `${executiveSummaries()}/competition-performance/${id}/edit`;
+const executiveSummaryNewMemberEvents = () => `${executiveSummaries()}/new-member-events`;
+const executiveSummaryEditNewMemberSignUps = (eventId: string) =>
+  `${executiveSummaryNewMemberEvents()}/${eventId}/sign-ups/edit`;
+const executiveSummaryEditRecruitmentCycle = (id: string) => `${executiveSummaryById(id)}/recruitment-cycle/edit`;
+const executiveSummaryCompetitionDocumentsSummaryEdit = (id: string) =>
+  `${executiveSummaryById(id)}/competition-documents-summary/edit`;
+
+/**************** Date Marker Endpoints ****************/
+const dateMarkers = () => `${API_URL}/date-markers`;
+const dateMarkersCreate = () => `${dateMarkers()}/create`;
+const dateMarkerEdit = (dateMarkerId: string) => `${dateMarkers()}/${dateMarkerId}/edit`;
+const dateMarkerDelete = (dateMarkerId: string) => `${dateMarkers()}/${dateMarkerId}/delete`;
 
 /**************** Bay Dashboard Endpoints ****************/
 const bayDashboard = () => `${API_URL}/bay-dashboard`;
@@ -732,7 +750,6 @@ export const apiUrls = {
   changeRequestsCreateActivation,
   changeRequestsCreateStageGate,
   changeRequestsCreateBudget,
-  changeRequestsCreateLeadership,
   changeRequestsCreateStandard,
   changeRequestCreateProposeSolution,
   changeRequestRequestReviewer,
@@ -889,6 +906,8 @@ export const apiUrls = {
   projectTemplatesCreate,
 
   currentOrganization,
+  organizationApiToken,
+  generateOrganizationApiToken,
   organizationsUsefulLinks,
   organizationsSetUsefulLinks,
   organizationsUpdateContacts,
@@ -1057,8 +1076,21 @@ export const apiUrls = {
   executiveSummaries,
   executiveSummaryById,
   executiveSummaryVehicleDevelopment,
+  executiveSummaryCompetitionDocumentsSummaryEdit,
   executiveSummaryBudget,
+  executiveSummaryTeamAttendance,
+  executiveSummaryMembership,
+  executiveSummaryNewMemberSignUps,
   executiveSummaryEdit,
+  executiveSummaryEditCompetitionPerformance,
+  executiveSummaryEditRecruitmentCycle,
+  executiveSummaryNewMemberEvents,
+  executiveSummaryEditNewMemberSignUps,
+
+  dateMarkers,
+  dateMarkersCreate,
+  dateMarkerEdit,
+  dateMarkerDelete,
 
   bayDashboardEvents,
   bayDashboardConfig,

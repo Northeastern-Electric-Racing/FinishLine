@@ -6,7 +6,7 @@
 import { EventStatus } from './calendar-types.js';
 import { ImplementedChange } from './change-request-types.js';
 import { BaseTask, TaskBlockerPreview } from './task-types.js';
-import { TeamPreview } from './team-types.js';
+import { BaseTeam } from './team-types.js';
 import { BaseUser, User, UserPreview } from './user-types.js';
 import { BaseWorkPackage, WorkPackageBlocker, WorkPackageChange, WorkPackageStage } from './work-package-types.js';
 
@@ -139,15 +139,12 @@ export interface ProjectDetail extends BaseProject {
 
 /** A work package on the retrospective chart, with its schedule before the chosen window's changes */
 export interface RetrospectiveWorkPackage extends GanttWorkPackage {
-  isBlocked: boolean;
   originalStartDate: Date;
   originalDuration: number;
 }
 
 /** The retrospective chart */
 export interface RetrospectiveProject extends BaseProject {
-  originalStartDate?: Date;
-  originalEndDate?: Date;
   tasks: GanttProjectTask[];
   workPackages: RetrospectiveWorkPackage[];
 }
@@ -199,7 +196,7 @@ export interface WbsProposedChanges {
 export interface ProjectProposedChanges extends WbsProposedChanges {
   summary: string;
   budget: number;
-  teams: TeamPreview[];
+  teams: BaseTeam[];
   carNumber?: number;
   workPackageProposedChanges: WorkPackageProposedChanges[];
 }

@@ -5,7 +5,8 @@ import { ConfigDataOutput, ConfigDataProcess } from './config-data.process.js';
 import { TeamOutput, TeamProcess } from './team.process.js';
 import { TeamJoinRequestProcess } from './team-join-request.process.js';
 import { ProjectOutput, ProjectProcess } from './project.process.js';
-import { CarOutput } from '../context.js';
+import { WorkPackageOutput, WorkPackageProcess } from './work-package.process.js';
+import { CarOutput, WorkPackageContext } from '../context.js';
 import { CarProcess } from './car.process.js';
 import {
   calendarEventConfigs,
@@ -19,6 +20,7 @@ import {
   generateEventDescription,
   generateEventStatus,
   generateEventTitle,
+  generateEventWorkPackageLinkCount,
   generateInitialDateOffset,
   generateLocation,
   generateQuestionDocumentLink,
@@ -39,7 +41,13 @@ import { DAY_MS } from '../../utils/time.utils.js';
 
 type EventType = ConfigDataOutput['eventTypes'][number];
 
-type EventInput = OrganizationOutput & UsersOutput & ConfigDataOutput & TeamOutput & CarOutput & ProjectOutput;
+type EventInput = OrganizationOutput &
+  UsersOutput &
+  ConfigDataOutput &
+  TeamOutput &
+  CarOutput &
+  ProjectOutput &
+  WorkPackageOutput;
 
 export class EventProcess extends SeedProcess<EventInput, Record<string, never>> {
   dependencies() {
@@ -52,7 +60,8 @@ export class EventProcess extends SeedProcess<EventInput, Record<string, never>>
       // process picks event attendees from the `members` pool.
       TeamJoinRequestProcess,
       CarProcess,
-      ProjectProcess
+      ProjectProcess,
+      WorkPackageProcess
     ];
   }
 
@@ -65,7 +74,8 @@ export class EventProcess extends SeedProcess<EventInput, Record<string, never>>
     appAdmins,
     members,
     teams,
-    eventTypes
+    eventTypes,
+    workPackagesByProjectId
   }: EventInput): Promise<Record<string, never>> {
     const { organizationId } = organization;
     const creators = [...leadership, ...heads, ...admins, ...appAdmins];
@@ -106,6 +116,7 @@ export class EventProcess extends SeedProcess<EventInput, Record<string, never>>
           return this.generateEventsForProject(
             organizationId,
             project.wbsElement.name,
+            workPackagesByProjectId[project.projectId] ?? [],
             timeline,
             creators,
             creatorsFor,
@@ -138,6 +149,7 @@ export class EventProcess extends SeedProcess<EventInput, Record<string, never>>
   private async generateEventsForProject(
     organizationId: string,
     projectName: string,
+    projectWorkPackages: WorkPackageContext[],
     timeline: { start: Date; end: Date },
     creators: UsersOutput['leadership'],
     creatorsFor: (eventType: EventType) => UsersOutput['leadership'],
@@ -196,6 +208,16 @@ export class EventProcess extends SeedProcess<EventInput, Record<string, never>>
       // Unused. For reference if later reused.
       const deniedMemberIds: string[] = [];
 
+      // only event types that allow work packages can be linked to them, which createEvent enforces
+      const workPackageIds = eventType.workPackage
+        ? this.faker.helpers
+            .arrayElements(
+              projectWorkPackages,
+              Math.min(generateEventWorkPackageLinkCount(this.faker), projectWorkPackages.length)
+            )
+            .map(({ workPackage }) => workPackage.workPackageId)
+        : [];
+
       const event = await this.prisma.event.create({
         data: eventCreateInput(
           eventType,
@@ -214,7 +236,8 @@ export class EventProcess extends SeedProcess<EventInput, Record<string, never>>
           confirmedMemberIds,
           deniedMemberIds,
           dateCreated,
-          approvalRequiredFromUserId
+          approvalRequiredFromUserId,
+          workPackageIds
         )
       });
 

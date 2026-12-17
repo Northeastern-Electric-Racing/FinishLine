@@ -21,7 +21,8 @@ const schema = yup.object().shape({
   headId: yup.string().required('You must set a Head'),
   slackId: yup.string().required('Team Channel SlackId is required'),
   description: yup.string().required('Description is Required'),
-  isFinanceTeam: yup.boolean().required('Is Finance Team is Required')
+  isFinanceTeam: yup.boolean().required('Is Finance Team is Required'),
+  isOperationsTeam: yup.boolean().required('Is Operations Team is Required')
 });
 
 interface CreateTeamFormInput {
@@ -30,6 +31,7 @@ interface CreateTeamFormInput {
   slackId: string;
   description: string;
   isFinanceTeam: boolean;
+  isOperationsTeam: boolean;
 }
 
 const defaultValues = {
@@ -37,7 +39,8 @@ const defaultValues = {
   slackId: '',
   description: '',
   headId: '',
-  isFinanceTeam: false
+  isFinanceTeam: false,
+  isOperationsTeam: false
 };
 
 const CreateTeamForm = () => {
@@ -171,6 +174,18 @@ const CreateTeamForm = () => {
           <FormLabel>Finance Team</FormLabel>
           <Controller
             name="isFinanceTeam"
+            control={control}
+            render={({ field }) => (
+              <NERButton variant={field.value ? 'contained' : 'outlined'} onClick={() => field.onChange(!field.value)}>
+                {field.value ? 'Yes' : 'No'}
+              </NERButton>
+            )}
+          />
+        </FormControl>
+        <FormControl>
+          <FormLabel>Operations Team</FormLabel>
+          <Controller
+            name="isOperationsTeam"
             control={control}
             render={({ field }) => (
               <NERButton variant={field.value ? 'contained' : 'outlined'} onClick={() => field.onChange(!field.value)}>

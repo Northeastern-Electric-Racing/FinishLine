@@ -13,7 +13,7 @@ generator client {
 }
 
 enum CR_Type {
-  LEADERSHIP
+  NON_MEANINGFUL
   STAGE_GATE
   ACTIVATION
   BUDGET
@@ -348,8 +348,6 @@ model User {
   deniedEvents                            Event[]                              @relation(name: "deniedEventAttendee")
   deletedDocuments                        Document[]                           @relation(name: "deletedDocuments")
   createdDocuments                        Document[]                           @relation(name: "documentsCreatedBy")
-  leadershipCrAsLead                      Leadership_CR[]                      @relation(name: "leadershipCrLead")
-  leadershipCrAsManager                   Leadership_CR[]                      @relation(name: "leadershipCrManager")
   prospectiveSponsorsContacted            Prospective_Sponsor[]                @relation(name: "prospectiveSponsorContactor")
   createdMeetingAttendances               Meeting_Attendance[]                 @relation(name: "meetingAttendanceCreated")
   attendedMeetingAttendances              Meeting_Attendance[]                 @relation(name: "meetingAttendees")
@@ -471,13 +469,13 @@ model Change_Request {
   stageGateChangeRequest   Stage_Gate_CR?
   activationChangeRequest  Activation_CR?
   budgetChangeRequest      Budget_CR?
-  leadershipChangeRequest  Leadership_CR?
   notificationSlackThreads Message_Info[]
   wbsProposedChangesId     String?                             @unique
   wbsProposedChanges       Wbs_Proposed_Changes?               @relation("wbsProposedChanges", fields: [wbsProposedChangesId], references: [wbsProposedChangesId])
   snapshotBlockingCount    Int?
   snapshotStartDate        DateTime?                           @db.Date
   snapshotDuration         Int?
+  snapshotBudget           Int?
 
   @@unique([identifier, organizationId], name: "uniqueChangeRequest")
   @@index([reviewerId])
@@ -530,18 +528,6 @@ model Budget_CR {
   changeRequestId String         @unique
   changeRequest   Change_Request @relation(fields: [changeRequestId], references: [crId])
   proposedBudget  Int
-
-  @@index([changeRequestId])
-}
-
-model Leadership_CR {
-  leadershipCrId  String         @id @default(uuid())
-  changeRequestId String         @unique
-  changeRequest   Change_Request @relation(fields: [changeRequestId], references: [crId])
-  leadId          String?
-  lead            User?          @relation(name: "leadershipCrLead", fields: [leadId], references: [userId])
-  managerId       String?
-  manager         User?          @relation(name: "leadershipCrManager", fields: [managerId], references: [userId])
 
   @@index([changeRequestId])
 }
@@ -1199,6 +1185,7 @@ model Schedule_Slot {
 
   @@index([endTime])
   @@index([startTime])
+  @@index([eventId])
 }
 
 enum Conflict_Status {
@@ -1260,6 +1247,7 @@ model Event {
   calendarEventIds           String[]
   notificationChannelIds     String[]             @default([])
   meetingAttendances         Meeting_Attendance[]
+  newMemberSignUps           Int?
 }
 
 model Calendar {
@@ -1475,6 +1463,7 @@ model Organization {
   dateDeleted                            DateTime?
   userDeletedId                          String?
   userDeleted                            User?     @relation(fields: [userDeletedId], references: [userId], name: "organizationDeleter")
+  apiTokenHash                           String?   @unique
   treasurerId                            String?
   treasurer                              User?     @relation(name: "treasurer", fields: [treasurerId], references: [userId])
   advisor                                User?     @relation(name: "advisor", fields: [advisorId], references: [userId])
@@ -2097,11 +2086,11 @@ model Competition_Performance {
   worstStaticEvent           String?
   bestDynamicEvent           String?
   worstDynamicEvent          String?
-  accelerationTopTimeSeconds Int?
-  autocrossTopTimeSeconds    Int?
+  accelerationTopTimeSeconds Float?
+  autocrossTopTimeSeconds    Float?
   enduranceLapsCompleted     Int?
   maxLaps                    Int?
-  enduranceAvgLapTimeSeconds Int?
+  enduranceAvgLapTimeSeconds Float?
 
   @@unique([executiveSummaryId, competition], name: "uniqueExecSummaryCompetition")
   @@index([executiveSummaryId])
@@ -2126,6 +2115,8 @@ model Recruitment_Cycle {
   signUps            Int?
   onboarded          Int?
   activeMembers      Int?
+  activeNewMembers   Int?
+  retainedMembers    Int?
   divisionCounts     Recruitment_Division_Count[]
 
   @@unique([executiveSummaryId, term], name: "uniqueRecruitmentCycleTerm")
@@ -2140,6 +2131,7 @@ model Recruitment_Division_Count {
   teamType                   Team_Type         @relation(fields: [teamTypeId], references: [teamTypeId])
   newMembers                 Int?
   returningMembers           Int?
+  retainedMembers            Int?
 
   @@unique([recruitmentCycleId, teamTypeId], name: "uniqueDivisionCountPerCycle")
   @@index([recruitmentCycleId])
