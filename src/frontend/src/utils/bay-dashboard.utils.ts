@@ -135,8 +135,9 @@ export const getTextFieldText = (
   const choices = selection[size];
   if (choices?.length) return choices.find((choice) => choice.type === BayDashboardWidgetType.TEXT_FIELD)?.text;
 
-  const widget = slots.find((slot) => slot.size === size)?.widgets[0];
-  return widget?.type === BayDashboardWidgetType.TEXT_FIELD ? widget.text : undefined;
+  return slots
+    .find((slot) => slot.size === size)
+    ?.widgets.find((widget) => widget.type === BayDashboardWidgetType.TEXT_FIELD)?.text;
 };
 
 /**

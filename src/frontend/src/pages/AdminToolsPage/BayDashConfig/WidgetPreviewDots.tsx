@@ -14,7 +14,8 @@ interface WidgetPreviewDotsProps {
 
 /**
  * Dots along the bottom of a slot in the preview, one per stacked widget, with the shown widget's dot filled.
- * Nothing is shown for a slot with fewer than two widgets. Dots only shown on hover, or briefly when forceVisible.
+ * Nothing is shown for a slot with fewer than two widgets. Dots only shown on hover, while in keyboard focus,
+ * or briefly when forceVisible.
  */
 const WidgetPreviewDots: React.FC<WidgetPreviewDotsProps> = ({ widgetCount, activeIndex, onSelect, forceVisible }) => {
   if (widgetCount < 2) return null;
@@ -31,7 +32,8 @@ const WidgetPreviewDots: React.FC<WidgetPreviewDotsProps> = ({ widgetCount, acti
         zIndex: 1,
         opacity: forceVisible ? 1 : 0,
         transition: 'opacity 0.2s',
-        '*:hover > &': { opacity: 1 }
+        '*:hover > &': { opacity: 1 },
+        '&:focus-within': { opacity: 1 } // show when keyboard user is focused
       }}
     >
       {Array.from({ length: widgetCount }, (_, index) => (
@@ -44,7 +46,11 @@ const WidgetPreviewDots: React.FC<WidgetPreviewDotsProps> = ({ widgetCount, acti
             width: '1.5cqw',
             height: '1.5cqw',
             borderRadius: '50%',
-            bgcolor: index === activeIndex ? 'black' : 'grey.400'
+            bgcolor: index === activeIndex ? 'black' : 'grey.400',
+            '&.Mui-focusVisible': {
+              outline: (theme) => `2px solid ${theme.palette.primary.main}`,
+              outlineOffset: '2px'
+            }
           }}
         />
       ))}

@@ -10,6 +10,7 @@ import { weatherConditionIcons } from './WeatherIcons';
 
 const MAIN_FONT_SIZE = '2.4cqw';
 const DETAIL_FONT_SIZE = '1.3cqw';
+const PREVIOUS_WEATHER_MAX_AGE_MS = 30 * 60 * 1000;
 
 interface BayDashboardWeatherViewProps {
   weather: PublicBayDashboardWeather;
@@ -40,15 +41,15 @@ const BayDashboardWeatherView: React.FC<BayDashboardWeatherViewProps> = ({ weath
  * A failed refetch keeps showing the last weather for up to 30 minutes.
  */
 const BayDashboardWeather: React.FC = () => {
-  const { data: weather, isLoading, isError, error } = useGetBayWeather();
+  const { data: weather, isLoading, isError, error, dataUpdatedAt } = useGetBayWeather();
 
-  // display nothing while loading or on error w no previous weather
-  if (isLoading) return null;
-  if (isError) {
-    console.error('Failed to load weather:', error.message);
-    return null;
-  }
-  if (weather === undefined) return null;
+  if (isError) console.error('Failed to load weather:', error.message);
+
+  // display nothing while loading or if the first fetch failed
+  if (isLoading || weather === undefined) return null;
+
+  // after a failed refetch react-query still has the last weather, which keeps showing for 30 minutes after it arrived
+  if (isError && Date.now() - dataUpdatedAt > PREVIOUS_WEATHER_MAX_AGE_MS) return null;
 
   return <BayDashboardWeatherView weather={weather} />;
 };

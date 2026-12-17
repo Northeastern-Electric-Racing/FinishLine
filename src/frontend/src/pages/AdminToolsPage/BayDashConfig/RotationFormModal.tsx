@@ -50,10 +50,8 @@ const RotationFormModal: React.FC<RotationFormModalProps> = ({ showModal, handle
   });
 
   const onFormSubmit = async (data: RotationFormValues) => {
-    try {
-      await editRotation({ size: rotation.size, rotationSeconds: data.rotationSeconds });
-      handleClose();
-    } catch {}
+    await editRotation({ size: rotation.size, rotationSeconds: data.rotationSeconds });
+    handleClose();
   };
 
   return (

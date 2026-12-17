@@ -254,6 +254,9 @@ const MbtaTrackerWidget: React.FC<BayDashboardWidgetProps> = ({ size }) => {
 
   const hasData = trains !== undefined;
   const isExpired = hasData && dataAgeMs > EXPIRED_AFTER_MS; // 5 minute cutoff for failed refreshes
+  // no MBTA response yet; empty times mean 'unknown' not 'no trains'
+  const isNeverFetched = trains?.fetchAgeMs === null;
+  const isUnavailable = isExpired || isNeverFetched;
   // age of the train times; how old they were when the response arrived, plus how long the TV has held this info
   const mbtaAgeMs = dataAgeMs + (trains?.fetchAgeMs ?? 0);
   const isMbtaStale = trains?.fetchAgeMs != null && mbtaAgeMs > STALE_AFTER_MS; // backend cannot reach MBTA
@@ -264,13 +267,13 @@ const MbtaTrackerWidget: React.FC<BayDashboardWidgetProps> = ({ size }) => {
   return (
     <NERWidget size={size}>
       <Stack sx={{ height: '100%' }}>
-        <TrackerTitle isStale={isStale && !isExpired} minutesSinceUpdate={minutesSinceUpdate} />
+        <TrackerTitle isStale={isStale && !isUnavailable} minutesSinceUpdate={minutesSinceUpdate} />
         <Box sx={{ flex: 1, minHeight: 0, mt: '1.3cqw' }}>
           <MbtaTrackerWidgetView
             trains={trains}
             elapsedSeconds={elapsedSeconds}
             isLoading={isLoading}
-            isError={(isError && !hasData) || isExpired}
+            isError={(isError && !hasData) || isUnavailable}
             error={error}
           />
         </Box>

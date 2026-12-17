@@ -53,7 +53,7 @@ interface MbtaAlertResource {
     header: string;
     short_header: string | null;
     severity: number;
-    informed_entity: { route?: string; stop?: string }[];
+    informed_entity: { route?: string | null; stop?: string | null }[];
   };
 }
 
@@ -75,8 +75,12 @@ interface MbtaSnapshot {
 }
 
 // Ensure that a route ID is only either Green-E or Orange, skip the rest
-const isMbtaTVRoute = (routeId: string | undefined): routeId is MbtaRoute =>
+const isMbtaTVRoute = (routeId: string | null | undefined): routeId is MbtaRoute =>
   routeId === GREEN_E_ROUTE || routeId === ORANGE_ROUTE;
+
+// the line our station or platform with this stop ID is on, or undefined if it isn't one of ours
+const routeForOurStop = (stop: string): MbtaRoute | undefined =>
+  (Object.keys(OUR_STOP_IDS_BY_ROUTE) as MbtaRoute[]).find((route) => OUR_STOP_IDS_BY_ROUTE[route].has(stop));
 
 /**
  * Calls an MBTA API endpoint (e.g. /predictions) with our API key.
@@ -144,10 +148,14 @@ const pickLineAlerts = (alerts: MbtaAlertResource[]): Record<MbtaRoute, MbtaAler
     if (!DISRUPTIVE_EFFECTS.has(alert.attributes.effect)) continue;
 
     for (const { route, stop } of alert.attributes.informed_entity) {
-      if (!isMbtaTVRoute(route)) continue;
+      // a stop-only alert, like a station closure, names no route, but it still counts for the line the stop is on
+      const affectedRoute = route ?? (stop ? routeForOurStop(stop) : undefined);
+      if (!isMbtaTVRoute(affectedRoute)) continue;
       // no stop means the whole line is affected; otherwise it has to be our station or one of its platforms
-      if (stop && !OUR_STOP_IDS_BY_ROUTE[route].has(stop)) continue;
-      if (alert.attributes.severity > (mostSevere[route]?.attributes.severity ?? -1)) mostSevere[route] = alert;
+      if (stop && !OUR_STOP_IDS_BY_ROUTE[affectedRoute].has(stop)) continue;
+      if (alert.attributes.severity > (mostSevere[affectedRoute]?.attributes.severity ?? -1)) {
+        mostSevere[affectedRoute] = alert;
+      }
     }
   }
 

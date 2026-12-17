@@ -211,6 +211,7 @@ export const useGetBayDashboardRotations = () => {
 
 /**
  * Custom React Hook to edit how long a widget size stays on the TV before rotating.
+ * Errors are left to the caller; the edit modal's form submit toasts them.
  */
 export const useEditBayDashboardRotation = () => {
   const queryClient = useQueryClient();
@@ -225,9 +226,6 @@ export const useEditBayDashboardRotation = () => {
       onSuccess: () => {
         queryClient.invalidateQueries(['bay-dashboard', 'admin', 'rotations']);
         toast.success('Successfully updated rotation duration. The TV display has been updated.');
-      },
-      onError: (error) => {
-        toast.error(error.message);
       }
     }
   );
