@@ -202,6 +202,23 @@ describe('Notifications Service Tests', () => {
       const messages = splitSlackMessage(header, ['short', 'y'.repeat(5000)], '\n\n');
       expect(messages).toEqual(['HEADER\nshort', 'y'.repeat(3000)]);
     });
+
+    it('starts every message with the header when repeatHeader is set', () => {
+      const lines = Array.from({ length: 30 }, (_, i) => `${i}`.padEnd(200, 'x'));
+      const messages = splitSlackMessage(header, lines, ' ', true);
+
+      expect(messages.length).toBeGreaterThan(1);
+      messages.forEach((message) => {
+        expect(message.startsWith(header)).toBe(true);
+        expect(message.length).toBeLessThanOrEqual(3000);
+      });
+      expect(messages.map((message) => message.slice(header.length)).join(' ')).toBe(lines.join(' '));
+    });
+
+    it('leaves room for the repeated header when truncating a long line', () => {
+      const messages = splitSlackMessage(header, ['short', 'y'.repeat(5000)], ' ', true);
+      expect(messages).toEqual(['HEADER\nshort', header + 'y'.repeat(3000 - header.length)]);
+    });
   });
 
   describe('getEventChannelIds', () => {
