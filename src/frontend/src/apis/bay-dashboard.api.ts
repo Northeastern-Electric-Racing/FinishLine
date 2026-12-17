@@ -12,6 +12,7 @@ import {
   BayDashboardRotation,
   BayDashboardCountdownCreateArgs,
   BayDashboardSlotCreateArgs,
+  BayDashboardWidgetSize,
   dateToMidnightUTC,
   PublicBayDashboardAppreciation,
   PublicBayDashboardCalendarEvent,
@@ -162,6 +163,15 @@ export const getBayDashboardRotations = () => {
   return axios.get<BayDashboardRotation[]>(apiUrls.bayDashboardRotationSettings(), {
     transformResponse: (data) => JSON.parse(data)
   });
+};
+
+/**
+ * Edits the rotation duration for a single widget size
+ * @param size the widget size to edit
+ * @param rotationSeconds the new rotation time in seconds
+ */
+export const editBayDashboardRotation = (size: BayDashboardWidgetSize, rotationSeconds: number) => {
+  return axios.post<BayDashboardRotation>(apiUrls.bayDashboardAdminRotationEdit(size), { rotationSeconds });
 };
 
 /**

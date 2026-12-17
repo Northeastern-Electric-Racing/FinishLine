@@ -620,6 +620,7 @@ const bayDashboardAdminCountdownCreate = () => `${bayDashboardAdmin()}/countdown
 const bayDashboardAdminCountdownDelete = (countdownId: string) => `${bayDashboardAdmin()}/countdown/${countdownId}/delete`;
 const bayDashboardCountdownEdit = (countdownId: string) => `${bayDashboardAdmin()}/countdown/${countdownId}/edit`;
 const bayDashboardRotationSettings = () => `${bayDashboardAdmin()}/rotation-settings`;
+const bayDashboardAdminRotationEdit = (size: string) => `${bayDashboardAdmin()}/rotation/${size}/edit`;
 
 /**************** Other Endpoints ****************/
 const version = () => `https://api.github.com/repos/Northeastern-Electric-Racing/FinishLine/releases/latest`;
@@ -1082,6 +1083,7 @@ export const apiUrls = {
   bayDashboardTierList,
   bayDashboardAdmin,
   bayDashboardRotationSettings,
+  bayDashboardAdminRotationEdit,
   bayDashboardCountdownEdit,
   bayDashboardAdminWidgets,
   bayDashboardAdminSave,
