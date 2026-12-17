@@ -3,7 +3,7 @@
  * See the LICENSE file in the repository root folder for details.
  */
 
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from 'react-query';
 import {
   AvailableBayDashboardWidgets,
@@ -13,14 +13,19 @@ import {
   BayDashboardCountdownCreateArgs,
   BayDashboardSlotCreateArgs,
   PublicBayDashboardAppreciation,
+  BayDashboardWidgetSize,
+  DEFAULT_ROTATION_SECONDS,
+  MAX_ROTATION_SECONDS,
   PublicBayDashboardCalendarEvent,
   PublicBayDashboardConfig,
   PublicBayDashboardMbtaTrains,
   PublicBayDashboardOverdueWorkPackage,
   PublicBayDashboardSlackMention,
   PublicBayDashboardWeather,
-  PublicBayDashboardTierListEntry
+  PublicBayDashboardTierListEntry,
+  PublicBayDashboardSlot
 } from 'shared';
+import { ActiveWidgetIndexBySize } from '../utils/bay-dashboard.utils';
 import { apiUrls } from '../utils/urls';
 import {
   createBayDashboardCountdown,
@@ -369,4 +374,51 @@ export const useBayDashboardEvents = (slug: string) => {
       source.close();
     };
   }, [queryClient, slug]);
+};
+
+/**
+ * Rotates through a single size's widget stack, advancing every rotationSeconds.
+ * Timer only restarts when this stack's count or rotationSeconds changes.
+ * @param count the number of widgets in the stack
+ * @param rotationSeconds how long each widget is shown
+ */
+const useWidgetStackRotation = (count: number, rotationSeconds: number): number => {
+  const [activeIndex, setActiveIndex] = useState(0);
+
+  useEffect(() => {
+    setActiveIndex(0);
+    // a stack with one or zero widgets does not rotate
+    if (count <= 1) return;
+
+    const interval = setInterval(
+      () => setActiveIndex((previous) => (previous + 1) % count),
+      // setInterval takes milliseconds
+      Math.min(rotationSeconds, MAX_ROTATION_SECONDS) * 1000
+    );
+    return () => clearInterval(interval);
+  }, [count, rotationSeconds]);
+
+  return activeIndex;
+};
+
+/**
+ * Determines which widget to show in each size's stack. Each size keeps its own timer, using the
+ * rotationSeconds from the config the TV's update events refetch.
+ * @param slots the slots the TV is currently showing
+ */
+export const useBayDashboardWidgetRotation = (slots: PublicBayDashboardSlot[]): ActiveWidgetIndexBySize => {
+  const stackFor = (size: BayDashboardWidgetSize): [number, number] => {
+    const slot = slots.find((s) => s.size === size);
+    return [slot?.widgets.length ?? 0, slot?.rotationSeconds ?? DEFAULT_ROTATION_SECONDS];
+  };
+
+  const largeIndex = useWidgetStackRotation(...stackFor(BayDashboardWidgetSize.LARGE));
+  const mediumIndex = useWidgetStackRotation(...stackFor(BayDashboardWidgetSize.MEDIUM));
+  const smallIndex = useWidgetStackRotation(...stackFor(BayDashboardWidgetSize.SMALL));
+
+  return {
+    [BayDashboardWidgetSize.LARGE]: largeIndex,
+    [BayDashboardWidgetSize.MEDIUM]: mediumIndex,
+    [BayDashboardWidgetSize.SMALL]: smallIndex
+  };
 };

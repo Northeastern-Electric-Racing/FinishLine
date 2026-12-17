@@ -25,6 +25,8 @@ export const TEXT_FIELD_MAX_LENGTH: Partial<Record<BayDashboardWidgetSize, numbe
 
 export const DEFAULT_ROTATION_SECONDS = 30;
 
+export const MAX_ROTATION_SECONDS = 24 * 60 * 60;
+
 export type RotationSecondsBySize = Partial<Record<BayDashboardWidgetSize, number>>;
 
 /**
