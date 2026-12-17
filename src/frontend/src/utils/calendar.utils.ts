@@ -1,4 +1,15 @@
-import { BaseEvent, ConflictStatus, DayOfWeek, EventDetail, EventStatus, ScheduleSlot } from 'shared';
+import {
+  BaseEvent,
+  ConflictStatus,
+  DayOfWeek,
+  EventDetail,
+  EventStatus,
+  EventType,
+  isAdmin,
+  isHead,
+  Role,
+  ScheduleSlot
+} from 'shared';
 import { EventFormValues } from '../pages/CalendarPage/Components/EventModal';
 
 /**
@@ -227,4 +238,19 @@ export const convertEventToFormValues = (event: EventDetail, slot: ScheduleSlot)
     days: [],
     selectedScheduleSlotId: slot.scheduleSlotId
   };
+};
+
+/**
+ * Whether the user is allowed to edit the event. Mirrors the backend editEvent checks:
+ * admin-only event types need an admin, head-only event types need a head,
+ * and everything else can be edited by heads or the event's creator.
+ */
+export const canEditEvent = (
+  user: { userId: string; role: Role },
+  event: Pick<BaseEvent, 'userCreated'>,
+  eventType: EventType | undefined
+): boolean => {
+  if (eventType?.onlyAdminsOrAboveForEventCreation) return isAdmin(user.role);
+  if (eventType?.onlyHeadsOrAboveForEventCreation) return isHead(user.role);
+  return isHead(user.role) || event.userCreated.userId === user.userId;
 };

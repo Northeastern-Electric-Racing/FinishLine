@@ -401,6 +401,8 @@ export const otherReimbursementReasonCreateInput = (
   }
 });
 
+export const LEAD_CALENDAR_NAME = 'Leadership';
+
 export const calendarCreateInputs = (userCreatedId: string, organizationId: string): Prisma.CalendarCreateInput[] => [
   {
     name: 'Design Reviews',
@@ -439,6 +441,14 @@ export const calendarCreateInputs = (userCreatedId: string, organizationId: stri
     organization: connectOrganization(organizationId)
   },
   {
+    name: LEAD_CALENDAR_NAME,
+    description: 'Tracks leadership meetings. Only visible to leadership and above.',
+    colorHexCode: '#607d8b',
+    isLeadCalendar: true,
+    userCreated: connectUser(userCreatedId),
+    organization: connectOrganization(organizationId)
+  },
+  {
     name: 'FHE Comp',
     description: 'Tracks all FHE competition events.',
     colorHexCode: '#9c27b0',
@@ -470,6 +480,7 @@ type EventTypeConfig = {
   documents: boolean;
   description: boolean;
   onlyHeadsOrAboveForEventCreation: boolean;
+  onlyAdminsOrAboveForEventCreation: boolean;
   requiresConfirmation: boolean;
   sendSlackNotifications: boolean;
   takeAttendance: boolean;
@@ -492,6 +503,7 @@ export const eventTypeConfigs: EventTypeConfig[] = [
     documents: false,
     description: false,
     onlyHeadsOrAboveForEventCreation: false,
+    onlyAdminsOrAboveForEventCreation: false,
     requiresConfirmation: false,
     sendSlackNotifications: false,
     takeAttendance: false
@@ -512,6 +524,7 @@ export const eventTypeConfigs: EventTypeConfig[] = [
     documents: true,
     description: true,
     onlyHeadsOrAboveForEventCreation: false,
+    onlyAdminsOrAboveForEventCreation: false,
     requiresConfirmation: false,
     sendSlackNotifications: true,
     takeAttendance: false
@@ -532,6 +545,7 @@ export const eventTypeConfigs: EventTypeConfig[] = [
     documents: true,
     description: true,
     onlyHeadsOrAboveForEventCreation: true,
+    onlyAdminsOrAboveForEventCreation: false,
     requiresConfirmation: true,
     sendSlackNotifications: true,
     takeAttendance: false
@@ -552,6 +566,7 @@ export const eventTypeConfigs: EventTypeConfig[] = [
     documents: true,
     description: true,
     onlyHeadsOrAboveForEventCreation: true,
+    onlyAdminsOrAboveForEventCreation: false,
     requiresConfirmation: true,
     sendSlackNotifications: true,
     takeAttendance: false
@@ -572,6 +587,7 @@ export const eventTypeConfigs: EventTypeConfig[] = [
     documents: false,
     description: true,
     onlyHeadsOrAboveForEventCreation: false,
+    onlyAdminsOrAboveForEventCreation: false,
     requiresConfirmation: true,
     sendSlackNotifications: true,
     takeAttendance: false
@@ -592,6 +608,7 @@ export const eventTypeConfigs: EventTypeConfig[] = [
     documents: false,
     description: true,
     onlyHeadsOrAboveForEventCreation: false,
+    onlyAdminsOrAboveForEventCreation: false,
     requiresConfirmation: false,
     sendSlackNotifications: true,
     takeAttendance: false
@@ -612,6 +629,49 @@ export const eventTypeConfigs: EventTypeConfig[] = [
     documents: false,
     description: true,
     onlyHeadsOrAboveForEventCreation: false,
+    onlyAdminsOrAboveForEventCreation: false,
+    requiresConfirmation: false,
+    sendSlackNotifications: true,
+    takeAttendance: false
+  },
+  {
+    name: 'Lead Meeting',
+    calendarNames: [LEAD_CALENDAR_NAME],
+    requiredMembers: true,
+    optionalMembers: true,
+    teams: true,
+    teamType: false,
+    location: true,
+    zoomLink: true,
+    shop: false,
+    machinery: false,
+    workPackage: false,
+    questionDocument: false,
+    documents: true,
+    description: true,
+    onlyHeadsOrAboveForEventCreation: false,
+    onlyAdminsOrAboveForEventCreation: false,
+    requiresConfirmation: false,
+    sendSlackNotifications: true,
+    takeAttendance: false
+  },
+  {
+    name: 'Admin Meeting',
+    calendarNames: [LEAD_CALENDAR_NAME],
+    requiredMembers: true,
+    optionalMembers: true,
+    teams: false,
+    teamType: false,
+    location: true,
+    zoomLink: true,
+    shop: false,
+    machinery: false,
+    workPackage: false,
+    questionDocument: false,
+    documents: true,
+    description: true,
+    onlyHeadsOrAboveForEventCreation: false,
+    onlyAdminsOrAboveForEventCreation: true,
     requiresConfirmation: false,
     sendSlackNotifications: true,
     takeAttendance: false
@@ -632,11 +692,17 @@ export const eventTypeConfigs: EventTypeConfig[] = [
     documents: false,
     description: true,
     onlyHeadsOrAboveForEventCreation: false,
+    onlyAdminsOrAboveForEventCreation: false,
     requiresConfirmation: false,
     sendSlackNotifications: false,
     takeAttendance: false
   }
 ];
+
+// Event types on the lead calendar; their events are hidden from users below leadership
+export const leadEventTypeNames = new Set(
+  eventTypeConfigs.filter((config) => config.calendarNames.includes(LEAD_CALENDAR_NAME)).map((config) => config.name)
+);
 
 export const eventTypeCreateInput = (
   userCreatedId: string,
@@ -660,6 +726,7 @@ export const eventTypeCreateInput = (
   documents: config.documents,
   description: config.description,
   onlyHeadsOrAboveForEventCreation: config.onlyHeadsOrAboveForEventCreation,
+  onlyAdminsOrAboveForEventCreation: config.onlyAdminsOrAboveForEventCreation,
   requiresConfirmation: config.requiresConfirmation,
   sendSlackNotifications: config.sendSlackNotifications,
   takeAttendance: config.takeAttendance,

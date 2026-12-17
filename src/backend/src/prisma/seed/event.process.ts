@@ -33,10 +33,13 @@ import {
   shouldCreateDocument,
   shouldCreateMeetingAttendance
 } from '../factories/event.factory.js';
+import { leadEventTypeNames } from '../factories/config-data.factory.js';
 import { addDaysToDate } from 'shared';
 import { clampDate, daysBetween } from '../dates.js';
 import { Event_Status } from '@prisma/client';
 import { DAY_MS } from '../../utils/time.utils.js';
+
+type EventType = ConfigDataOutput['eventTypes'][number];
 
 type EventInput = OrganizationOutput &
   UsersOutput &
@@ -77,6 +80,18 @@ export class EventProcess extends SeedProcess<EventInput, Record<string, never>>
     const { organizationId } = organization;
     const creators = [...leadership, ...heads, ...admins, ...appAdmins];
     const allUsers = [...members, ...leadership, ...heads, ...admins, ...appAdmins];
+    const headsOrAbove = [...heads, ...admins, ...appAdmins];
+    const adminsOrAbove = [...admins, ...appAdmins];
+
+    // createEvent only lets admins create events under admin-only types, and heads under head-only types
+    const creatorsFor = (eventType: EventType) =>
+      eventType.onlyAdminsOrAboveForEventCreation
+        ? adminsOrAbove
+        : eventType.onlyHeadsOrAboveForEventCreation
+          ? headsOrAbove
+          : creators;
+    // lead calendar events are hidden from users below leadership, so only invite leadership and above
+    const attendeesFor = (eventType: EventType) => (leadEventTypeNames.has(eventType.name) ? creators : allUsers);
 
     // Preload each team's roster (members + leads + head) once so meeting-attendance seeding can
     // draw attendees from the real roster without an extra query per meeting.
@@ -104,7 +119,8 @@ export class EventProcess extends SeedProcess<EventInput, Record<string, never>>
             workPackagesByProjectId[project.projectId] ?? [],
             timeline,
             creators,
-            allUsers,
+            creatorsFor,
+            attendeesFor,
             teams,
             rosterIdsByTeamId,
             eventTypes,
@@ -120,7 +136,7 @@ export class EventProcess extends SeedProcess<EventInput, Record<string, never>>
         const eventType = eventTypes.find((type) => type.name === calendarEventConfig.eventTypeName);
         if (!eventType) throw new Error(`Missing event type for calendar event: ${calendarEventConfig.eventTypeName}`);
 
-        const creator = this.faker.helpers.arrayElement(creators);
+        const creator = this.faker.helpers.arrayElement(creatorsFor(eventType));
         return this.prisma.event.create({
           data: calendarEventCreateInput(creator.userId, eventType.eventTypeId, calendarEventConfig, now)
         });
@@ -136,7 +152,8 @@ export class EventProcess extends SeedProcess<EventInput, Record<string, never>>
     projectWorkPackages: WorkPackageContext[],
     timeline: { start: Date; end: Date },
     creators: UsersOutput['leadership'],
-    allUsers: UsersOutput['members'],
+    creatorsFor: (eventType: EventType) => UsersOutput['leadership'],
+    attendeesFor: (eventType: EventType) => UsersOutput['members'],
     teams: TeamOutput['teams'],
     rosterIdsByTeamId: Map<string, string[]>,
     eventTypes: ConfigDataOutput['eventTypes'],
@@ -148,8 +165,9 @@ export class EventProcess extends SeedProcess<EventInput, Record<string, never>>
     // Increase the window with about 50 days of padding to account for car switching
 
     for (let i = 0; i < count; i++) {
-      const creator = this.faker.helpers.arrayElement(creators);
       const eventType = this.faker.helpers.arrayElement(eventTypes);
+      const creator = this.faker.helpers.arrayElement(creatorsFor(eventType));
+      const allUsers = attendeesFor(eventType);
       const { approved, approvalRequiredFromUserId } = generateConflictStatus(this.faker, creators);
       const title = generateEventTitle(this.faker, projectName);
 
