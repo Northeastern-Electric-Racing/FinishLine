@@ -371,7 +371,6 @@ export default class BayDashboardService {
       counts.refreshes += 1;
       const refresh = counts.refreshes;
       const newMessagesBefore = counts.newMessages;
-      const before = current()?.appreciation;
 
       let latest: CachedAppreciation;
       try {
@@ -382,13 +381,17 @@ export default class BayDashboardService {
         return false;
       }
 
-      // a later edit or delete started its own read, which saw at least as much as this one,
-      // and a new message cached meanwhile is newer than anything this read found
-      if (counts.refreshes !== refresh || counts.newMessages !== newMessagesBefore) return false;
+      if (counts.refreshes !== refresh) return false;
+
+      // if a new msg came in while we were fetching channel history, only use what we fetched if it includes that msg
+      const before = current();
+      const readReachedCached =
+        latest.ts !== undefined && (before?.ts === undefined || !isLaterSlackTs(before.ts, latest.ts));
+      if (counts.newMessages !== newMessagesBefore && !readReachedCached) return false;
 
       appreciationCache.set(key, latest);
       // slack also sends edits for link previews and thread replies, which don't change what the TV shows
-      return !sameAppreciation(before, latest.appreciation);
+      return !sameAppreciation(before?.appreciation, latest.appreciation);
     }
 
     const refreshesBefore = counts.refreshes;

@@ -75,7 +75,18 @@ export default class SlackController {
   ) {
     const { reply, slug } = await SlackServices.handleBayDashboardCommand(slackUserId, slackWorkspaceId, text);
     if (slug) broadcastBayDashboardUpdate(slug);
-    await respond({ response_type: 'ephemeral', text: reply });
+
+    const response = { response_type: 'ephemeral' as const, text: reply };
+    try {
+      await respond(response);
+    } catch (error: unknown) {
+      console.error('Failed to reply to the bay dashboard command, retrying:', error);
+      try {
+        await respond(response);
+      } catch (retryError: unknown) {
+        console.error('Failed to reply to the bay dashboard command:', retryError);
+      }
+    }
   }
 
   /**

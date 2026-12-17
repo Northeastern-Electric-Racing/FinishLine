@@ -105,6 +105,10 @@ export default class BayDashboardAdminService {
     return {
       widgets: Object.values(Bay_Dashboard_Widget_Type)
         .filter((type) => widgetDetails[type].sizes.length > 0)
+        // order the text field widget last in the admin view
+        .sort(
+          (a, b) => Number(a === Bay_Dashboard_Widget_Type.TEXT_FIELD) - Number(b === Bay_Dashboard_Widget_Type.TEXT_FIELD)
+        )
         .map((type) => ({
           type: bayDashboardWidgetTypeTransformer(type),
           displayName: widgetDetails[type].displayName,
@@ -193,6 +197,8 @@ export default class BayDashboardAdminService {
       };
     });
 
+    const rotations = await getRotationSecondsBySize(organization.organizationId);
+
     // soft delete existing bay dash config and create a new one with the provided slots and widgets
     const config = await prisma.$transaction(async (tx) => {
       await tx.bay_Dashboard_Config.updateMany({
@@ -219,7 +225,6 @@ export default class BayDashboardAdminService {
       });
     });
 
-    const rotations = await getRotationSecondsBySize(organization.organizationId);
     return bayDashboardConfigTransformer(config, rotations);
   }
 
