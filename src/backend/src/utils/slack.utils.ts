@@ -62,23 +62,31 @@ const SLACK_SECTION_TEXT_LIMIT = 3000;
 /**
  * Splits a message made of separate lines into as few messages as possible that each fit in a slack section block,
  * never splitting a line across messages
- * @param header the text to start the first message with
+ * @param header the text to start the first message with (or every message, if repeatHeader is set)
  * @param lines the lines to split across the messages
  * @param separator the text to join lines with
+ * @param repeatHeader whether every message should start with the header, so each one has context on its own
  * @returns the messages to send, in order (empty if there are no lines)
  */
-export const splitSlackMessage = (header: string, lines: string[], separator: string): string[] => {
+export const splitSlackMessage = (
+  header: string,
+  lines: string[],
+  separator: string,
+  repeatHeader: boolean = false
+): string[] => {
+  const chunkStart = repeatHeader ? header : '';
+  const lineLimit = SLACK_SECTION_TEXT_LIMIT - chunkStart.length;
   const messages: string[] = [];
   let current = header;
   let currentHasLines = false;
   lines.forEach((rawLine) => {
-    const line = rawLine.slice(0, SLACK_SECTION_TEXT_LIMIT);
+    const line = rawLine.slice(0, lineLimit);
     const next = currentHasLines ? current + separator + line : current + line;
     if (next.length <= SLACK_SECTION_TEXT_LIMIT) {
       current = next;
     } else {
       if (currentHasLines) messages.push(current);
-      current = line;
+      current = chunkStart + line;
     }
     currentHasLines = true;
   });
@@ -576,6 +584,37 @@ export const sendEventConfirmationToThread = async (
   if (threads && threads.length !== 0) {
     const msgs = threads.map((thread) => replyToMessageInThread(thread.channelId, thread.timestamp, fullMsg));
     await Promise.all(msgs);
+  }
+};
+
+/**
+ * Replies in the first of the event's slack threads reminding the given members to confirm their availability
+ * @param threads the slack threads of the event's original notifications
+ * @param unconfirmedMembers the required members who still haven't confirmed their availability
+ */
+export const sendEventConfirmationReminderToThread = async (
+  threads: SlackMessageThread[],
+  unconfirmedMembers: { firstName: string; lastName: string; userSettings: { slackId: string } | null }[]
+) => {
+  if (process.env.NODE_ENV !== 'production' && !DEV_TESTING_OVERRIDE) return; // don't send msgs unless in prod
+  if (!threads || threads.length === 0 || unconfirmedMembers.length === 0) return;
+
+  const pings = unconfirmedMembers.map((member) =>
+    member.userSettings?.slackId ? userToSlackPing(member) : `${member.firstName} ${member.lastName}`
+  );
+
+  // long member lists are split across replies to fit slack's length limit, each starting with the reminder text
+  const messages = splitSlackMessage(
+    ':alarm_clock: REMINDER: please confirm your availability for this event! ',
+    pings,
+    ' ',
+    true
+  );
+
+  // only one thread is pinged so members aren't mentioned once per channel, and replies are sent in order
+  const [thread] = threads;
+  for (const message of messages) {
+    await replyToMessageInThread(thread.channelId, thread.timestamp, message);
   }
 };
 
