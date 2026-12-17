@@ -73,6 +73,8 @@ interface WorkPackageFormViewProps {
   blockedByOptions: { id: string; label: string }[];
   schema: ObjectSchema<any>;
   breadcrumbs: { name: string; route: string }[];
+  // editing a declined change request: always goes through the why step and resubmits it
+  isResubmit?: boolean;
 }
 
 export interface WorkPackageFormViewPayload {
@@ -94,7 +96,8 @@ const WorkPackageFormView: React.FC<WorkPackageFormViewProps> = ({
   leadOrManagerOptions,
   blockedByOptions,
   schema,
-  breadcrumbs
+  breadcrumbs,
+  isResubmit = false
 }) => {
   const query = useQuery();
   const toast = useToast();
@@ -130,7 +133,11 @@ const WorkPackageFormView: React.FC<WorkPackageFormViewProps> = ({
 
   const [isModalOpen, setIsModalOpen] = useState(false);
   let changeRequestFormInput: FormInput | undefined = undefined;
-  const pageTitle = defaultValues ? 'Edit Work Package' : 'Create Work Package';
+  const pageTitle = isResubmit
+    ? 'Edit and Resubmit Change Request'
+    : defaultValues
+      ? 'Edit Work Package'
+      : 'Create Work Package';
 
   const {
     fields: descriptionBullets,
@@ -186,8 +193,8 @@ const WorkPackageFormView: React.FC<WorkPackageFormViewProps> = ({
     }
   }, [currentWorkPackageTemplate, watchedName, watchedStage, watchedDuration, watchedDescriptionBullets]);
 
-  if (workPackageTemplateisLoading || !workPackageTemplates) return <LoadingIndicator />;
   if (workPackageTemplateisError) return <ErrorPage message={workPackageTemplateError.message} />;
+  if (workPackageTemplateisLoading || !workPackageTemplates) return <LoadingIndicator />;
 
   const leadershipChanged = defaultValues
     ? leadId !== wbsElement.lead?.userId.toString() || managerId !== wbsElement.manager?.userId.toString()
@@ -200,9 +207,13 @@ const WorkPackageFormView: React.FC<WorkPackageFormViewProps> = ({
       JSON.stringify(watchedDescriptionBullets) !== JSON.stringify(defaultValues.descriptionBullets)
     : false;
 
-  const timelineChanged = defaultValues
-    ? !isSameDay(watchedStartDate, defaultValues.startDate) || watchedDuration !== defaultValues.duration
-    : false;
+  // when resubmitting, the defaults are the declined proposal, not the work package, so the checkbox is always offered
+  // and the backend decides whether the timeline really changed
+  const timelineChanged = isResubmit
+    ? true
+    : defaultValues
+      ? !isSameDay(watchedStartDate, defaultValues.startDate) || watchedDuration !== defaultValues.duration
+      : false;
 
   // lead and manager apply directly now, same as name, stage and blocked by
   const nonMeaningfulFieldsChanged = defaultValues
@@ -215,18 +226,20 @@ const WorkPackageFormView: React.FC<WorkPackageFormViewProps> = ({
   const anyChangesMade = meaningfulFieldsChanged || nonMeaningfulFieldsChanged;
 
   const getButtonLabel = () => {
+    if (isResubmit) return 'Resubmit Change Request';
     if (!defaultValues) return 'Create Work Package';
     if (meaningfulFieldsChanged) return 'Submit Change Request';
     return 'Save Changes';
   };
 
   const isButtonDisabled = () => {
-    if (!defaultValues) return false;
+    if (isResubmit || !defaultValues) return false;
     return !anyChangesMade;
   };
 
   const handleButtonClick = (e: React.MouseEvent) => {
-    if (defaultValues && meaningfulFieldsChanged) {
+    // a resubmit always goes through the why step, even if nothing was edited
+    if (defaultValues && (isResubmit || meaningfulFieldsChanged)) {
       e.preventDefault();
       e.stopPropagation();
       setIsModalOpen(true);
@@ -266,7 +279,7 @@ const WorkPackageFormView: React.FC<WorkPackageFormViewProps> = ({
         // only close the change request modal once the change request is actually created
         setIsModalOpen(false);
         resetCRForm();
-        toast.success('Change request submitted successfully');
+        toast.success(isResubmit ? 'Change request resubmitted successfully' : 'Change request submitted successfully');
         history.push(routes.CHANGE_REQUESTS_OVERVIEW);
       } else {
         await workPackageMutateAsync(payload);
@@ -389,6 +402,7 @@ const WorkPackageFormView: React.FC<WorkPackageFormViewProps> = ({
         open={isModalOpen}
         changeRequestFormReturn={changeRequestFormMethods}
         showUnmarkedBlockerCheckbox={timelineChanged}
+        hideRequestedReviewer={isResubmit}
       />
     </form>
   );

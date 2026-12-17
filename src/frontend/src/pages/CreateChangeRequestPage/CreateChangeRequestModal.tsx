@@ -10,6 +10,8 @@ interface CreateChangeRequestModalProps {
   open: boolean;
   changeRequestFormReturn: ChangeRequestFormReturn;
   showUnmarkedBlockerCheckbox?: boolean;
+  // resubmitting doesn't take a reviewer: the backend re-pings the original ones
+  hideRequestedReviewer?: boolean;
 }
 
 const CreateChangeRequestModal: React.FC<CreateChangeRequestModalProps> = ({
@@ -18,7 +20,8 @@ const CreateChangeRequestModal: React.FC<CreateChangeRequestModalProps> = ({
   wbsNum,
   open,
   changeRequestFormReturn,
-  showUnmarkedBlockerCheckbox
+  showUnmarkedBlockerCheckbox,
+  hideRequestedReviewer
 }) => {
   return (
     <NERModal open={open} onHide={onHide} title="" hideFormButtons showCloseButton>
@@ -30,6 +33,7 @@ const CreateChangeRequestModal: React.FC<CreateChangeRequestModalProps> = ({
         handleCancel={onHide}
         changeRequestFormReturn={changeRequestFormReturn}
         showUnmarkedBlockerCheckbox={showUnmarkedBlockerCheckbox}
+        hideRequestedReviewer={hideRequestedReviewer}
       />
     </NERModal>
   );

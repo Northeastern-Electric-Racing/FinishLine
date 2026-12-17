@@ -7,7 +7,7 @@ import axios from '../utils/axios';
 import { ChangeRequest, WbsNumber, ChangeRequestType, GuestChangeRequest } from 'shared';
 import { apiUrls } from '../utils/urls';
 import { changeRequestTransformer } from './transformers/change-requests.transformers';
-import { CreateStandardChangeRequestPayload } from '../hooks/change-requests.hooks';
+import { CreateStandardChangeRequestPayload, ResubmitChangeRequestPayload } from '../hooks/change-requests.hooks';
 
 /**
  * Fetches all change requests.
@@ -167,4 +167,13 @@ export const createBudgetChangeRequest = (
  */
 export const requestCRReview = (crId: string, crReviewData: { userIds: string[] }) => {
   return axios.post<{ message: string }>(apiUrls.changeRequestRequestReviewer(crId), crReviewData);
+};
+
+/**
+ * Resubmit a declined standard change request with edited proposed changes.
+ * @param crId The ID of the declined change request.
+ * @param payload The edited why and proposed changes.
+ */
+export const resubmitChangeRequest = (crId: string, payload: ResubmitChangeRequestPayload) => {
+  return axios.post(apiUrls.changeRequestResubmit(crId), payload);
 };
