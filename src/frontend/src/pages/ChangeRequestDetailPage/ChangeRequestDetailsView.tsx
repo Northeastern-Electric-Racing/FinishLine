@@ -129,7 +129,7 @@ const ChangeRequestDetailsView: React.FC<ChangeRequestDetailsProps> = ({
                 reviewer={changeRequest.reviewer}
                 reviewNotes={changeRequest.reviewNotes}
                 dateReviewed={changeRequest.dateReviewed}
-                previousReviews={changeRequest.previousReviews}
+                reviews={changeRequest.reviews}
               />
             </Grid>
             <Grid item md={isStandard ? 12 : isActivation ? 0 : 6} sx={{ mt: { xs: 2, md: isStandard ? 2 : 0 } }}>
