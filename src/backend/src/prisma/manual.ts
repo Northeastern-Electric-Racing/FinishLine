@@ -39,16 +39,20 @@ export const activeUserMetrics = async () => {
  * Print basic change request metrics
  * Note: timeline/budget impact metrics were removed in the CR descoping migration (see 20260420_descoping_change_requests)
  */
+/**
+ * Print basic change request metrics
+ * Note: timeline/budget impact metrics were removed in the CR descoping migration (see 20260420_descoping_change_requests)
+ */
 export const pullCRMetrics = async () => {
   const nums = await Promise.all([
     '# of CRs',
     prisma.change_Request.count(),
     '# of CRs accepted',
-    prisma.change_Request.count({ where: { accepted: true } }),
+    prisma.change_Request.count({ where: { currentReview: { is: { accepted: true } } } }),
     '# of CRs denied',
-    prisma.change_Request.count({ where: { accepted: false } }),
+    prisma.change_Request.count({ where: { currentReview: { is: { accepted: false } } } }),
     '# of CRs open',
-    prisma.change_Request.count({ where: { accepted: null } }),
+    prisma.change_Request.count({ where: { currentReviewId: null } }),
     '# of STANDARD CRs',
     prisma.change_Request.count({ where: { type: 'STANDARD' } }),
     '# of ACTIVATION CRs',

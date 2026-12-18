@@ -1,4 +1,4 @@
-import { Graph_Type, Measure, Organization, Prisma, Reimbursement_Status_Type } from '@prisma/client';
+import { CR_Type, Graph_Type, Measure, Organization, Prisma, Reimbursement_Status_Type } from '@prisma/client';
 import { GraphData, wbsPipe, wbsNamePipe, Permission, User } from 'shared';
 import prisma from '../prisma/prisma.js';
 import { getGraphCollectionQueryArgs } from '../prisma-query-args/statistics.query-args.js';
@@ -639,7 +639,8 @@ const getGraphDataForChangeRequestByStatus = async (
       wbsElement?: {};
     };
     include: {
-      changes: boolean;
+      changes: true;
+      currentReview: { select: { accepted: true } };
     };
   } = Prisma.validator<Prisma.Change_RequestFindManyArgs>()({
     where: {
@@ -647,7 +648,7 @@ const getGraphDataForChangeRequestByStatus = async (
       organizationId,
       dateSubmitted: {}
     },
-    include: { changes: true }
+    include: { changes: true, currentReview: { select: { accepted: true } } }
   });
 
   if (params.carIds.length > 0) {
@@ -672,11 +673,16 @@ const getGraphDataForChangeRequestByStatus = async (
 
   const changeRequests = await prisma.change_Request.findMany(baseQuery);
 
-  const acceptedChangeRequests = changeRequests.filter((cr) => cr.accepted && cr.reviewerId !== null);
+  // activation and stage gate CRs apply when submitted; their auto-approved review doesn't make them "accepted"
+  const isAppliedOnSubmit = (cr: { type: CR_Type }) => cr.type === CR_Type.ACTIVATION || cr.type === CR_Type.STAGE_GATE;
 
-  const rejectedChangeRequests = changeRequests.filter((cr) => !cr.accepted && cr.reviewerId !== null);
+  const acceptedChangeRequests = changeRequests.filter((cr) => cr.currentReview?.accepted && !isAppliedOnSubmit(cr));
 
-  const implementedChangeRequests = changeRequests.filter((cr) => cr.reviewerId === null && cr.changes.length > 0);
+  const rejectedChangeRequests = changeRequests.filter((cr) => cr.currentReview && !cr.currentReview.accepted);
+
+  const implementedChangeRequests = changeRequests.filter(
+    (cr) => (!cr.currentReview || isAppliedOnSubmit(cr)) && cr.changes.length > 0
+  );
 
   const data: GraphData = {
     tipLabel: '# Change Requests',
