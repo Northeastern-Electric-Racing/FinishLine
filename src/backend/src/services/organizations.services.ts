@@ -3,6 +3,7 @@ import {
   Link,
   LinkCreateArgs,
   NotificationChannelPreview,
+  OrganizationPreview,
   ProjectListItem,
   RoleEnum,
   isAdmin,
@@ -467,7 +468,7 @@ export default class OrganizationsService {
     channelId: string,
     submitter: User,
     organizationId: string
-  ): Promise<Organization> {
+  ): Promise<OrganizationPreview> {
     if (!(await userHasPermission(submitter.userId, organizationId, isAdmin))) {
       throw new AccessDeniedAdminOnlyException('set appreciations channel id');
     }
@@ -489,10 +490,12 @@ export default class OrganizationsService {
       );
     }
 
-    return prisma.organization.update({
+    const updatedOrg = await prisma.organization.update({
       where: { organizationId },
       data: { appreciationsSlackChannelId: channelId }
     });
+
+    return organizationTransformer(updatedOrg);
   }
 
   /**

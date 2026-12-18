@@ -1,5 +1,5 @@
 import axios from '../utils/axios';
-import { NotificationChannelPreview, Organization, ProjectListItem } from 'shared';
+import { NotificationChannelPreview, Organization, OrganizationPreview, ProjectListItem } from 'shared';
 import { baseProjectTransformer } from './transformers/projects.transformers';
 import { apiUrls } from '../utils/urls';
 import {
@@ -153,7 +153,7 @@ export const setSlackSponsorshipNotificationSlackChannelId = (payload: ChannelId
  * @param payload contains the channel id
  */
 export const setAppreciationsSlackChannelId = (payload: ChannelIdPayload) => {
-  return axios.post<Organization>(apiUrls.organizationsSetAppreciationsSlackChannelId(), {
+  return axios.post<OrganizationPreview>(apiUrls.organizationsSetAppreciationsSlackChannelId(), {
     ...payload
   });
 };

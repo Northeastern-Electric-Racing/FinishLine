@@ -1,7 +1,7 @@
 import { useContext, useState } from 'react';
 import { OrganizationContext } from '../app/AppOrganizationContext';
 import { useMutation, useQuery, useQueryClient } from 'react-query';
-import { NotificationChannelPreview, Organization, ProjectListItem, User } from 'shared';
+import { NotificationChannelPreview, Organization, OrganizationPreview, ProjectListItem, User } from 'shared';
 import {
   getFeaturedProjects,
   getCurrentOrganization,
@@ -315,7 +315,7 @@ export const useSetSlackSponsorshipNotificationChannelId = () => {
 export const useSetAppreciationsSlackChannelId = () => {
   const queryClient = useQueryClient();
   const toast = useToast();
-  return useMutation<Organization, Error, string>(
+  return useMutation<OrganizationPreview, Error, string>(
     ['organizations', 'appreciations-channel'],
     async (channelId: string) => {
       const { data } = await setAppreciationsSlackChannelId({ channelId });

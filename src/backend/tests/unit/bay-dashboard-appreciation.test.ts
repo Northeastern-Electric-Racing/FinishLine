@@ -421,12 +421,12 @@ describe('Bay Dashboard Appreciations', () => {
         isPrivate: false
       });
 
-      const updated = await OrganizationsService.setAppreciationsSlackChannelId(
-        newChannelId,
-        admin,
-        organization.organizationId
-      );
+      await OrganizationsService.setAppreciationsSlackChannelId(newChannelId, admin, organization.organizationId);
 
+      const updated = await prisma.organization.findUniqueOrThrow({
+        where: { organizationId: organization.organizationId },
+        select: { appreciationsSlackChannelId: true }
+      });
       expect(updated.appreciationsSlackChannelId).toBe(newChannelId);
     });
 
