@@ -9,18 +9,26 @@ import {
   AvailableBayDashboardWidgets,
   BayDashboardConfig,
   BayDashboardCountdown,
+  BayDashboardRotation,
   BayDashboardCountdownCreateArgs,
   BayDashboardSlotCreateArgs,
+  BayDashboardWidgetSize,
   dateToMidnightUTC,
+  PublicBayDashboardAppreciation,
   PublicBayDashboardCalendarEvent,
   PublicBayDashboardConfig,
-  PublicBayDashboardOverdueWorkPackage
+  PublicBayDashboardMbtaTrains,
+  PublicBayDashboardOverdueWorkPackage,
+  PublicBayDashboardSlackMention,
+  PublicBayDashboardWeather,
+  PublicBayDashboardTierListEntry
 } from 'shared';
 import {
   bayDashboardConfigTransformer,
   bayDashboardCountdownTransformer,
   publicBayDashboardCalendarEventTransformer,
-  publicBayDashboardOverdueWorkPackageTransformer
+  publicBayDashboardOverdueWorkPackageTransformer,
+  publicBayDashboardSlackMentionTransformer
 } from './transformers/bay-dashboard.transformers';
 
 /**
@@ -66,6 +74,58 @@ export const getBayDashboardOverdueWorkPackages = (slug: string) => {
 };
 
 /**
+ * Gets the newest Slack message the TV's @bay-dashboard widget shows for an organization
+ * @param slug the organization's slug
+ */
+export const getBayDashboardSlackMention = (slug: string) => {
+  return axios.get<PublicBayDashboardSlackMention | null>(apiUrls.bayDashboardSlackMention(slug), {
+    transformResponse: (data) => {
+      const mention: PublicBayDashboardSlackMention | null = JSON.parse(data);
+      return mention ? publicBayDashboardSlackMentionTransformer(mention) : null;
+    }
+  });
+};
+
+/**
+ * Fetches seconds until the next Green Line train at Northeastern University and Orange Line train at Ruggles,
+ * for the TV's MBTA widget. Consistent data for every organization.
+ */
+export const getMbtaNextTrains = () => {
+  return axios.get<PublicBayDashboardMbtaTrains>(apiUrls.mbtaNextTrains(), {
+    transformResponse: (data) => JSON.parse(data)
+  });
+};
+
+/**
+ * Gets the newest message in the appreciations Slack channel that the TV's appreciations widget shows for an organization
+ * @param slug the organization's slug
+ */
+export const getBayDashboardAppreciation = (slug: string) => {
+  return axios.get<PublicBayDashboardAppreciation | null>(apiUrls.bayDashboardAppreciation(slug), {
+    transformResponse: (data) => JSON.parse(data)
+  });
+};
+
+/**
+ * Gets the current temp and feels-like temp for the TV header. Same for every organization.
+ */
+export const getBayWeather = () => {
+  return axios.get<PublicBayDashboardWeather>(apiUrls.bayWeather(), {
+    transformResponse: (data) => JSON.parse(data)
+  });
+};
+
+/**
+ * Gets each active team's head ranked by their team's overdue work package count, for the TV's tier list widget
+ * @param slug the organization's slug
+ */
+export const getBayDashboardTierList = (slug: string) => {
+  return axios.get<PublicBayDashboardTierListEntry[]>(apiUrls.bayDashboardTierList(slug), {
+    transformResponse: (data) => JSON.parse(data)
+  });
+};
+
+/**
  * Gets every widget type that can be placed on the bay dashboard, along with the sizes each supports
  */
 export const getAvailableBayDashboardWidgets = () => {
@@ -94,6 +154,24 @@ export const getBayDashboardCountdowns = (slug: string) => {
   return axios.get<BayDashboardCountdown[]>(apiUrls.bayDashboardCountdowns(slug), {
     transformResponse: (data) => JSON.parse(data).map(bayDashboardCountdownTransformer)
   });
+};
+
+/**
+ * Gets the rotation time for each widget size on the organizations bay dashboard
+ */
+export const getBayDashboardRotations = () => {
+  return axios.get<BayDashboardRotation[]>(apiUrls.bayDashboardRotationSettings(), {
+    transformResponse: (data) => JSON.parse(data)
+  });
+};
+
+/**
+ * Edits the rotation duration for a single widget size
+ * @param size the widget size to edit
+ * @param rotationSeconds the new rotation time in seconds
+ */
+export const editBayDashboardRotation = (size: BayDashboardWidgetSize, rotationSeconds: number) => {
+  return axios.post<BayDashboardRotation>(apiUrls.bayDashboardAdminRotationEdit(size), { rotationSeconds });
 };
 
 /**
