@@ -14,6 +14,17 @@ export type ChangeRequestManyQueryArgs = ReturnType<typeof getManyChangeRequestQ
 export type WorkPackageProposedChangesQueryArgs = ReturnType<typeof getWorkPackageProposedChangesQueryArgs>;
 export type ProjectProposedChangesQueryArgs = ReturnType<typeof getProjectProposedChangesQueryArgs>;
 
+// the review that decides the change request's status; null while it waits for review
+const getCurrentReviewQueryArgs = (organizationId: string) =>
+  Prisma.validator<Prisma.Change_Request_ReviewDefaultArgs>()({
+    select: {
+      accepted: true,
+      dateReviewed: true,
+      reviewNotes: true,
+      reviewer: getUserQueryArgs(organizationId)
+    }
+  });
+
 const getProjectProposedChangesQueryArgs = (organizationId: string) =>
   Prisma.validator<Prisma.Project_Proposed_ChangesDefaultArgs>()({
     include: {
@@ -134,7 +145,7 @@ export const getChangeRequestQueryArgs = (organizationId: string) =>
       wbsElement: true,
       category: getReimbursementProductOtherReasonQueryArgs(organizationId),
       accountCode: getAccountCodeQueryArgs(organizationId),
-      reviewer: getUserQueryArgs(organizationId),
+      currentReview: getCurrentReviewQueryArgs(organizationId),
       changes: {
         where: { wbsElement: { dateDeleted: null } },
         include: {
@@ -160,7 +171,7 @@ export const getManyChangeRequestQueryArgs = (organizationId: string) =>
       wbsElement: true,
       category: getReimbursementProductOtherReasonQueryArgs(organizationId),
       accountCode: getAccountCodeQueryArgs(organizationId),
-      reviewer: getUserQueryArgs(organizationId),
+      currentReview: getCurrentReviewQueryArgs(organizationId),
       stageGateChangeRequest: true,
       changes: true,
       activationChangeRequest: {
@@ -187,10 +198,14 @@ export const getGuestChangeRequestQueryArgs = (organizationId: string) =>
       identifier: true,
       dateSubmitted: true,
       type: true,
-      accepted: true,
-      dateReviewed: true,
       submitter: getUserQueryArgs(organizationId),
-      reviewer: getUserQueryArgs(organizationId),
+      currentReview: {
+        select: {
+          accepted: true,
+          dateReviewed: true,
+          reviewer: getUserQueryArgs(organizationId)
+        }
+      },
       changes: { select: { changeId: true } },
       wbsElement: {
         select: {
@@ -244,7 +259,7 @@ export const getChangeRequestWithProjectAndWorkPackageQueryArgs = (organizationI
       },
       category: getReimbursementProductOtherReasonQueryArgs(organizationId),
       accountCode: getAccountCodeQueryArgs(organizationId),
-      reviewer: getUserQueryArgs(organizationId),
+      currentReview: getCurrentReviewQueryArgs(organizationId),
       changes: {
         where: { wbsElement: { dateDeleted: null } },
         include: {
@@ -262,7 +277,8 @@ export const getChangeRequestWithProjectAndWorkPackageQueryArgs = (organizationI
       budgetChangeRequest: true,
       deletedBy: getUserQueryArgs(organizationId),
       requestedReviewers: getUserQueryArgs(organizationId),
-      previousReviews: {
+      // every review, oldest first; the current one is the newest
+      reviews: {
         orderBy: { dateReviewed: 'asc' },
         select: {
           reviewer: getBaseUserQueryArgs(),

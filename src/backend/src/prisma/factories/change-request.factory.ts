@@ -201,6 +201,24 @@ const AUTO_ACCEPTED_TYPES: CR_Type[] = [CR_Type.ACTIVATION, CR_Type.STAGE_GATE, 
 
 const isAutoAccepted = (type: CR_Type): boolean => AUTO_ACCEPTED_TYPES.includes(type);
 
+// the same notes the services save on the auto-approved review of each of these types
+const AUTO_APPROVED_NOTES: Partial<Record<CR_Type, string>> = {
+  [CR_Type.ACTIVATION]: 'Auto-approved: activation change requests apply when submitted',
+  [CR_Type.STAGE_GATE]: 'Auto-approved: stage gate change requests apply when submitted',
+  [CR_Type.NON_MEANINGFUL]: 'Auto-approved: this change does not need review'
+};
+
+/**
+ * The review a seeded change request is created with, if it was reviewed
+ * @param input the change request's create input
+ * @returns its review, or undefined while it's waiting for review
+ */
+export const seedReviewOf = (input: Prisma.Change_RequestCreateInput) => {
+  const created = input.reviews?.create;
+  if (!created) return undefined;
+  return Array.isArray(created) ? created[0] : created;
+};
+
 const crTypeForParent = (faker: Faker, isWorkPackage: boolean): CR_Type => {
   if (isWorkPackage) {
     return faker.helpers.weightedArrayElement([
@@ -393,6 +411,14 @@ const buildChangeRequest = ({
   // field a submitter may or may not have set.
   const hasRequestedReviewer = !reviewerIsHeadOrAdmin || faker.datatype.boolean({ probability: 0.25 });
 
+  // auto-approved types are approved by their submitter, the same as in the app
+  const reviewedBy = isAutoAccepted(type) ? submitterId : reviewerId;
+  const reviewNotes = isAutoAccepted(type)
+    ? (AUTO_APPROVED_NOTES[type] ?? 'Auto-approved')
+    : accepted
+      ? faker.helpers.arrayElement(APPROVED_NOTES)
+      : faker.helpers.arrayElement(DENIED_NOTES);
+
   return {
     identifier,
     type,
@@ -405,14 +431,19 @@ const buildChangeRequest = ({
     ...subtypeCreateInput(faker, type, parent, dateSubmitted, ownerCandidates, submitterId),
     ...(reviewed
       ? {
-          reviewer: { connect: { userId: reviewerId } },
-          dateReviewed,
-          accepted,
-          reviewNotes: accepted ? faker.helpers.arrayElement(APPROVED_NOTES) : faker.helpers.arrayElement(DENIED_NOTES),
+          // saved as a review row; the seed process makes it the change request's current review
+          reviews: {
+            create: {
+              reviewer: { connect: { userId: reviewedBy } },
+              accepted,
+              dateReviewed: dateReviewed ?? dateSubmitted,
+              reviewNotes
+            }
+          },
           ...(accepted
             ? {
                 changes: {
-                  create: changesCreateInput(faker, reviewerId, link, dateReviewed ?? dateSubmitted)
+                  create: changesCreateInput(faker, reviewedBy, link, dateReviewed ?? dateSubmitted)
                 }
               }
             : {})
@@ -421,7 +452,6 @@ const buildChangeRequest = ({
     ...overrides
   };
 };
-
 const outcomesForOrderedCrs = (faker: Faker, types: CR_Type[]): ReviewOutcome[] => {
   const lastReviewableIndex = types.reduce((last, type, index) => (isAutoAccepted(type) ? last : index), -1);
 
