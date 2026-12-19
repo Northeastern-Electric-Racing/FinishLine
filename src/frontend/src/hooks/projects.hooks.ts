@@ -131,7 +131,8 @@ export const useSingleProject = (wbsNum: WbsNumber | undefined) => {
   return useQuery<ProjectDetail, Error>(
     ['projects', wbsNum],
     async () => {
-      const { data } = await getSingleProject(wbsNum!);
+      if (!wbsNum) throw new Error('Cannot get a project without a WBS number');
+      const { data } = await getSingleProject(wbsNum);
       return data;
     },
     { enabled: !!wbsNum }
