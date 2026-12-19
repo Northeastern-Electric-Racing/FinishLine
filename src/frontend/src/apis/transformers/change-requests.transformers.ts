@@ -5,6 +5,7 @@
 
 import {
   ChangeRequest,
+  ChangeRequestReview,
   dbDateToLocalDate,
   ImplementedChange,
   ProjectProposedChanges,
@@ -35,10 +36,18 @@ const transformProjectProposedChanges = (projectProposedChanges: ProjectProposed
   };
 };
 
+const transformChangeRequestReview = (review: ChangeRequestReview): ChangeRequestReview => {
+  return {
+    ...review,
+    dateReviewed: new Date(review.dateReviewed)
+  };
+};
+
 export const changeRequestTransformer = (changeRequest: ChangeRequest | StandardChangeRequest): ChangeRequest => {
   const data: any = {
     ...changeRequest,
     implementedChanges: changeRequest.implementedChanges?.map(implementedChangeTransformer),
+    previousReviews: changeRequest.previousReviews?.map(transformChangeRequestReview),
     dateSubmitted: new Date(changeRequest.dateSubmitted),
     dateReviewed: changeRequest.dateReviewed ? new Date(changeRequest.dateReviewed) : changeRequest.dateReviewed,
     dateImplemented: changeRequest.dateImplemented ? new Date(changeRequest.dateImplemented) : changeRequest.dateImplemented

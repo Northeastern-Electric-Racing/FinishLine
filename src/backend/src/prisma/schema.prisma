@@ -228,6 +228,7 @@ model User {
   // Relation references
   submittedChangeRequests                 Change_Request[]                     @relation(name: "submittedChangeRequests")
   reviewedChangeRequests                  Change_Request[]                     @relation(name: "reviewedChangeRequests")
+  previousChangeRequestReviews            Change_Request_Review[]              @relation(name: "previousChangeRequestReviews")
   deletedChangeRequests                   Change_Request[]                     @relation(name: "deletedChangeRequests")
   changeRequestsToReview                  Change_Request[]                     @relation(name: "requestedChangeRequestReviewers")
   markedAslead                            Activation_CR[]                      @relation(name: "markAsLead")
@@ -465,6 +466,7 @@ model Change_Request {
   dateReviewed             DateTime?
   accepted                 Boolean?
   reviewNotes              String?
+  previousReviews          Change_Request_Review[]
   changes                  Change[]
   stageGateChangeRequest   Stage_Gate_CR?
   activationChangeRequest  Activation_CR?
@@ -480,6 +482,24 @@ model Change_Request {
   @@unique([identifier, organizationId], name: "uniqueChangeRequest")
   @@index([reviewerId])
   @@index([organizationId])
+}
+
+// a review that was cleared because the change request was edited and resubmitted
+model Change_Request_Review {
+  changeRequestReviewId String                @id @default(uuid())
+  changeRequestId       String
+  changeRequest         Change_Request        @relation(fields: [changeRequestId], references: [crId], onDelete: Cascade)
+  reviewerId            String
+  reviewer              User                  @relation(name: "previousChangeRequestReviews", fields: [reviewerId], references: [userId])
+  accepted              Boolean
+  reviewNotes           String?
+  dateReviewed          DateTime
+  // the proposed changes this review was on, so you can see what was declined
+  wbsProposedChangesId  String?
+  wbsProposedChanges    Wbs_Proposed_Changes? @relation(fields: [wbsProposedChangesId], references: [wbsProposedChangesId])
+
+  @@index([changeRequestId])
+  @@index([wbsProposedChangesId])
 }
 
 model Message_Info {
@@ -1357,8 +1377,8 @@ model Wbs_Proposed_Changes {
   workPackageProposedChanges       Work_Package_Proposed_Changes? @relation(name: "wpProposedChanges")
   proposedDescriptionBulletChanges Description_Bullet[]           @relation(name: "proposedDescriptionBulletChanges")
   dateDeleted                      DateTime?
-
-  changeRequest Change_Request? @relation("wbsProposedChanges")
+  reviews                          Change_Request_Review[]
+  changeRequest                    Change_Request?                @relation("wbsProposedChanges")
 }
 
 model Project_Proposed_Changes {

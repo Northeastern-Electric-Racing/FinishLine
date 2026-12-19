@@ -199,7 +199,10 @@ export const validateProposedChangesFields = async <T>(
 
   const resolvedChanges = await Promise.all(promises);
 
-  const validatedBlockedBys = await validateBlockedBys(blockedBy, organizationId);
+  // blockers have to be on the same car, so the car is needed to check them
+  if (blockedBy.length > 0 && carNumber === undefined)
+    throw new HttpException(400, 'A car number is required to validate blockers');
+  const validatedBlockedBys = carNumber === undefined ? [] : await validateBlockedBys(blockedBy, organizationId, carNumber);
 
   return {
     originalElement,
@@ -503,6 +506,13 @@ export const buildCRDiff = (
       addDiff('Stage', currentWbs.workPackage.stage, proposed.stage);
       addLinkDiffs(currentWbs.links, proposed.links);
       addBulletDiffs(currentWbs.descriptionBullets ?? [], proposed.descriptionBullets);
+      // the flag only counts when the timeline actually changes, same as when it's saved
+      const timelineChanged =
+        formatDateOnly(currentWbs.workPackage.startDate, 'YYYY-MM-DD') !== proposed.startDate ||
+        currentWbs.workPackage.duration !== proposed.duration;
+      if (timelineChanged && proposed.timelineChangeFromUnmarkedBlocker) {
+        lines.push('+ Timeline change from unmarked blocker: Yes');
+      }
     }
   } else if (!currentWbs.project) {
     addDiff('Name', null, proposed.name);

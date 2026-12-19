@@ -68,7 +68,8 @@ const workPackageProposedChangesTransformer = (
     duration: workPackageProposedChanges.duration,
     blockedBy: workPackageProposedChanges.blockedBy.map(wbsNumOf),
     descriptionBullets: wbsProposedChanges.proposedDescriptionBulletChanges.map(descBulletConverter),
-    stage: (workPackageProposedChanges.stage as WorkPackageStage) || undefined
+    stage: (workPackageProposedChanges.stage as WorkPackageStage) || undefined,
+    timelineChangeFromUnmarkedBlocker: workPackageProposedChanges.timelineChangeFromUnmarkedBlocker
   };
 };
 
@@ -188,6 +189,13 @@ const changeRequestTransformer = (
     dateReviewed: changeRequest.dateReviewed ?? undefined,
     accepted: changeRequest.accepted ?? undefined,
     reviewNotes: changeRequest.reviewNotes ?? undefined,
+    previousReviews: changeRequest.previousReviews.map((review) => ({
+      reviewer: review.reviewer,
+      accepted: review.accepted,
+      reviewNotes: review.reviewNotes ?? undefined,
+      dateReviewed: review.dateReviewed,
+      wbsProposedChangesId: review.wbsProposedChangesId ?? undefined
+    })),
     dateImplemented: getDateImplemented(changeRequest),
     implementedChanges: changeRequest.changes.map((change) => ({
       wbsNum: change.wbsElement ? wbsNumOf(change.wbsElement) : undefined,

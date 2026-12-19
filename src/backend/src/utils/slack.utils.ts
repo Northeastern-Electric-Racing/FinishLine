@@ -10,7 +10,8 @@ import {
   formatForSlack,
   SlackMentionType,
   Team as SharedTeam,
-  TeamJoinRequest
+  TeamJoinRequest,
+  formatDateOnly
 } from 'shared';
 import { Account_Code, Organization, Reimbursement_Product_Other_Reason, Sponsor_Task } from '@prisma/client';
 import {
@@ -19,6 +20,7 @@ import {
   getUserName,
   getUsersInChannel,
   reactToMessage,
+  removeReactionFromMessage,
   replyToMessageInThread,
   sendEphemeralMessage,
   sendMessage
@@ -31,6 +33,7 @@ import { UserWithSettings } from './auth.utils.js';
 import { usersToSlackPings, userToSlackPing } from './notifications.utils.js';
 import { SlackRichTextBlock } from '../services/slack.services.js';
 import UsersService from '../services/users.services.js';
+import { getWorkPackagesBlockedBy } from './work-packages.utils.js';
 
 interface SlackMessageThread {
   messageInfoId: string;
@@ -690,6 +693,33 @@ export const sendSlackCRStatusToThread = async (
 };
 
 /**
+ * Replies in each of a change request's existing Slack threads that it was edited and resubmitted, pinging the
+ * reviewers so they review it again, and removes the decline's "x" reaction so the CR no longer looks declined
+ * @param threads the Slack threads the CR was originally posted in
+ * @param crId the id of the resubmitted change request
+ * @param identifier the CR's identifier, shown on the button
+ * @param reviewers the reviewers to ping again
+ */
+export const sendSlackCRResubmittedToThread = async (
+  threads: SlackMessageThread[],
+  crId: string,
+  identifier: number,
+  reviewers: UserWithSettings[]
+) => {
+  if (process.env.NODE_ENV !== 'production' && !DEV_TESTING_OVERRIDE) return; // don't send msgs unless in prod
+  if (!threads || threads.length === 0) return;
+  const reviewerPings = reviewers.length > 0 ? ` ${usersToSlackPings(reviewers)} your review has been requested again.` : '';
+  const fullMsg = `This Change Request was edited and resubmitted for review! :repeat:${reviewerPings}`;
+  const fullLink = `https://finishlinebyner.com/cr/${crId}`;
+  const btnText = `View CR#${identifier}`;
+  for (const thread of threads) {
+    // sendSlackCRStatusToThread reacted with "x" when it was declined, so it looks open again once that's gone
+    await removeReactionFromMessage(thread.channelId, thread.timestamp, 'x');
+    await replyToMessageInThread(thread.channelId, thread.timestamp, fullMsg, fullLink, btnText);
+  }
+};
+
+/**
  * Sends Slack notifications for a newly created standard (manual) CR:
  * 1. Initial message to each project team channel
  * 2. Thread reply with the why text and field diff
@@ -1087,3 +1117,60 @@ export const sendActivationStartDateChangedNotification = async (
  */
 export const getDevNotificationChannelId = (): string | undefined =>
   process.env.NODE_ENV === 'development' ? process.env.SLACK_DEV_CHANNEL_ID : undefined;
+
+/**
+ * A work package whose timeline changed: what it was and what it is now
+ */
+export interface WorkPackageTimelineChange {
+  wbsElementId: string;
+  organizationId: string;
+  name: string;
+  wbsNum: { carNumber: number; projectNumber: number; workPackageNumber: number };
+  oldStartDate: Date;
+  oldDuration: number;
+  newStartDate: Date;
+  newDuration: number;
+}
+
+const timelineString = (startDate: Date, duration: number) =>
+  `${formatDateOnly(startDate)} - ${formatDateOnly(calculateEndDate(startDate, duration))}`;
+
+/**
+ * Tells the work packages directly blocked by a work package that its timeline changed. Each blocked work package gets
+ * a message in its teams' channels, pinging its lead, its manager and its teams' heads and leads. Work packages further
+ * down the chain are told when the blocked ones change their own timelines.
+ * @param change the work package whose timeline changed, with its old and new timeline
+ */
+export const sendCascadeTimelineChangeNotification = async (change: WorkPackageTimelineChange): Promise<void> => {
+  if (process.env.NODE_ENV !== 'production' && !DEV_TESTING_OVERRIDE) return; // don't send msgs unless in prod
+
+  const timelineChanged =
+    change.oldStartDate.getTime() !== change.newStartDate.getTime() || change.oldDuration !== change.newDuration;
+  if (!timelineChanged) return;
+
+  const { workPackages } = await getWorkPackagesBlockedBy(change.wbsElementId, change.organizationId);
+  if (workPackages.length === 0) return;
+
+  const changedWbs = wbsPipe(change.wbsNum);
+  const oldTimeline = timelineString(change.oldStartDate, change.oldDuration);
+  const newTimeline = timelineString(change.newStartDate, change.newDuration);
+
+  for (const workPackage of workPackages) {
+    // people without a slack id can't be pinged
+    const mentions = workPackage.recipients
+      .filter((recipient) => recipient.userSettings?.slackId)
+      .map(userToSlackPing)
+      .join(' ');
+
+    const affectedWbs = wbsPipe(workPackage.wbsNum);
+    const message =
+      `${mentions ? mentions + ' ' : ''}:warning: *${change.name}* (${changedWbs}) changed its timeline from ` +
+      `${oldTimeline} to ${newTimeline}. *${workPackage.name}* (${affectedWbs}) depends on it, ` +
+      `so check whether its timeline needs to change too.`;
+    const link = `https://finishlinebyner.com/projects/${affectedWbs}`;
+
+    for (const channelId of workPackage.slackChannelIds) {
+      await sendMessage(channelId, message, link, `View WP#${affectedWbs}`);
+    }
+  }
+};
