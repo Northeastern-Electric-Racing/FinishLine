@@ -41,7 +41,7 @@ const AdminToolsBayDashConfig: React.FC = () => {
   const [editingSize, setEditingSize] = useState<BayDashboardWidgetSize>();
   const [flashSize, setFlashSize] = useState<BayDashboardWidgetSize>();
   const flashTimeoutRef = useRef<ReturnType<typeof setTimeout>>();
-  const hasSelection = Object.values(selection).some((choices) => choices?.length);
+  const hasSelection = Object.values(selection).some((choices) => choices !== undefined);
   const { data: config, isLoading, isError } = useGetCurrentBayDashboardConfig();
   const { mutate: save, isLoading: isSaving } = useSaveBayDashboardConfig();
   const {

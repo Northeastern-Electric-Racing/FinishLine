@@ -70,23 +70,25 @@ export interface BayDashboardWidgetChoice {
   text?: string;
 }
 
-// the widgets picked for each size in the Admin Tools, in stack order
+// the widgets picked for each size in the Admin Tools, in stack order.
+// A missing size is untouched and keeps its saved widgets; an empty list means every widget was unselected,
+// so the size falls back to its default widget like any other empty size.
 export type BayDashboardWidgetSelection = Partial<Record<BayDashboardWidgetSize, BayDashboardWidgetChoice[]>>;
 
 /**
- * Puts the widget picked for each size into that size's slot
+ * Puts the widgets picked for each size into that size's slot
  */
 export const applyWidgetSelection = (
   slots: BayDashboardSlot[],
   selection: BayDashboardWidgetSelection
 ): BayDashboardSlot[] => {
-  // unselecting leaves the size with an empty list, so a size only counts if it has a widget
-  const untouchedSlots = slots.filter((slot) => !selection[slot.size]?.length);
+  // [] means every widget was unselected, the empty slot shows the size's default widget
+  const untouchedSlots = slots.filter((slot) => selection[slot.size] === undefined);
 
   const selectedSlots: BayDashboardSlot[] = [];
   for (const size of bayDashboardWidgetSizes) {
     const choices = selection[size];
-    if (!choices?.length) continue;
+    if (choices === undefined) continue;
 
     const existingSlot = slots.find((slot) => slot.size === size);
     selectedSlots.push({
@@ -123,6 +125,19 @@ export const getWidgetChoices = (
 };
 
 /**
+ * The widgets a size actually shows: its own stack, or the size's default widget when the stack is empty.
+ * A size is never left empty.
+ */
+export const withDefaultWidget = (
+  size: BayDashboardWidgetSize,
+  choices: BayDashboardWidgetChoice[]
+): BayDashboardWidgetChoice[] => {
+  if (choices.length) return choices;
+  const defaultWidgets = defaultBayDashboardSlots.find((slot) => slot.size === size)?.widgets ?? [];
+  return defaultWidgets.map((widget) => ({ type: widget.type }));
+};
+
+/**
  * The text a size's text field widget displays.
  * The text selected in the selection for that size,
  * otherwise the text the TV is showing for that size.
@@ -133,7 +148,7 @@ export const getTextFieldText = (
   size: BayDashboardWidgetSize
 ): string | undefined => {
   const choices = selection[size];
-  if (choices?.length) return choices.find((choice) => choice.type === BayDashboardWidgetType.TEXT_FIELD)?.text;
+  if (choices !== undefined) return choices.find((choice) => choice.type === BayDashboardWidgetType.TEXT_FIELD)?.text;
 
   return slots
     .find((slot) => slot.size === size)
@@ -141,7 +156,8 @@ export const getTextFieldText = (
 };
 
 /**
- * The layout the bay dashboard falls back to when the organization has never saved a config.
+ * The default widget for each size. The bay dashboard shows the whole layout when the organization has never
+ * saved a config, and a size's default whenever that size has no widgets.
  */
 export const defaultBayDashboardSlots: BayDashboardSlot[] = [
   defaultSlot(BayDashboardWidgetSize.LARGE, BayDashboardWidgetType.CALENDAR),

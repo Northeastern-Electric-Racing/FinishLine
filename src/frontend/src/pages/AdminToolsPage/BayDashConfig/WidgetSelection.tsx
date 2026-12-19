@@ -11,7 +11,8 @@ import {
   BayDashboardWidgetChoice,
   BayDashboardWidgetSelection,
   bayDashboardWidgetDisplayNames,
-  bayDashboardWidgetSizes
+  bayDashboardWidgetSizes,
+  withDefaultWidget
 } from '../../../utils/bay-dashboard.utils';
 import ErrorPage from '../../ErrorPage';
 import WidgetSizeDropdown from './WidgetSizeDropdown';
@@ -80,7 +81,8 @@ const WidgetSelection: React.FC<WidgetSelectionProps> = ({
           size={size}
           widgets={availableWidgets.widgets.filter((widget) => widget.sizes.includes(size))}
           slug={slug}
-          selectedTypes={getChoices(size).map((choice) => choice.type)}
+          // an empty size shows its default widget on the TV, so the dropdown highlights that default
+          selectedTypes={withDefaultWidget(size, getChoices(size)).map((choice) => choice.type)}
           text={getText(size)}
           onSelect={(type) => handleSelect(size, type)}
           onEditText={() => onEditText(size)}

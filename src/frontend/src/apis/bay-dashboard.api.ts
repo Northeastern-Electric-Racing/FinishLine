@@ -136,7 +136,7 @@ export const getAvailableBayDashboardWidgets = () => {
 
 /**
  * Saves a new bay dashboard config for the current organization, replacing the one the TV is showing
- * @param slots the slots to display, any position left out is saved with its default widget
+ * @param slots the slots to display, any position left out or without widgets is saved with its default widget
  */
 export const saveBayDashboardConfig = (slots: BayDashboardSlotCreateArgs[]) => {
   return axios.post<BayDashboardConfig>(
