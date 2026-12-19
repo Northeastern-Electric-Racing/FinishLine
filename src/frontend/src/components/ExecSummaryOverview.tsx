@@ -40,7 +40,7 @@ const ExecSummaryOverview: React.FC<ExecSummaryOverviewProps> = ({ executiveSumm
   };
 
   return (
-    <Box display="flex" flexDirection="column" gap={2}>
+    <Box display="flex" flexDirection="column" gap={1}>
       <Box>
         <Typography variant="h5" fontWeight="bold" textAlign="center" mb={1}>
           Overview

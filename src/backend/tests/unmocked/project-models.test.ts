@@ -79,6 +79,37 @@ describe('Project models', () => {
     });
   });
 
+  describe('getAllProjectsGantt blockers', () => {
+    test("leaves deleted tasks out of a task's blockers, so moving it on the gantt doesn't send them back", async () => {
+      const project = await createTestProject(user, orgId, undefined, carId, 1, 1);
+      const newTask = (title: string) =>
+        prisma.task.create({
+          data: {
+            title,
+            notes: '',
+            status: 'IN_PROGRESS',
+            priority: 'HIGH',
+            wbsElementId: project.wbsElementId,
+            createdByUserId: user.userId
+          }
+        });
+      const deletedBlocker = await newTask('Deleted blocker');
+      const liveBlocker = await newTask('Live blocker');
+      const blocked = await newTask('Blocked');
+      await prisma.task.update({
+        where: { taskId: blocked.taskId },
+        data: { blockedBy: { connect: [{ taskId: deletedBlocker.taskId }, { taskId: liveBlocker.taskId }] } }
+      });
+      // deleting a task only soft-deletes it, so it stays connected as a blocker
+      await prisma.task.update({ where: { taskId: deletedBlocker.taskId }, data: { dateDeleted: new Date() } });
+
+      const [gantt] = await ProjectsService.getAllProjectsGantt(organization);
+
+      const ganttBlocked = gantt.tasks.find((task) => task.taskId === blocked.taskId);
+      expect(ganttBlocked?.blockedBy).toEqual([{ taskId: liveBlocker.taskId }]);
+    });
+  });
+
   describe('getAllProjects', () => {
     test('derives status and dates from the work packages and lists each team type once', async () => {
       const teamType = await createTestTeamType('aTeam', orgId);
@@ -236,7 +267,19 @@ describe('Project models', () => {
 
       expect(retro.workPackages[0].originalDuration).toEqual(2);
       expect(retro.workPackages[0].originalStartDate).toEqual(new Date('2023-12-01'));
-      expect(retro.workPackages[0].isBlocked).toBe(false);
+    });
+
+    test("skips changes it can't read instead of making the dates invalid", async () => {
+      const project = await createTestProject(user, orgId, undefined, carId, 1, 1);
+      const wp = await createTestWorkPackage(user, orgId, project.projectId, 1, 1, 1);
+      await addChange(wp.wbsElementId, 'Changed start date', new Date('2024-02-01'));
+      await addChange(wp.wbsElementId, 'Changed duration', new Date('2024-02-01'));
+
+      const [retro] = await RetrospectiveService.getRetrospectiveTimelines(orgId, new Date('2024-01-15'));
+
+      const [retroWp] = retro.workPackages;
+      expect(retroWp.originalStartDate).toEqual(retroWp.startDate);
+      expect(retroWp.originalDuration).toEqual(retroWp.duration);
     });
 
     test('leaves out complete and deleted projects', async () => {

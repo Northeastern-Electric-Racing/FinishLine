@@ -1250,6 +1250,7 @@ model Event {
   calendarEventIds           String[]
   notificationChannelIds     String[]             @default([])
   meetingAttendances         Meeting_Attendance[]
+  newMemberSignUps           Int?
 }
 
 model Calendar {
@@ -2089,11 +2090,11 @@ model Competition_Performance {
   worstStaticEvent           String?
   bestDynamicEvent           String?
   worstDynamicEvent          String?
-  accelerationTopTimeSeconds Int?
-  autocrossTopTimeSeconds    Int?
+  accelerationTopTimeSeconds Float?
+  autocrossTopTimeSeconds    Float?
   enduranceLapsCompleted     Int?
   maxLaps                    Int?
-  enduranceAvgLapTimeSeconds Int?
+  enduranceAvgLapTimeSeconds Float?
 
   @@unique([executiveSummaryId, competition], name: "uniqueExecSummaryCompetition")
   @@index([executiveSummaryId])
@@ -2118,6 +2119,8 @@ model Recruitment_Cycle {
   signUps            Int?
   onboarded          Int?
   activeMembers      Int?
+  activeNewMembers   Int?
+  retainedMembers    Int?
   divisionCounts     Recruitment_Division_Count[]
 
   @@unique([executiveSummaryId, term], name: "uniqueRecruitmentCycleTerm")
@@ -2132,6 +2135,7 @@ model Recruitment_Division_Count {
   teamType                   Team_Type         @relation(fields: [teamTypeId], references: [teamTypeId])
   newMembers                 Int?
   returningMembers           Int?
+  retainedMembers            Int?
 
   @@unique([recruitmentCycleId, teamTypeId], name: "uniqueDivisionCountPerCycle")
   @@index([recruitmentCycleId])

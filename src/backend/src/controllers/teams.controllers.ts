@@ -133,7 +133,7 @@ export default class TeamsController {
 
   static async createTeam(req: Request, res: Response, next: NextFunction) {
     try {
-      const { teamName, headId, slackId, description, isFinanceTeam } = req.body;
+      const { teamName, headId, slackId, description, isFinanceTeam, isOperationsTeam } = req.body;
 
       const team = await TeamsService.createTeam(
         req.currentUser,
@@ -142,6 +142,7 @@ export default class TeamsController {
         slackId,
         description,
         isFinanceTeam,
+        isOperationsTeam,
         req.organization
       );
       broadcastBayDashboardUpdate(req.organization.slug);

@@ -5,16 +5,25 @@
 
 import { useState } from 'react';
 import Box from '@mui/material/Box';
+import IconButton from '@mui/material/IconButton';
+import EditIcon from '@mui/icons-material/Edit';
+import OpenInFullIcon from '@mui/icons-material/OpenInFull';
+import { useHistory } from 'react-router-dom';
 import Card from '@mui/material/Card';
 import CardContent from '@mui/material/CardContent';
 import Tab from '@mui/material/Tab';
 import Tabs from '@mui/material/Tabs';
 import Typography from '@mui/material/Typography';
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer } from 'recharts';
-import { RecruitmentCycle, Term } from 'shared';
+import { isAdmin, RecruitmentCycle, Term } from 'shared';
+import { useCurrentUser } from '../hooks/users.hooks';
+import { routes } from '../utils/routes';
+import { EXEC_SUMMARY_BACKGROUND } from '../utils/exec-summary.utils';
 import { displayEnum } from '../utils/pipes';
+import RecruitmentMembershipModal from './RecruitmentMembershipModal';
 
 interface RecruitmentMembershipProps {
+  executiveSummaryId: string;
   recruitmentCycles: RecruitmentCycle[];
 }
 
@@ -43,11 +52,24 @@ const StatBlock: React.FC<StatBlockProps> = ({ value, label }) => (
   </Box>
 );
 
-const RecruitmentMembership: React.FC<RecruitmentMembershipProps> = ({ recruitmentCycles }) => {
+const RecruitmentMembership: React.FC<RecruitmentMembershipProps> = ({ executiveSummaryId, recruitmentCycles }) => {
   const [tabValue, setTabValue] = useState<number>(0);
+  const [showModal, setShowModal] = useState<boolean>(false);
+  const user = useCurrentUser();
+  const history = useHistory();
+  const canEdit = isAdmin(user.role) || !!user.isOperations;
 
   const selectedTerm = TERMS[tabValue];
   const cycle = recruitmentCycles.find((c) => c.term === selectedTerm);
+
+  // the edit page creates the term's cycle on save if this executive summary doesn't have one yet
+  const goToEdit = () =>
+    history.push(
+      routes.EXECUTIVE_SUMMARIES_EDIT_RECRUITMENT_CYCLE.replace(':executiveSummaryId', executiveSummaryId).replace(
+        ':term',
+        selectedTerm
+      )
+    );
 
   const chartData =
     cycle?.divisionCounts.map((divisionCount) => ({
@@ -57,11 +79,35 @@ const RecruitmentMembership: React.FC<RecruitmentMembershipProps> = ({ recruitme
     })) ?? [];
 
   return (
-    <Card sx={{ borderRadius: 5, backgroundColor: '#1e1e1e', color: 'white', p: 0, width: '100%' }}>
-      <CardContent sx={{ p: 2, '&:last-child': { pb: 2 } }}>
-        <Typography variant="h5" fontWeight="bold" textAlign="center" mb={1}>
-          Recruitment &amp; Membership
-        </Typography>
+    <Card
+      sx={{
+        borderRadius: 5,
+        backgroundColor: EXEC_SUMMARY_BACKGROUND,
+        color: 'white',
+        p: 0,
+        width: '100%',
+        overflowY: 'auto'
+      }}
+    >
+      <CardContent sx={{ p: 1.5, '&:last-child': { pb: 1.5 } }}>
+        <Box display="flex" alignItems="center" justifyContent="center" gap={1} mb={1}>
+          <Typography variant="h5" fontWeight="bold">
+            Recruitment &amp; Membership
+          </Typography>
+          <IconButton
+            aria-label="Open recruitment and membership details"
+            size="small"
+            sx={{ color: 'white' }}
+            onClick={() => setShowModal(true)}
+          >
+            <OpenInFullIcon fontSize="small" />
+          </IconButton>
+          {canEdit && (
+            <IconButton aria-label="Edit recruitment cycle" size="small" sx={{ color: 'white' }} onClick={goToEdit}>
+              <EditIcon fontSize="small" />
+            </IconButton>
+          )}
+        </Box>
 
         <Box display="flex" justifyContent="center" mb={2}>
           <Tabs
@@ -83,7 +129,7 @@ const RecruitmentMembership: React.FC<RecruitmentMembershipProps> = ({ recruitme
         {!cycle ? (
           <Typography textAlign="center">No recruitment data available for {displayEnum(selectedTerm)}.</Typography>
         ) : (
-          <Box display="flex" flexWrap="wrap" justifyContent="center" gap={4}>
+          <Box display="flex" flexWrap="wrap" justifyContent="center" gap={3}>
             <Box flex="0 0 220px">
               <Typography variant="h5" fontWeight="bold" textAlign="center" sx={{ textDecoration: 'underline', mb: 2 }}>
                 Recruitment Stats
@@ -96,7 +142,7 @@ const RecruitmentMembership: React.FC<RecruitmentMembershipProps> = ({ recruitme
               </Box>
             </Box>
 
-            <Box flex="1 1 300px" minWidth={300}>
+            <Box flex="1 1 260px" minWidth={260}>
               <Typography variant="h5" fontWeight="bold" textAlign="center" sx={{ textDecoration: 'underline', mb: 1 }}>
                 Total Active Members By Division
               </Typography>
@@ -128,6 +174,13 @@ const RecruitmentMembership: React.FC<RecruitmentMembershipProps> = ({ recruitme
           </Box>
         )}
       </CardContent>
+      {showModal && (
+        <RecruitmentMembershipModal
+          open={showModal}
+          onHide={() => setShowModal(false)}
+          initialExecutiveSummaryId={executiveSummaryId}
+        />
+      )}
     </Card>
   );
 };
