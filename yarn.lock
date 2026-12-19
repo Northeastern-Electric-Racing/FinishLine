@@ -9323,6 +9323,7 @@ __metadata:
     concat-stream: "npm:^2.0.0"
     cookie-parser: "npm:^1.4.5"
     cors: "npm:^2.8.5"
+    croner: "npm:^10.0.1"
     dayjs: "npm:^1.11.19"
     decimal.js: "npm:^10.4.3"
     dotenv: "npm:^16.0.1"
@@ -10779,6 +10780,13 @@ __metadata:
   version: 1.1.1
   resolution: "create-require@npm:1.1.1"
   checksum: 10/a9a1503d4390d8b59ad86f4607de7870b39cad43d929813599a23714831e81c520bddf61bcdd1f8e30f05fd3a2b71ae8538e946eb2786dc65c2bbc520f692eff
+  languageName: node
+  linkType: hard
+
+"croner@npm:^10.0.1":
+  version: 10.0.1
+  resolution: "croner@npm:10.0.1"
+  checksum: 10/583b2e2d9dd56e23d423ec93fe1a9ab48637340a9ed301f9f65489fcba4d587dd54c72fbbeb5a707f237edce933771dd8c874fd372801cb0cbfe69a6efa1a053
   languageName: node
   linkType: hard
 
