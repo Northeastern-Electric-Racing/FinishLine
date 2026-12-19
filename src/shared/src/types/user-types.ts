@@ -76,6 +76,7 @@ export interface Organization {
   slackWorkspaceId?: string;
   partReviewGuideLink?: string;
   sponsorshipNotificationsSlackChannelId?: string;
+  appreciationsSlackChannelId?: string;
   platformDescription: string;
   platformLogoImageId?: string;
   activationBufferDays: number;

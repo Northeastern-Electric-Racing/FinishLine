@@ -2,6 +2,7 @@ import bolt from '@slack/bolt';
 import type { App, ExpressReceiver } from '@slack/bolt';
 import { LRUCache } from 'lru-cache';
 import { HttpException } from '../utils/errors.utils.js';
+import type { SlackRichTextNode } from '../utils/slack.utils.js';
 
 const { App: AppClass, ExpressReceiver: ExpressReceiverClass } = bolt;
 
@@ -399,22 +400,71 @@ export const checkBotInChannel = async (channelId: string): Promise<boolean> => 
  * Looks up a channel directly from Slack, bypassing the name cache so the result reflects the
  * channel's current state.
  * @param channelId the id of the slack channel
- * @returns the channel's name, archived status, and whether the bot is a member, or undefined if slack has no such channel
+ * @returns the channel's name, archived and private status, and whether the bot is a member, or undefined if slack has no such channel
  * @throws if slack is not configured or the lookup fails for any reason other than the channel not existing
  */
 export const getChannelInfo = async (
   channelId: string
-): Promise<{ name: string; isArchived: boolean; isMember: boolean } | undefined> => {
+): Promise<{ name: string; isArchived: boolean; isMember: boolean; isPrivate: boolean } | undefined> => {
   const client = getSlackClient();
   if (!client) throw new HttpException(500, 'Slack client not configured');
 
   try {
     const { channel } = await client.conversations.info({ channel: channelId });
-    return { name: channel?.name ?? channelId, isArchived: !!channel?.is_archived, isMember: !!channel?.is_member };
+    return {
+      name: channel?.name ?? channelId,
+      isArchived: !!channel?.is_archived,
+      isMember: !!channel?.is_member,
+      isPrivate: !!channel?.is_private
+    };
   } catch (error) {
     const slackError = (error as { data?: { error?: string } }).data?.error;
     if (slackError === 'channel_not_found') return undefined;
     throw new HttpException(502, 'Error looking up slack channel: ' + (slackError ?? (error as Error).message));
+  }
+};
+
+/**
+ * A message as Slack returns it from a channel's history, limited to the fields FinishLine reads.
+ */
+export interface SlackChannelHistoryMessage {
+  type?: string;
+  subtype?: string;
+  user?: string;
+  bot_id?: string;
+  text?: string;
+  ts?: string;
+  thread_ts?: string;
+  blocks?: SlackRichTextNode[];
+}
+
+/**
+ * Gets a page of the newest top-level messages in a channel, newest first. The bot must be a member of the channel.
+ * @param channelId the id of the slack channel
+ * @param limit the most messages to return
+ * @param cursor where to continue from, from the previous page's nextCursor; leave out for the newest messages
+ * @returns the messages, newest first, and the cursor for the next older page if there is one
+ * @throws if slack is not configured or the lookup fails
+ */
+export const getRecentChannelMessages = async (
+  channelId: string,
+  limit: number,
+  cursor?: string
+): Promise<{ messages: SlackChannelHistoryMessage[]; nextCursor?: string }> => {
+  const client = getSlackClient();
+  if (!client) throw new HttpException(500, 'Slack client not configured');
+
+  try {
+    const { messages, response_metadata: responseMetadata } = await client.conversations.history({
+      channel: channelId,
+      limit,
+      cursor
+    });
+    // slack sends an empty cursor on the last page
+    return { messages: messages ?? [], nextCursor: responseMetadata?.next_cursor || undefined };
+  } catch (error) {
+    const slackError = (error as { data?: { error?: string } }).data?.error;
+    throw new HttpException(502, 'Error reading slack channel history: ' + (slackError ?? (error as Error).message));
   }
 };
 
@@ -439,26 +489,34 @@ export const postMessageToChannel = async (channelId: string, text: string): Pro
   }
 };
 
+interface SlackUserProfile {
+  name?: string;
+  imageUrl?: string;
+}
+
 /**
- * Fetches a user's display name from Slack.
+ * Fetches a user's display name and profile photo url from Slack.
  * @param userId the id of the slack user
- * @returns the name of the user (real name if no display name), undefined if cannot be found
+ * @returns the user's name (real name if no display name) and the url of a 512px square photo (only if they uploaded one), either of which may be undefined
  */
-const fetchUserName = async (userId: string): Promise<string | undefined> => {
+const fetchUserProfile = async (userId: string): Promise<SlackUserProfile> => {
   const client = getSlackClient();
-  if (!client) return undefined;
+  if (!client) return {};
 
   const userRes = await client.users.info({ user: userId });
-  return userRes.user?.profile?.display_name || userRes.user?.real_name;
+  return {
+    name: userRes.user?.profile?.display_name || userRes.user?.real_name,
+    imageUrl: userRes.user?.profile?.is_custom_image ? userRes.user.profile.image_512 : undefined
+  };
 };
 
 /**
- * Caches user display names, which change very rarely, keyed by slack user id.
+ * Caches user profiles (name and photo url), which change very rarely, keyed by slack user id.
  */
-const userNameCache = new LRUCache<string, string>({
+const userProfileCache = new LRUCache<string, SlackUserProfile>({
   max: 1000,
   ttl: 1000 * 60 * 60 * 24, // 1 day
-  fetchMethod: fetchUserName
+  fetchMethod: fetchUserProfile
 });
 
 /**
@@ -467,9 +525,22 @@ const userNameCache = new LRUCache<string, string>({
  * @param userId the id of the slack user
  * @returns the name of the user (real name if no display name), undefined if cannot be found
  */
-export const getUserName = async (userId: string) => {
+export const getUserName = async (userId: string): Promise<string | undefined> => {
   try {
-    return await userNameCache.fetch(userId);
+    return (await userProfileCache.fetch(userId))?.name;
+  } catch (error) {
+    return undefined;
+  }
+};
+
+/**
+ * Given a slack user id, produces the url of the user's profile photo.
+ * @param userId the id of the slack user
+ * @returns the url of the user's photo, undefined if it cannot be found
+ */
+export const getUserImageUrl = async (userId: string): Promise<string | undefined> => {
+  try {
+    return (await userProfileCache.fetch(userId))?.imageUrl;
   } catch (error) {
     return undefined;
   }

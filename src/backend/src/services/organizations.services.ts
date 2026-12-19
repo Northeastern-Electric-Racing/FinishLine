@@ -3,6 +3,7 @@ import {
   Link,
   LinkCreateArgs,
   NotificationChannelPreview,
+  OrganizationPreview,
   ProjectListItem,
   RoleEnum,
   isAdmin,
@@ -27,7 +28,7 @@ import { projectListItemTransformer } from '../transformers/projects.transformer
 import { getUserQueryArgs } from '../prisma-query-args/user.query-args.js';
 import { userTransformer } from '../transformers/user.transformer.js';
 import { organizationTransformer } from '../transformers/organizationTransformer.js';
-import { getBotChannels, getChannelName } from '../integrations/slack.js';
+import { getBotChannels, getChannelInfo, getChannelName } from '../integrations/slack.js';
 import { isSlackChannelMember } from '../utils/slack.utils.js';
 
 export default class OrganizationsService {
@@ -454,6 +455,47 @@ export default class OrganizationsService {
     });
 
     return updatedOrg;
+  }
+
+  /**
+   * Sets the Slack channel whose newest message the bay dashboard's appreciations widget shows
+   * @param channelId the slack id of the channel, which the bot must be a member of to read it
+   * @param submitter the user making the change
+   * @param organizationId the organization to update
+   * @returns the updated organization
+   */
+  static async setAppreciationsSlackChannelId(
+    channelId: string,
+    submitter: User,
+    organizationId: string
+  ): Promise<OrganizationPreview> {
+    if (!(await userHasPermission(submitter.userId, organizationId, isAdmin))) {
+      throw new AccessDeniedAdminOnlyException('set appreciations channel id');
+    }
+
+    // the bay dashboard reads the channel's messages, which slack only allows from inside the channel
+    const channel = await getChannelInfo(channelId);
+    if (!channel) throw new HttpException(400, `No Slack channel found with id ${channelId}`);
+    // anyone can open the bay dashboard without logging in, so a private channel's messages would be made public
+    if (channel.isPrivate) {
+      throw new HttpException(
+        400,
+        'Only a public Slack channel can be the appreciations channel, since the bay dashboard is public'
+      );
+    }
+    if (!channel.isMember) {
+      throw new HttpException(
+        400,
+        `Add the FinishLine bot to #${channel.name} before using it as the appreciations channel`
+      );
+    }
+
+    const updatedOrg = await prisma.organization.update({
+      where: { organizationId },
+      data: { appreciationsSlackChannelId: channelId }
+    });
+
+    return organizationTransformer(updatedOrg);
   }
 
   /**

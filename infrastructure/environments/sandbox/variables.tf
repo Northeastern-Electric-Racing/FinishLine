@@ -113,6 +113,13 @@ variable "admin_user_id" {
   default     = ""
 }
 
+variable "mbta_api_key" {
+  description = "MBTA V3 API key for the bay dashboard train widget"
+  type        = string
+  sensitive   = true
+  default     = ""
+}
+
 #####################
 # Amplify GitHub connection
 #####################

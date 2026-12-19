@@ -1,5 +1,5 @@
 import axios from '../utils/axios';
-import { NotificationChannelPreview, Organization, ProjectListItem } from 'shared';
+import { NotificationChannelPreview, Organization, OrganizationPreview, ProjectListItem } from 'shared';
 import { baseProjectTransformer } from './transformers/projects.transformers';
 import { apiUrls } from '../utils/urls';
 import {
@@ -144,6 +144,16 @@ export const updateApplicationLink = (payload: ApplicationLinkPayload) => {
  */
 export const setSlackSponsorshipNotificationSlackChannelId = (payload: ChannelIdPayload) => {
   return axios.post(apiUrls.organizationsSetSlackSponsorshipNotificationChannelId(), {
+    ...payload
+  });
+};
+
+/**
+ * Sets the Slack channel whose newest message the bay dashboard's appreciations widget shows
+ * @param payload contains the channel id
+ */
+export const setAppreciationsSlackChannelId = (payload: ChannelIdPayload) => {
+  return axios.post<OrganizationPreview>(apiUrls.organizationsSetAppreciationsSlackChannelId(), {
     ...payload
   });
 };
