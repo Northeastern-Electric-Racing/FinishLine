@@ -2228,3 +2228,17 @@ model Bay_Dashboard_Slack_Mention {
   @@index([organizationId, createdAt])
   @@index([userCreatedId])
 }
+
+// One row per job in the backend's scheduled job registry (src/utils/scheduled-jobs.utils.ts). Not
+// organization-scoped: each job iterates organizations itself. Rows are created on the first tick that sees a job.
+model Scheduled_Job {
+  name             String    @id
+  // the most recent scheduled time that was claimed (or skipped for being too late); prevents double runs
+  lastScheduledFor DateTime?
+  // set while a run is in progress, cleared when it finishes; a stale value is treated as a crashed run
+  runningSince     DateTime?
+  lastStartedAt    DateTime?
+  lastFinishedAt   DateTime?
+  lastSucceeded    Boolean?
+  lastError        String?
+}
