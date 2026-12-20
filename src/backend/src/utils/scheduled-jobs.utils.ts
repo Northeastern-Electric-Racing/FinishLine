@@ -33,7 +33,7 @@ export const SCHEDULED_JOBS: ScheduledJob[] = [
     name: 'meeting-attendance',
     schedule: '*/5 * * * *',
     graceMs: 5 * MINUTE_MS,
-    timeoutMs: 5 * MINUTE_MS,
+    timeoutMs: 15 * MINUTE_MS,
     run: AttendanceService.updateScheduledAttendances
   },
   {

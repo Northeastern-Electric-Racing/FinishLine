@@ -140,6 +140,21 @@ describe('Scheduled jobs', () => {
 
       expect(missed).toEqual([]);
     });
+
+    it('still returns committed claims when a later job fails to claim', async () => {
+      vi.spyOn(prisma.scheduled_Job, 'updateMany')
+        .mockResolvedValueOnce({ count: 1 })
+        .mockRejectedValueOnce(new Error('db blip'));
+      const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
+      const now = new Date('2026-12-19T14:00:30.000Z');
+      const first = makeJob({ name: 'first' });
+      const second = makeJob({ name: 'second' });
+
+      const { claimed } = await ScheduledJobsService.claimDueJobs(now, [first, second]);
+
+      expect(claimed).toEqual([{ job: first, scheduledFor: new Date('2026-12-19T14:00:00.000Z'), startedAt: now }]);
+      expect(consoleError).toHaveBeenCalledWith(expect.stringContaining('second'), expect.any(Error));
+    });
   });
 
   describe('runClaimedJob', () => {

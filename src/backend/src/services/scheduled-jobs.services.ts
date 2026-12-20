@@ -42,28 +42,35 @@ export default class ScheduledJobsService {
     const claimed: ClaimedScheduledJob[] = [];
     const missed: string[] = [];
 
+    // Each claim commits on its own, so one job's failure must not throw away claims already committed for
+    // others: those jobs' scheduled times are now taken and no later tick would run them. A job that fails before
+    // its claim commits keeps its old lastScheduledFor, so the next tick retries it within its grace window.
     for (const { job, scheduledFor } of due) {
-      const isNewerThanLastClaim = { OR: [{ lastScheduledFor: null }, { lastScheduledFor: { lt: scheduledFor } }] };
+      try {
+        const isNewerThanLastClaim = { OR: [{ lastScheduledFor: null }, { lastScheduledFor: { lt: scheduledFor } }] };
 
-      if (now.getTime() - scheduledFor.getTime() > job.graceMs) {
-        // record the skip so it is logged once, not on every tick until the next scheduled time
+        if (now.getTime() - scheduledFor.getTime() > job.graceMs) {
+          // record the skip so it is logged once, not on every tick until the next scheduled time
+          const { count } = await prisma.scheduled_Job.updateMany({
+            where: { name: job.name, ...isNewerThanLastClaim },
+            data: { lastScheduledFor: scheduledFor }
+          });
+          if (count > 0) missed.push(job.name);
+          continue;
+        }
+
+        const staleBefore = new Date(now.getTime() - job.timeoutMs);
         const { count } = await prisma.scheduled_Job.updateMany({
-          where: { name: job.name, ...isNewerThanLastClaim },
-          data: { lastScheduledFor: scheduledFor }
+          where: {
+            name: job.name,
+            AND: [isNewerThanLastClaim, { OR: [{ runningSince: null }, { runningSince: { lt: staleBefore } }] }]
+          },
+          data: { lastScheduledFor: scheduledFor, runningSince: now, lastStartedAt: now }
         });
-        if (count > 0) missed.push(job.name);
-        continue;
+        if (count > 0) claimed.push({ job, scheduledFor, startedAt: now });
+      } catch (error: unknown) {
+        console.error(`Failed to claim scheduled job ${job.name} (${scheduledFor.toISOString()}):`, error);
       }
-
-      const staleBefore = new Date(now.getTime() - job.timeoutMs);
-      const { count } = await prisma.scheduled_Job.updateMany({
-        where: {
-          name: job.name,
-          AND: [isNewerThanLastClaim, { OR: [{ runningSince: null }, { runningSince: { lt: staleBefore } }] }]
-        },
-        data: { lastScheduledFor: scheduledFor, runningSince: now, lastStartedAt: now }
-      });
-      if (count > 0) claimed.push({ job, scheduledFor, startedAt: now });
     }
 
     return { claimed, missed };
