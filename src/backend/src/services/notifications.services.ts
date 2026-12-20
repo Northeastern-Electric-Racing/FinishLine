@@ -271,12 +271,20 @@ export default class NotificationsService {
   }
 
   /**
-   * Replies in each unconfirmed event's slack threads, pinging the required members who haven't confirmed their availability yet
+   * Replies in each unconfirmed event's slack threads, pinging the required members who haven't confirmed their availability yet.
+   * Only reminds for events that haven't been scheduled, were created more than a day ago (so members aren't pinged right away),
+   * and whose initial week (the week members fill out availability for) started less than a week ago.
    */
   static async sendEventConfirmationReminders() {
+    const now = new Date();
+    const oneDayAgo = new Date(now.getTime() - 24 * 60 * 60 * 1000);
+    const oneWeekAgo = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
+
     const events = await prisma.event.findMany({
       where: {
         status: Event_Status.UNCONFIRMED,
+        dateCreated: { lte: oneDayAgo },
+        initialDateScheduled: { gt: oneWeekAgo },
         approved: { in: [Conflict_Status.NO_CONFLICT, Conflict_Status.APPROVED] },
         dateDeleted: null,
         eventType: {
