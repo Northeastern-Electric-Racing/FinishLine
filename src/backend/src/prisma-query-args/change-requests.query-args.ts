@@ -15,13 +15,13 @@ export type WorkPackageProposedChangesQueryArgs = ReturnType<typeof getWorkPacka
 export type ProjectProposedChangesQueryArgs = ReturnType<typeof getProjectProposedChangesQueryArgs>;
 
 // the review that decides the change request's status; null while it waits for review
-const getCurrentReviewQueryArgs = (organizationId: string) =>
+const getCurrentReviewQueryArgs = () =>
   Prisma.validator<Prisma.Change_Request_ReviewDefaultArgs>()({
     select: {
       accepted: true,
       dateReviewed: true,
       reviewNotes: true,
-      reviewer: getUserQueryArgs(organizationId)
+      reviewer: getBaseUserQueryArgs()
     }
   });
 
@@ -145,7 +145,7 @@ export const getChangeRequestQueryArgs = (organizationId: string) =>
       wbsElement: true,
       category: getReimbursementProductOtherReasonQueryArgs(organizationId),
       accountCode: getAccountCodeQueryArgs(organizationId),
-      currentReview: getCurrentReviewQueryArgs(organizationId),
+      currentReview: getCurrentReviewQueryArgs(),
       changes: {
         where: { wbsElement: { dateDeleted: null } },
         include: {
@@ -171,7 +171,7 @@ export const getManyChangeRequestQueryArgs = (organizationId: string) =>
       wbsElement: true,
       category: getReimbursementProductOtherReasonQueryArgs(organizationId),
       accountCode: getAccountCodeQueryArgs(organizationId),
-      currentReview: getCurrentReviewQueryArgs(organizationId),
+      currentReview: getCurrentReviewQueryArgs(),
       stageGateChangeRequest: true,
       changes: true,
       activationChangeRequest: {
@@ -199,11 +199,12 @@ export const getGuestChangeRequestQueryArgs = (organizationId: string) =>
       dateSubmitted: true,
       type: true,
       submitter: getUserQueryArgs(organizationId),
+      // guests see who reviewed it and the outcome, not the notes
       currentReview: {
         select: {
           accepted: true,
           dateReviewed: true,
-          reviewer: getUserQueryArgs(organizationId)
+          reviewer: getBaseUserQueryArgs()
         }
       },
       changes: { select: { changeId: true } },
@@ -259,7 +260,7 @@ export const getChangeRequestWithProjectAndWorkPackageQueryArgs = (organizationI
       },
       category: getReimbursementProductOtherReasonQueryArgs(organizationId),
       accountCode: getAccountCodeQueryArgs(organizationId),
-      currentReview: getCurrentReviewQueryArgs(organizationId),
+      currentReview: getCurrentReviewQueryArgs(),
       changes: {
         where: { wbsElement: { dateDeleted: null } },
         include: {

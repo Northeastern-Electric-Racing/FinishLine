@@ -19,7 +19,7 @@ export interface ChangeRequest {
   dateSubmitted: Date;
   type: ChangeRequestType;
   // reviewer, dateReviewed, accepted and reviewNotes come from the current review, the one that decides the status
-  reviewer?: User;
+  reviewer?: BaseUser;
   dateReviewed?: Date;
   accepted?: boolean;
   reviewNotes?: string;
@@ -67,7 +67,7 @@ export interface GuestChangeRequest {
   status: ChangeRequestStatus;
   teamTypeNames: string[];
   accepted?: boolean;
-  reviewer?: User;
+  reviewer?: BaseUser;
   wbsNum?: WbsNumber;
   wbsName?: string;
 }

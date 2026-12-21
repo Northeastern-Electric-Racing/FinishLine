@@ -15,7 +15,7 @@ import {
 import { wbsNumOf } from '../utils/utils.js';
 import { calculateChangeRequestStatus } from '../utils/change-requests.utils.js';
 import { getDateImplemented } from '../utils/change-requests.utils.js';
-import { userTransformer } from './user.transformer.js';
+import { baseUserTransformer, userTransformer } from './user.transformer.js';
 import { descBulletConverter } from '../utils/description-bullets.utils.js';
 import { baseTeamTransformer } from './teams.transformer.js';
 import { HttpException } from '../utils/errors.utils.js';
@@ -134,7 +134,7 @@ export const changeRequestManyTransformer = (
     dateSubmitted: changeRequest.dateSubmitted,
     type: changeRequest.type,
     // the review fields come from the current review, the one that decides the status
-    reviewer: currentReview ? userTransformer(currentReview.reviewer) : undefined,
+    reviewer: currentReview ? baseUserTransformer(currentReview.reviewer) : undefined,
     dateReviewed: currentReview?.dateReviewed,
     accepted: currentReview?.accepted,
     reviewNotes: currentReview?.reviewNotes ?? undefined,
@@ -189,12 +189,12 @@ const changeRequestTransformer = (
     dateSubmitted: changeRequest.dateSubmitted,
     type: changeRequest.type,
     // the review fields come from the current review, the one that decides the status
-    reviewer: currentReview ? userTransformer(currentReview.reviewer) : undefined,
+    reviewer: currentReview ? baseUserTransformer(currentReview.reviewer) : undefined,
     dateReviewed: currentReview?.dateReviewed,
     accepted: currentReview?.accepted,
     reviewNotes: currentReview?.reviewNotes ?? undefined,
     reviews: changeRequest.reviews.map((review) => ({
-      reviewer: review.reviewer,
+      reviewer: baseUserTransformer(review.reviewer),
       accepted: review.accepted,
       reviewNotes: review.reviewNotes ?? undefined,
       dateReviewed: review.dateReviewed,
@@ -277,7 +277,7 @@ export const guestChangeRequestTransformer = (
           [])
       : [],
     accepted: currentReview?.accepted,
-    reviewer: currentReview ? userTransformer(currentReview.reviewer) : undefined,
+    reviewer: currentReview ? baseUserTransformer(currentReview.reviewer) : undefined,
     wbsNum: changeRequest.wbsElement ? wbsNumOf(changeRequest.wbsElement) : undefined,
     wbsName
   };

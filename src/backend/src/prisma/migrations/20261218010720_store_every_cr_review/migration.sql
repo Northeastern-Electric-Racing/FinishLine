@@ -2,9 +2,19 @@
 ALTER TABLE "Change_Request" ADD COLUMN "currentReviewId" TEXT;
 
 -- backfill: one review row for every reviewed change request, from the old columns, and point the change request at it.
--- a missing reviewer falls back to the submitter and a missing date to the submission date, since the review table
--- requires both
-WITH inserted AS (
+-- deleteWorkPackage used to deny a work package's change requests by setting accepted to false and dateReviewed to the
+-- work package's dateDeleted, with no reviewer or notes, so those are recorded as denied by whoever deleted it.
+-- otherwise a missing reviewer falls back to the submitter and a missing date to the submission date
+WITH reviewed AS (
+  SELECT
+    cr.*,
+    (w."dateDeleted" IS NOT NULL AND cr."dateReviewed" = w."dateDeleted") AS "deniedByDelete",
+    w."deletedByUserId" AS "wbsDeletedByUserId"
+  FROM "Change_Request" cr
+  LEFT JOIN "WBS_Element" w ON w."wbsElementId" = cr."wbsElementId"
+  WHERE cr."accepted" IS NOT NULL
+),
+inserted AS (
   INSERT INTO "Change_Request_Review" (
     "changeRequestReviewId",
     "changeRequestId",
@@ -16,14 +26,48 @@ WITH inserted AS (
   )
   SELECT
     gen_random_uuid()::text,
+    r."crId",
+    CASE
+      WHEN r."deniedByDelete" THEN COALESCE(r."wbsDeletedByUserId", r."reviewerId", r."submitterId")
+      ELSE COALESCE(r."reviewerId", r."submitterId")
+    END,
+    r."accepted",
+    CASE WHEN r."deniedByDelete" THEN 'Denied: the work package was deleted' ELSE r."reviewNotes" END,
+    COALESCE(r."dateReviewed", r."dateSubmitted"),
+    r."wbsProposedChangesId"
+  FROM reviewed r
+  RETURNING "changeRequestReviewId", "changeRequestId"
+)
+UPDATE "Change_Request" cr
+SET "currentReviewId" = inserted."changeRequestReviewId"
+FROM inserted
+WHERE inserted."changeRequestId" = cr."crId";
+
+-- activation and stage gate change requests were applied when submitted but never marked reviewed, so each one that was
+-- applied gets the auto-approved review new ones get: from its submitter, on the day it was submitted
+WITH inserted AS (
+  INSERT INTO "Change_Request_Review" (
+    "changeRequestReviewId",
+    "changeRequestId",
+    "reviewerId",
+    "accepted",
+    "reviewNotes",
+    "dateReviewed"
+  )
+  SELECT
+    gen_random_uuid()::text,
     cr."crId",
-    COALESCE(cr."reviewerId", cr."submitterId"),
-    cr."accepted",
-    cr."reviewNotes",
-    COALESCE(cr."dateReviewed", cr."dateSubmitted"),
-    cr."wbsProposedChangesId"
+    cr."submitterId",
+    true,
+    CASE
+      WHEN cr."type" = 'ACTIVATION' THEN 'Auto-approved: activation change requests apply when submitted'
+      ELSE 'Auto-approved: stage gate change requests apply when submitted'
+    END,
+    cr."dateSubmitted"
   FROM "Change_Request" cr
-  WHERE cr."accepted" IS NOT NULL
+  WHERE cr."accepted" IS NULL
+    AND cr."type" IN ('ACTIVATION', 'STAGE_GATE')
+    AND EXISTS (SELECT 1 FROM "Change" c WHERE c."changeRequestId" = cr."crId")
   RETURNING "changeRequestReviewId", "changeRequestId"
 )
 UPDATE "Change_Request" cr

@@ -1432,6 +1432,9 @@ export default class ChangeRequestsService {
     if (await userHasPermission(submitter.userId, organization.organizationId, isGuest))
       throw new AccessDeniedGuestException('resubmit change requests');
 
+    // only what the notifications need: the user to send the pop-up to, and the slack id to ping
+    const reviewerSelect = { userId: true, userSettings: { select: { slackId: true } } } satisfies Prisma.UserSelect;
+
     const foundCR = await prisma.change_Request.findUnique({
       where: { crId },
       select: {
@@ -1442,10 +1445,9 @@ export default class ChangeRequestsService {
         type: true,
         dateDeleted: true,
         wbsProposedChangesId: true,
-        // loaded with their settings so they can be pinged without another query
-        requestedReviewers: { include: { userSettings: true } },
+        requestedReviewers: { select: reviewerSelect },
         // the decline being resubmitted, already kept in the CR's review history
-        currentReview: { select: { accepted: true, reviewer: { include: { userSettings: true } } } },
+        currentReview: { select: { accepted: true, reviewer: { select: reviewerSelect } } },
         wbsElement: {
           select: {
             wbsElementId: true,

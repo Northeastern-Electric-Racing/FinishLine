@@ -3,6 +3,7 @@ import { wbsNumOf } from './utils.js';
 import {
   Prisma,
   Change_Request,
+  Change_Request_Review,
   Change,
   Link_Type,
   Description_Bullet_Type,
@@ -102,15 +103,18 @@ export const validateChangeRequestAccepted = async (crId: string, tx: PrismaTran
   return changeRequest;
 };
 
+/** The fields a change request's status is worked out from */
+export type ChangeRequestStatusFields = {
+  changes: Change[];
+  currentReview: Pick<Change_Request_Review, 'accepted'> | null;
+};
+
 /**
  * Calculates the status of a change request.
  * @param changeRequest the change request, with its changes and current review
  * @returns The status of the change request. Can either be Open, Accepted, Denied, or Implemented
  */
-export const calculateChangeRequestStatus = (changeRequest: {
-  changes: unknown[];
-  currentReview: { accepted: boolean } | null;
-}): ChangeRequestStatus => {
+export const calculateChangeRequestStatus = (changeRequest: ChangeRequestStatusFields): ChangeRequestStatus => {
   if (changeRequest.changes.length) return ChangeRequestStatus.Implemented;
   // no current review means it's waiting for review, including after being resubmitted
   if (!changeRequest.currentReview) return ChangeRequestStatus.Open;

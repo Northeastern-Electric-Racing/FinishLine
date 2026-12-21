@@ -3,13 +3,13 @@
  * See the LICENSE file in the repository root folder for details.
  */
 
-import { ChangeRequestReview, User } from 'shared';
+import { BaseUser, ChangeRequestReview } from 'shared';
 import { datePipe, emDashPipe, fullNamePipe } from '../../utils/pipes';
 import { Box, Tooltip, Typography } from '@mui/material';
 import InfoBlock from '../../components/InfoBlock';
 
 interface ReviewNotesProps {
-  reviewer?: User;
+  reviewer?: BaseUser;
   reviewNotes?: string;
   dateReviewed?: Date;
   // every review the change request has had, oldest first; the current review, if there is one, is the last

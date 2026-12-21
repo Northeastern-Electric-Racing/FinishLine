@@ -704,7 +704,7 @@ export const sendSlackCRResubmittedToThread = async (
   threads: SlackMessageThread[],
   crId: string,
   identifier: number,
-  reviewers: UserWithSettings[]
+  reviewers: { userSettings: { slackId: string } | null }[]
 ) => {
   if (process.env.NODE_ENV !== 'production' && !DEV_TESTING_OVERRIDE) return; // don't send msgs unless in prod
   if (!threads || threads.length === 0) return;

@@ -60,7 +60,7 @@ export const sendCrReviewedPopUp = async (
  */
 export const sendCrRequestReviewPopUp = async (
   changeRequest: Pick<Change_Request, 'crId' | 'identifier'>,
-  reviewers: User[],
+  reviewers: Pick<User, 'userId'>[],
   organizationId: string
 ) => {
   const changeRequestLink = `/change-requests/${changeRequest.crId}`;
