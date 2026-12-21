@@ -47,7 +47,7 @@ export const changeRequestTransformer = (changeRequest: ChangeRequest | Standard
   const data: any = {
     ...changeRequest,
     implementedChanges: changeRequest.implementedChanges?.map(implementedChangeTransformer),
-    previousReviews: changeRequest.previousReviews?.map(transformChangeRequestReview),
+    reviews: changeRequest.reviews?.map(transformChangeRequestReview),
     dateSubmitted: new Date(changeRequest.dateSubmitted),
     dateReviewed: changeRequest.dateReviewed ? new Date(changeRequest.dateReviewed) : changeRequest.dateReviewed,
     dateImplemented: changeRequest.dateImplemented ? new Date(changeRequest.dateImplemented) : changeRequest.dateImplemented

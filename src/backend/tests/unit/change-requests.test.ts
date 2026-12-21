@@ -23,10 +23,11 @@ import {
   AccessDeniedMemberException,
   HttpException
 } from '../../src/utils/errors.utils.js';
-import { buildCRDiff } from '../../src/utils/change-requests.utils.js';
+import { buildCRDiff, createCurrentChangeRequestReview } from '../../src/utils/change-requests.utils.js';
 import WorkPackagesService from '../../src/services/work-packages.services.js';
 import {
   calculateEndDate,
+  ChangeRequestStatus,
   formatDateOnly,
   ProjectProposedChangesCreateArgs,
   WorkPackageProposedChangesCreateArgs
@@ -319,11 +320,12 @@ describe('Change Request Tests', () => {
       expect(reviewResult).toBe(changeRequestId);
 
       const updatedCR = await prisma.change_Request.findUnique({
-        where: { crId: changeRequestId }
+        where: { crId: changeRequestId },
+        include: { currentReview: true }
       });
 
-      expect(updatedCR?.reviewerId).toBe(nonRequestedLeadership.userId);
-      expect(updatedCR?.accepted).toBe(false);
+      expect(updatedCR?.currentReview?.reviewerId).toBe(nonRequestedLeadership.userId);
+      expect(updatedCR?.currentReview?.accepted).toBe(false);
     });
 
     it('allows requested reviewer to review when reviewers are requested', async () => {
@@ -345,11 +347,12 @@ describe('Change Request Tests', () => {
       expect(reviewResult).toBe(changeRequestId);
 
       const updatedCR = await prisma.change_Request.findUnique({
-        where: { crId: changeRequestId }
+        where: { crId: changeRequestId },
+        include: { currentReview: true }
       });
 
-      expect(updatedCR?.reviewerId).toBe(leadershipUser1.userId);
-      expect(updatedCR?.accepted).toBe(false);
+      expect(updatedCR?.currentReview?.reviewerId).toBe(leadershipUser1.userId);
+      expect(updatedCR?.currentReview?.accepted).toBe(false);
     });
 
     it('allows non-requested head/admin to review when reviewers are requested', async () => {
@@ -390,11 +393,12 @@ describe('Change Request Tests', () => {
       expect(reviewResult).toBe(changeRequestId);
 
       const updatedCR = await prisma.change_Request.findUnique({
-        where: { crId: changeRequestId }
+        where: { crId: changeRequestId },
+        include: { currentReview: true }
       });
 
-      expect(updatedCR?.reviewerId).toBe(leadershipUser2.userId);
-      expect(updatedCR?.accepted).toBe(false);
+      expect(updatedCR?.currentReview?.reviewerId).toBe(leadershipUser2.userId);
+      expect(updatedCR?.currentReview?.accepted).toBe(false);
     });
 
     it('rejects member user from being requested as a reviewer', async () => {
@@ -490,7 +494,8 @@ describe('Change Request Tests', () => {
       // submitted earlier, so the resubmit visibly moves it forward
       const declined = await prisma.change_Request.update({
         where: { crId },
-        data: { dateSubmitted: new Date('2025-01-01') }
+        data: { dateSubmitted: new Date('2025-01-01') },
+        include: { currentReview: true }
       });
 
       await ChangeRequestsService.resubmitChangeRequest(
@@ -504,12 +509,10 @@ describe('Change Request Tests', () => {
 
       const resubmitted = await prisma.change_Request.findUniqueOrThrow({
         where: { crId },
-        include: { wbsProposedChanges: true, requestedReviewers: true, previousReviews: true }
+        include: { wbsProposedChanges: true, requestedReviewers: true, reviews: true }
       });
-      expect(resubmitted.accepted).toBeNull();
-      expect(resubmitted.reviewerId).toBeNull();
-      expect(resubmitted.dateReviewed).toBeNull();
-      expect(resubmitted.reviewNotes).toBeNull();
+      // reopened: no current review
+      expect(resubmitted.currentReviewId).toBeNull();
       expect(resubmitted.why).toBe('Edited why');
       expect(resubmitted.identifier).toBe(declined.identifier);
       expect(resubmitted.dateSubmitted.getTime()).toBeGreaterThan(declined.dateSubmitted.getTime());
@@ -517,12 +520,14 @@ describe('Change Request Tests', () => {
       expect(resubmitted.wbsProposedChanges?.name).toBe('Edited name');
       expect(resubmitted.wbsProposedChangesId).not.toBe(declined.wbsProposedChangesId);
 
-      expect(resubmitted.previousReviews).toHaveLength(1);
-      expect(resubmitted.previousReviews[0]).toMatchObject({
+      // the decline is the same review row that was saved when it was declined
+      expect(resubmitted.reviews).toHaveLength(1);
+      expect(resubmitted.reviews[0]).toMatchObject({
+        changeRequestReviewId: declined.currentReviewId,
         reviewerId: reviewerUser.userId,
         accepted: false,
         reviewNotes: 'Needs work',
-        dateReviewed: declined.dateReviewed,
+        dateReviewed: declined.currentReview?.dateReviewed,
         // the review keeps the proposed changes that were declined
         wbsProposedChangesId: declined.wbsProposedChangesId
       });
@@ -547,12 +552,36 @@ describe('Change Request Tests', () => {
       );
 
       const shown = await ChangeRequestsService.getChangeRequestByID(crId, organization);
-      expect(shown.previousReviews?.map((review) => [review.reviewer.userId, review.accepted, review.reviewNotes])).toEqual([
+      expect(shown.reviews?.map((review) => [review.reviewer.userId, review.accepted, review.reviewNotes])).toEqual([
         [reviewerUser.userId, false, 'Needs work']
       ]);
-      expect(shown.previousReviews?.[0].wbsProposedChangesId).toBe(declined.wbsProposedChangesId);
+      expect(shown.reviews?.[0].wbsProposedChangesId).toBe(declined.wbsProposedChangesId);
       expect(shown.workPackageProposedChanges?.name).toBe('Edited name');
     });
+
+    it('keeps the decline in the review history after the resubmitted CR is approved', async () => {
+      await decline(crId);
+      await ChangeRequestsService.resubmitChangeRequest(
+        user,
+        crId,
+        'Edited why',
+        organization,
+        undefined,
+        wpChanges('Edited name')
+      );
+      await ChangeRequestsService.reviewChangeRequest(reviewerUser, crId, true, organization, 'Looks good now');
+
+      const shown = await ChangeRequestsService.getChangeRequestByID(crId, organization);
+      // the approval is the current review, so it decides the status and the review fields
+      expect(shown.status).toBe(ChangeRequestStatus.Accepted);
+      expect(shown.accepted).toBe(true);
+      expect(shown.reviewNotes).toBe('Looks good now');
+      // every review, oldest first
+      expect(shown.reviews?.map((review) => [review.accepted, review.reviewNotes])).toEqual([
+        [false, 'Needs work'],
+        [true, 'Looks good now']
+      ]);
+    }, 15000);
 
     it('still resubmits when the notifications fail', async () => {
       await decline(crId);
@@ -565,7 +594,7 @@ describe('Change Request Tests', () => {
       ).resolves.toBeUndefined();
 
       const resubmitted = await prisma.change_Request.findUniqueOrThrow({ where: { crId } });
-      expect(resubmitted.accepted).toBeNull();
+      expect(resubmitted.currentReviewId).toBeNull();
       expect(resubmitted.why).toBe('Edited why');
     });
 
@@ -594,7 +623,7 @@ describe('Change Request Tests', () => {
       await ChangeRequestsService.resubmitChangeRequest(user, crId, 'Edited why', organization);
 
       const resubmitted = await prisma.change_Request.findUniqueOrThrow({ where: { crId } });
-      expect(resubmitted.accepted).toBeNull();
+      expect(resubmitted.currentReviewId).toBeNull();
       expect(resubmitted.wbsProposedChangesId).toBe(declined.wbsProposedChangesId);
     });
 
@@ -647,7 +676,7 @@ describe('Change Request Tests', () => {
       await ChangeRequestsService.resubmitChangeRequest(user, newWorkPackageCR.crId, 'Edited why', organization);
 
       const resubmitted = await prisma.change_Request.findUniqueOrThrow({ where: { crId: newWorkPackageCR.crId } });
-      expect(resubmitted.accepted).toBeNull();
+      expect(resubmitted.currentReviewId).toBeNull();
     });
 
     it('lets only one of two simultaneous resubmits through', async () => {
@@ -759,10 +788,7 @@ describe('Change Request Tests', () => {
     });
 
     it('rejects an accepted CR', async () => {
-      await prisma.change_Request.update({
-        where: { crId },
-        data: { accepted: true, dateReviewed: new Date(), reviewerId: reviewerUser.userId }
-      });
+      await createCurrentChangeRequestReview({ crId, reviewerId: reviewerUser.userId, accepted: true });
 
       await expect(ChangeRequestsService.resubmitChangeRequest(user, crId, 'Edited why', organization)).rejects.toThrow(
         new HttpException(400, 'Only declined change requests can be resubmitted')
@@ -770,7 +796,8 @@ describe('Change Request Tests', () => {
     });
 
     it('rejects a declined CR that is not a standard CR', async () => {
-      await prisma.change_Request.update({ where: { crId }, data: { accepted: false, type: CR_Type.ACTIVATION } });
+      await prisma.change_Request.update({ where: { crId }, data: { type: CR_Type.ACTIVATION } });
+      await createCurrentChangeRequestReview({ crId, reviewerId: reviewerUser.userId, accepted: false });
 
       await expect(ChangeRequestsService.resubmitChangeRequest(user, crId, 'Edited why', organization)).rejects.toThrow(
         new HttpException(400, 'Only standard change requests can be resubmitted')
@@ -1052,9 +1079,9 @@ describe('Change Request Tests', () => {
 
       // nothing from the failed review was saved
       const failedCR = await prisma.change_Request.findUnique({ where: { crId: cr.crId } });
-      expect(failedCR?.dateReviewed).toBeNull();
-      expect(failedCR?.reviewerId).toBeNull();
-      expect(failedCR?.accepted).not.toBe(true);
+      expect(failedCR?.currentReviewId).toBeNull();
+      // the review row rolled back with the rest of the transaction
+      expect(await prisma.change_Request_Review.count({ where: { changeRequestId: cr.crId } })).toEqual(0);
 
       const changes = await prisma.change.findMany({ where: { changeRequestId: cr.crId } });
       expect(changes).toHaveLength(0);
@@ -1136,8 +1163,8 @@ describe('Change Request Tests', () => {
 
       // the review rolled back, so the CR is still unreviewed and nothing was applied
       const failedCR = await prisma.change_Request.findUnique({ where: { crId: cr.crId } });
-      expect(failedCR?.dateReviewed).toBeNull();
-      expect(failedCR?.accepted).not.toBe(true);
+      expect(failedCR?.currentReviewId).toBeNull();
+      expect(await prisma.change_Request_Review.count({ where: { changeRequestId: cr.crId } })).toEqual(0);
       const wbs = await prisma.wBS_Element.findUnique({ where: { wbsElementId: wpWbsElementId } });
       expect(wbs?.name).not.toEqual('Renamed Work Package');
 
@@ -1319,10 +1346,12 @@ describe('Change Request Tests', () => {
 
       const minorEditCRs = await prisma.change_Request.findMany({
         where: { wbsElementId: wpWbsElementId, type: CR_Type.NON_MEANINGFUL },
-        include: { changes: true }
+        include: { changes: true, currentReview: true }
       });
       expect(minorEditCRs).toHaveLength(1);
-      expect(minorEditCRs[0].accepted).toBe(true);
+      // the submitter's auto-approval is kept as its review
+      expect(minorEditCRs[0].currentReview?.accepted).toBe(true);
+      expect(minorEditCRs[0].currentReview?.reviewerId).toBe(user.userId);
       expect(minorEditCRs[0].changes).toHaveLength(1);
       expect(minorEditCRs[0].changes[0].detail).toContain('Renamed Work Package');
 

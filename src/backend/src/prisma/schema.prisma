@@ -227,8 +227,7 @@ model User {
 
   // Relation references
   submittedChangeRequests                 Change_Request[]                     @relation(name: "submittedChangeRequests")
-  reviewedChangeRequests                  Change_Request[]                     @relation(name: "reviewedChangeRequests")
-  previousChangeRequestReviews            Change_Request_Review[]              @relation(name: "previousChangeRequestReviews")
+  changeRequestReviews                    Change_Request_Review[]              @relation(name: "changeRequestReviewer")
   deletedChangeRequests                   Change_Request[]                     @relation(name: "deletedChangeRequests")
   changeRequestsToReview                  Change_Request[]                     @relation(name: "requestedChangeRequestReviewers")
   markedAslead                            Activation_CR[]                      @relation(name: "markAsLead")
@@ -458,15 +457,12 @@ model Change_Request {
   accountCode              Account_Code?                       @relation(fields: [accountCodeId], references: [accountCodeId])
   type                     CR_Type
   why                      String?
-  reviewerId               String?
-  reviewer                 User?                               @relation(name: "reviewedChangeRequests", fields: [reviewerId], references: [userId])
   requestedReviewers       User[]                              @relation(name: "requestedChangeRequestReviewers")
   deletedByUserId          String?
   deletedBy                User?                               @relation(name: "deletedChangeRequests", fields: [deletedByUserId], references: [userId])
-  dateReviewed             DateTime?
-  accepted                 Boolean?
-  reviewNotes              String?
-  previousReviews          Change_Request_Review[]
+  reviews                  Change_Request_Review[]             @relation(name: "changeRequestReviews")
+  currentReviewId          String?                             @unique
+  currentReview            Change_Request_Review?              @relation(name: "currentChangeRequestReview", fields: [currentReviewId], references: [changeRequestReviewId])
   changes                  Change[]
   stageGateChangeRequest   Stage_Gate_CR?
   activationChangeRequest  Activation_CR?
@@ -480,25 +476,25 @@ model Change_Request {
   snapshotBudget           Int?
 
   @@unique([identifier, organizationId], name: "uniqueChangeRequest")
-  @@index([reviewerId])
   @@index([organizationId])
 }
 
-// a review that was cleared because the change request was edited and resubmitted
+// one review of a change request; the CR's currentReview is the one that decides its status
 model Change_Request_Review {
   changeRequestReviewId String                @id @default(uuid())
   changeRequestId       String
-  changeRequest         Change_Request        @relation(fields: [changeRequestId], references: [crId], onDelete: Cascade)
+  changeRequest         Change_Request        @relation(name: "changeRequestReviews", fields: [changeRequestId], references: [crId], onDelete: Cascade)
   reviewerId            String
-  reviewer              User                  @relation(name: "previousChangeRequestReviews", fields: [reviewerId], references: [userId])
+  reviewer              User                  @relation(name: "changeRequestReviewer", fields: [reviewerId], references: [userId])
   accepted              Boolean
   reviewNotes           String?
   dateReviewed          DateTime
-  // the proposed changes this review was on, so you can see what was declined
   wbsProposedChangesId  String?
   wbsProposedChanges    Wbs_Proposed_Changes? @relation(fields: [wbsProposedChangesId], references: [wbsProposedChangesId])
+  currentReviewOf       Change_Request?       @relation(name: "currentChangeRequestReview")
 
   @@index([changeRequestId])
+  @@index([reviewerId])
   @@index([wbsProposedChangesId])
 }
 

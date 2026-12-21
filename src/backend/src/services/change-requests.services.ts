@@ -43,7 +43,8 @@ import {
   sendCRSubmitterReviewedNotification,
   validateWbsElement,
   validateNoUnreviewedOpenOtherReasonCRs,
-  validateNoUnreviewedOpenAccountCodeCRs
+  validateNoUnreviewedOpenAccountCodeCRs,
+  createCurrentChangeRequestReview
 } from '../utils/change-requests.utils.js';
 import { CR_Type, WBS_Element_Status, Prisma, Organization } from '@prisma/client';
 import { getUserFullName, getUsersWithSettings, userHasPermission } from '../utils/users.utils.js';
@@ -181,7 +182,8 @@ export default class ChangeRequestsService {
       where: {
         dateDeleted: null,
         AND: [
-          { dateReviewed: null },
+          // no current review means it's waiting for review
+          { currentReviewId: null },
           {
             NOT: [{ type: { in: [CR_Type.ACTIVATION, CR_Type.STAGE_GATE] } }, { submitterId: user.userId }]
           },
@@ -209,7 +211,7 @@ export default class ChangeRequestsService {
     organization: Organization,
     carId?: string
   ): Promise<ChangeRequest[]> {
-    const queryAnd: Prisma.Change_RequestWhereInput[] = [{ dateReviewed: null }, { changes: { none: {} } }];
+    const queryAnd: Prisma.Change_RequestWhereInput[] = [{ currentReviewId: null }, { changes: { none: {} } }];
 
     if (wbsnum) queryAnd.push({ wbsElementId: (await validateWbsElement(wbsnum, organization)).wbsElementId });
     else {
@@ -257,7 +259,7 @@ export default class ChangeRequestsService {
       where: {
         organizationId: organization.organizationId,
         OR: [
-          { dateReviewed: { gte: fiveDaysAgo } },
+          { currentReview: { is: { dateReviewed: { gte: fiveDaysAgo } } } },
           {
             type: { in: [CR_Type.ACTIVATION, CR_Type.STAGE_GATE, CR_Type.BUDGET] },
             dateSubmitted: { gte: fiveDaysAgo }
@@ -285,7 +287,7 @@ export default class ChangeRequestsService {
     });
 
     if (!foundCR) throw new NotFoundException('Change Request', crId);
-    if (foundCR.accepted) throw new HttpException(400, `This change request is already approved!`);
+    if (foundCR.currentReview?.accepted) throw new HttpException(400, `This change request is already approved!`);
     if (foundCR.dateDeleted) throw new DeletedException('Change Request', crId);
     if (foundCR.wbsElement?.dateDeleted) throw new DeletedException('WBS Element', wbsPipe(foundCR.wbsElement));
     if (foundCR.organizationId !== organization.organizationId) throw new InvalidOrganizationException('Change Request');
@@ -304,18 +306,24 @@ export default class ChangeRequestsService {
       throw new AccessDeniedMemberException('review change requests');
     }
 
-    // mark as reviewed and apply the changes together, so a failure leaves the CR unreviewed and reviewable again.
+    // save the review and apply the changes together, so a failure leaves the CR unreviewed and reviewable again.
     // the review is saved first so validateChangeRequestAccepted, reading through tx, sees the CR as accepted
     const { updated, timelineChange } = await prisma.$transaction(
       async (tx) => {
-        const reviewedCR = await tx.change_Request.update({
-          where: { crId },
-          data: {
-            reviewer: { connect: { userId: reviewer.userId } },
-            reviewNotes,
+        // every review is kept as its own row and becomes the CR's current review
+        await createCurrentChangeRequestReview(
+          {
+            crId,
+            reviewerId: reviewer.userId,
             accepted,
-            dateReviewed: new Date()
+            reviewNotes,
+            wbsProposedChangesId: foundCR.wbsProposedChangesId
           },
+          tx
+        );
+
+        const reviewedCR = await tx.change_Request.findUniqueOrThrow({
+          where: { crId },
           include: {
             ...getChangeRequestQueryArgs(organization.organizationId).include,
             notificationSlackThreads: true
@@ -339,7 +347,7 @@ export default class ChangeRequestsService {
       { timeout: 20000 }
     );
 
-    await sendCRSubmitterReviewedNotification(updated);
+    await sendCRSubmitterReviewedNotification(updated, reviewNotes);
     await sendCrReviewedPopUp(foundCR, updated.submitter, accepted, organization.organizationId);
     await sendSlackCRStatusToThread(updated.notificationSlackThreads, foundCR.crId, foundCR.identifier, accepted);
     if (timelineChange) await sendCascadeTimelineChangeNotification(timelineChange);
@@ -722,6 +730,17 @@ export default class ChangeRequestsService {
         ...getChangeRequestWithProjectAndWorkPackageQueryArgs(organization.organizationId)
       });
 
+      // activations apply as soon as they're submitted, so the submitter's approval is kept as its review
+      await createCurrentChangeRequestReview(
+        {
+          crId: cr.crId,
+          reviewerId: submitter.userId,
+          accepted: true,
+          reviewNotes: 'Auto-approved: activation change requests apply when submitted'
+        },
+        tx
+      );
+
       const timelineChange = await ChangeRequestsService.reviewActivationChangeRequest(cr, submitter, tx);
 
       return { createdCR: cr, timelineChange };
@@ -851,6 +870,17 @@ export default class ChangeRequestsService {
         },
         ...getChangeRequestWithProjectAndWorkPackageQueryArgs(organization.organizationId)
       });
+
+      // stage gates apply as soon as they're submitted, so the submitter's approval is kept as its review
+      await createCurrentChangeRequestReview(
+        {
+          crId: cr.crId,
+          reviewerId: submitter.userId,
+          accepted: true,
+          reviewNotes: 'Auto-approved: stage gate change requests apply when submitted'
+        },
+        tx
+      );
 
       const timelineChange = await ChangeRequestsService.reviewStageGateChangeRequest(cr, submitter, dateCompleted, tx);
 
@@ -1378,8 +1408,9 @@ export default class ChangeRequestsService {
 
   /**
    * Lets the creator of a declined standard change request edit it and resubmit it for review.
-   * Reopens the same CR (same identifier and Slack threads), keeps the decline and what was declined in its review history,
-   * and re-notifies the requested reviewers, or the reviewer who declined it if none were requested.
+   * Reopens the same CR (same identifier and Slack threads) by clearing its current review. The decline was already
+   * saved in its review history when it was reviewed, along with the proposed changes it declined.
+   * Re-notifies the requested reviewers, or the reviewer who declined it if none were requested.
    * @param submitter the user resubmitting (must be the CR's creator)
    * @param crId the id of the declined change request
    * @param why the edited reason for the change
@@ -1401,6 +1432,9 @@ export default class ChangeRequestsService {
     if (await userHasPermission(submitter.userId, organization.organizationId, isGuest))
       throw new AccessDeniedGuestException('resubmit change requests');
 
+    // only what the notifications need: the user to send the pop-up to, and the slack id to ping
+    const reviewerSelect = { userId: true, userSettings: { select: { slackId: true } } } satisfies Prisma.UserSelect;
+
     const foundCR = await prisma.change_Request.findUnique({
       where: { crId },
       select: {
@@ -1410,14 +1444,10 @@ export default class ChangeRequestsService {
         submitterId: true,
         type: true,
         dateDeleted: true,
-        accepted: true,
-        reviewerId: true,
-        reviewNotes: true,
-        dateReviewed: true,
         wbsProposedChangesId: true,
-        // loaded with their settings so they can be pinged without another query
-        requestedReviewers: { include: { userSettings: true } },
-        reviewer: { include: { userSettings: true } },
+        requestedReviewers: { select: reviewerSelect },
+        // the decline being resubmitted, already kept in the CR's review history
+        currentReview: { select: { accepted: true, reviewer: { select: reviewerSelect } } },
         wbsElement: {
           select: {
             wbsElementId: true,
@@ -1446,8 +1476,8 @@ export default class ChangeRequestsService {
       throw new AccessDeniedException('Only the creator of this change request can resubmit it');
     if (foundCR.type !== CR_Type.STANDARD) throw new HttpException(400, 'Only standard change requests can be resubmitted');
 
-    const { reviewerId, dateReviewed, wbsElement } = foundCR;
-    if (foundCR.accepted !== false || !reviewerId || !dateReviewed)
+    const { currentReview, wbsElement } = foundCR;
+    if (!currentReview || currentReview.accepted)
       throw new HttpException(400, 'Only declined change requests can be resubmitted');
     if (!wbsElement) throw new HttpException(400, 'This change request is not attached to a WBS element');
     if (wbsElement.dateDeleted) throw new DeletedException('WBS Element', wbsPipe(wbsElement));
@@ -1485,32 +1515,18 @@ export default class ChangeRequestsService {
 
     const { notificationSlackThreads } = await prisma.$transaction(
       async (tx) => {
-        // only reopen it while it is still declined, so two resubmits at the same time can't both go through
+        // clearing the current review reopens it; the decline stays in its review history.
+        // only reopen it while its current review is still the decline, so two resubmits at the same time can't both go through
         const { count } = await tx.change_Request.updateMany({
-          where: { crId, accepted: false, dateDeleted: null },
+          where: { crId, currentReview: { is: { accepted: false } }, dateDeleted: null },
           data: {
             why,
             dateSubmitted: new Date(),
-            reviewerId: null,
-            accepted: null,
-            dateReviewed: null,
-            reviewNotes: null,
+            currentReviewId: null,
             ...snapshot
           }
         });
         if (count === 0) throw new HttpException(400, 'Only declined change requests can be resubmitted');
-
-        // keep the decline and the proposed changes it declined, so the CR still shows what was declined and why
-        await tx.change_Request_Review.create({
-          data: {
-            changeRequestId: crId,
-            reviewerId,
-            accepted: false,
-            reviewNotes: foundCR.reviewNotes,
-            dateReviewed,
-            wbsProposedChangesId: foundCR.wbsProposedChangesId
-          }
-        });
 
         if (sendsNewChanges) {
           // creating the new proposed changes repoints the CR at them
@@ -1547,7 +1563,7 @@ export default class ChangeRequestsService {
     // the CR is already reopened by now, so a failed notification is logged instead of failing the resubmit
     // with no requested reviewers, the reviewer who declined it is the one who needs to look again
     let reviewers = foundCR.requestedReviewers;
-    if (reviewers.length === 0 && foundCR.reviewer) reviewers = [foundCR.reviewer];
+    if (reviewers.length === 0) reviewers = [currentReview.reviewer];
 
     try {
       await sendSlackCRResubmittedToThread(notificationSlackThreads, crId, foundCR.identifier, reviewers);
@@ -1586,7 +1602,7 @@ export default class ChangeRequestsService {
     )
       throw new AccessDeniedAdminOnlyException('delete change requests');
 
-    if (foundCR.reviewerId) throw new HttpException(400, `Cannot delete a reviewed change request!`);
+    if (foundCR.currentReviewId) throw new HttpException(400, `Cannot delete a reviewed change request!`);
 
     await prisma.change_Request.update({
       where: { crId },
@@ -1634,7 +1650,7 @@ export default class ChangeRequestsService {
     if (foundCR.organizationId !== organization.organizationId) throw new InvalidOrganizationException('Change Request');
     if (foundCR.submitterId !== submitter.userId)
       throw new AccessDeniedException(`Only the author of this change request can request a reviewer`);
-    if (foundCR.reviewerId) throw new HttpException(400, `Cannot request a review on an already reviewed change request`);
+    if (foundCR.currentReview) throw new HttpException(400, `Cannot request a review on an already reviewed change request`);
 
     const oldRequestedReviewersIds = foundCR.requestedReviewers.map((reviewer) => reviewer.userId);
 

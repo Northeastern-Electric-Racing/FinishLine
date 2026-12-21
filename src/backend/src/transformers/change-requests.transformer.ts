@@ -15,7 +15,7 @@ import {
 import { wbsNumOf } from '../utils/utils.js';
 import { calculateChangeRequestStatus } from '../utils/change-requests.utils.js';
 import { getDateImplemented } from '../utils/change-requests.utils.js';
-import { userTransformer } from './user.transformer.js';
+import { baseUserTransformer, userTransformer } from './user.transformer.js';
 import { descBulletConverter } from '../utils/description-bullets.utils.js';
 import { baseTeamTransformer } from './teams.transformer.js';
 import { HttpException } from '../utils/errors.utils.js';
@@ -121,6 +121,7 @@ export const changeRequestManyTransformer = (
   changeRequest: Prisma.Change_RequestGetPayload<ChangeRequestManyQueryArgs>
 ): ChangeRequest | StandardChangeRequest | ActivationChangeRequest | StageGateChangeRequest | BudgetChangeRequest => {
   const status = calculateChangeRequestStatus(changeRequest);
+  const { currentReview } = changeRequest;
 
   return {
     crId: changeRequest.crId,
@@ -132,10 +133,11 @@ export const changeRequestManyTransformer = (
     submitter: userTransformer(changeRequest.submitter),
     dateSubmitted: changeRequest.dateSubmitted,
     type: changeRequest.type,
-    reviewer: changeRequest.reviewer ? userTransformer(changeRequest.reviewer) : undefined,
-    dateReviewed: changeRequest.dateReviewed ?? undefined,
-    accepted: changeRequest.accepted ?? undefined,
-    reviewNotes: changeRequest.reviewNotes ?? undefined,
+    // the review fields come from the current review, the one that decides the status
+    reviewer: currentReview ? baseUserTransformer(currentReview.reviewer) : undefined,
+    dateReviewed: currentReview?.dateReviewed,
+    accepted: currentReview?.accepted,
+    reviewNotes: currentReview?.reviewNotes ?? undefined,
     dateImplemented: getDateImplemented(changeRequest),
     implementedChanges: [],
     status,
@@ -168,6 +170,7 @@ const changeRequestTransformer = (
   changeRequest: Prisma.Change_RequestGetPayload<ChangeRequestWithProjectAndWorkPackageQueryArgs>
 ): ChangeRequest | StandardChangeRequest | ActivationChangeRequest | StageGateChangeRequest | BudgetChangeRequest => {
   const status = calculateChangeRequestStatus(changeRequest);
+  const { currentReview } = changeRequest;
 
   const wbsName = changeRequest.wbsElement
     ? !isWorkPackageWbs(changeRequest.wbsElement)
@@ -185,12 +188,13 @@ const changeRequestTransformer = (
     submitter: userTransformer(changeRequest.submitter),
     dateSubmitted: changeRequest.dateSubmitted,
     type: changeRequest.type,
-    reviewer: changeRequest.reviewer ? userTransformer(changeRequest.reviewer) : undefined,
-    dateReviewed: changeRequest.dateReviewed ?? undefined,
-    accepted: changeRequest.accepted ?? undefined,
-    reviewNotes: changeRequest.reviewNotes ?? undefined,
-    previousReviews: changeRequest.previousReviews.map((review) => ({
-      reviewer: review.reviewer,
+    // the review fields come from the current review, the one that decides the status
+    reviewer: currentReview ? baseUserTransformer(currentReview.reviewer) : undefined,
+    dateReviewed: currentReview?.dateReviewed,
+    accepted: currentReview?.accepted,
+    reviewNotes: currentReview?.reviewNotes ?? undefined,
+    reviews: changeRequest.reviews.map((review) => ({
+      reviewer: baseUserTransformer(review.reviewer),
       accepted: review.accepted,
       reviewNotes: review.reviewNotes ?? undefined,
       dateReviewed: review.dateReviewed,
@@ -243,13 +247,14 @@ export default changeRequestTransformer;
 export const guestChangeRequestTransformer = (
   changeRequest: Prisma.Change_RequestGetPayload<ChangeRequestGuestQueryArgs>
 ): GuestChangeRequest => {
+  const { currentReview } = changeRequest;
   const status = changeRequest.changes.length
     ? ChangeRequestStatus.Implemented
-    : changeRequest.accepted && changeRequest.dateReviewed
-      ? ChangeRequestStatus.Accepted
-      : changeRequest.dateReviewed
-        ? ChangeRequestStatus.Denied
-        : ChangeRequestStatus.Open;
+    : currentReview
+      ? currentReview.accepted
+        ? ChangeRequestStatus.Accepted
+        : ChangeRequestStatus.Denied
+      : ChangeRequestStatus.Open;
 
   const wbsName = changeRequest.wbsElement
     ? !isWorkPackageWbs(changeRequest.wbsElement)
@@ -271,8 +276,8 @@ export const guestChangeRequestTransformer = (
         : (changeRequest.wbsElement.project?.teams.map((team) => team.teamType?.name).filter((name) => name !== undefined) ??
           [])
       : [],
-    accepted: changeRequest.accepted ?? undefined,
-    reviewer: changeRequest.reviewer ? userTransformer(changeRequest.reviewer) : undefined,
+    accepted: currentReview?.accepted,
+    reviewer: currentReview ? baseUserTransformer(currentReview.reviewer) : undefined,
     wbsNum: changeRequest.wbsElement ? wbsNumOf(changeRequest.wbsElement) : undefined,
     wbsName
   };

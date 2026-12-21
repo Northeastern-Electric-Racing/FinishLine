@@ -18,11 +18,13 @@ export interface ChangeRequest {
   submitter: User;
   dateSubmitted: Date;
   type: ChangeRequestType;
-  reviewer?: User;
+  // reviewer, dateReviewed, accepted and reviewNotes come from the current review, the one that decides the status
+  reviewer?: BaseUser;
   dateReviewed?: Date;
   accepted?: boolean;
   reviewNotes?: string;
-  previousReviews?: ChangeRequestReview[];
+  // every review this change request has had, oldest first; the current review, if there is one, is the last
+  reviews?: ChangeRequestReview[];
   dateImplemented?: Date;
   implementedChanges?: ImplementedChange[];
   status: ChangeRequestStatus;
@@ -35,7 +37,7 @@ export interface ChangeRequestReview {
   accepted: boolean;
   reviewNotes?: string;
   dateReviewed: Date;
-  // the proposed changes that were declined in this review
+  // the proposed changes this review was on
   wbsProposedChangesId?: string;
 }
 
@@ -65,7 +67,7 @@ export interface GuestChangeRequest {
   status: ChangeRequestStatus;
   teamTypeNames: string[];
   accepted?: boolean;
-  reviewer?: User;
+  reviewer?: BaseUser;
   wbsNum?: WbsNumber;
   wbsName?: string;
 }
