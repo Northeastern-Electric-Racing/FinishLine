@@ -3,6 +3,7 @@ import { getSlackApp } from '../integrations/slack.js';
 import SlackController from '../controllers/slack.controllers.js';
 import AttendanceService from '../services/attendance.services.js';
 import { SlackBlockActionBody } from '../services/slack.services.js';
+import { BAY_DASHBOARD_SLACK_COMMAND } from 'shared';
 
 // Register Slack event listeners only if the Slack app is configured
 const slackApp = getSlackApp();
@@ -15,6 +16,22 @@ if (slackApp) {
     } catch (error) {
       logger.error('Error processing message event:', error);
       console.error(error);
+    }
+  });
+
+  // Register the /bay-dashboard slash command, which posts a message to the bay dashboard
+  slackApp.command(BAY_DASHBOARD_SLACK_COMMAND, async ({ command, ack, respond, logger }) => {
+    // Slack shows the sender an error unless the command is acknowledged within 3 seconds
+    await ack();
+    try {
+      await SlackController.handleBayDashboardCommand(command.user_id, command.team_id, command.text, respond);
+    } catch (error) {
+      logger.error('Error handling bay dashboard command:', error);
+      console.error(error);
+      await respond({
+        response_type: 'ephemeral',
+        text: 'Something went wrong posting to the bay dashboard. Please try again, or let the software team know.'
+      });
     }
   });
 

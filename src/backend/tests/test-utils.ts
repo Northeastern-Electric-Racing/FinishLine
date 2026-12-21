@@ -17,7 +17,7 @@ import {
 import prisma from '../src/prisma/prisma.js';
 import TeamsService from '../src/services/teams.services.js';
 import ReimbursementRequestService from '../src/services/reimbursement-requests.services.js';
-import { RoleEnum, TaskPriority, TaskStatus, Competition } from 'shared';
+import { RoleEnum, TaskPriority, TaskStatus, Competition, Term } from 'shared';
 import {
   batmanAppAdmin,
   batmanScheduleSettings,
@@ -170,6 +170,7 @@ export const resetUsers = async () => {
   await prisma.team_Type.deleteMany();
   await prisma.wBS_Element.deleteMany();
   await prisma.milestone.deleteMany();
+  await prisma.date_Marker.deleteMany();
   await prisma.checklist.deleteMany();
   await prisma.contact.deleteMany();
   await prisma.graph.deleteMany();
@@ -199,6 +200,8 @@ export const resetUsers = async () => {
   await prisma.dashboard.deleteMany();
   await prisma.bay_Dashboard_Config.deleteMany();
   await prisma.bay_Dashboard_Countdown.deleteMany();
+  await prisma.bay_Dashboard_Rotation.deleteMany();
+  await prisma.bay_Dashboard_Slack_Mention.deleteMany();
   await prisma.organization.deleteMany();
   await prisma.user.deleteMany();
 };
@@ -235,7 +238,16 @@ export const createFinanceTeamAndLead = async (organization?: Organization) => {
     organization.organizationId
   );
 
-  const team = await TeamsService.createTeam(head, 'Finance Team', head.userId, 'Finance Team', '', true, organization);
+  const team = await TeamsService.createTeam(
+    head,
+    'Finance Team',
+    head.userId,
+    'Finance Team',
+    '',
+    true,
+    false,
+    organization
+  );
 
   await TeamsService.setTeamLeads(head, team.teamId, [lead.userId], organization);
 
@@ -802,7 +814,7 @@ export const createTestTaskLabel = async (user: User, organizationId: string, na
 export const createTestTaskWithOrganization = async (user: User, organization?: Organization) => {
   if (!organization) organization = await createTestOrganization();
   const orgId = organization.organizationId;
-  const team = await TeamsService.createTeam(user, 'Test team', user.userId, 'Test', '', false, organization);
+  const team = await TeamsService.createTeam(user, 'Test team', user.userId, 'Test', '', false, false, organization);
   if (!team) throw new Error('Failed to create team');
   const project = await createTestProject(user, organization.organizationId);
   if (!project) throw new Error('Failed to create project');
@@ -1051,7 +1063,7 @@ export const createOpsTeamAndMember = async (organization?: Organization) => {
     organization.organizationId
   );
 
-  const team = await TeamsService.createTeam(head, 'Ops Team', head.userId, 'Ops Team', '', false, organization);
+  const team = await TeamsService.createTeam(head, 'Ops Team', head.userId, 'Ops Team', '', false, true, organization);
 
   await prisma.team.update({
     where: { teamId: team.teamId },
@@ -1090,6 +1102,15 @@ export const createTestCompetitionPerformance = async (
     data: {
       executiveSummaryId,
       competition
+    }
+  });
+};
+
+export const createTestRecruitmentCycle = async (executiveSummaryId: string, term: Term = Term.FALL) => {
+  return prisma.recruitment_Cycle.create({
+    data: {
+      executiveSummaryId,
+      term
     }
   });
 };

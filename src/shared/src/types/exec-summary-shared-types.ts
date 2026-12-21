@@ -75,6 +75,8 @@ export interface RecruitmentCycle {
   signUps?: number;
   onboarded?: number;
   activeMembers?: number;
+  activeNewMembers?: number;
+  retainedMembers?: number;
   divisionCounts: RecruitmentDivisionCount[];
 }
 
@@ -84,6 +86,30 @@ export interface RecruitmentDivisionCount {
   teamType: TeamType;
   newMembers?: number;
   returningMembers?: number;
+  retainedMembers?: number;
+}
+
+/** The active member count for one subteam of a team type. */
+export interface SubteamActiveMembers {
+  teamName: string;
+  activeMembers: number;
+}
+
+/**
+ * The key metrics for the recruitment & membership modal. Any metric that hasn't been entered is undefined.
+ * Overall (no teamTypeId) fills in the cycle metrics; a team type fills in averageAttendees, retainedMembers and subteams.
+ */
+export interface MembershipSummary {
+  executiveSummaryId: string;
+  teamTypeId?: string;
+  eventsHeld?: number;
+  signUps?: number;
+  onboarded?: number;
+  activeMembers?: number;
+  activeNewMembers?: number;
+  retainedMembers?: number;
+  averageAttendees?: number;
+  subteams?: SubteamActiveMembers[];
 }
 
 export interface CreateExecutiveSummaryArgs {
@@ -96,7 +122,13 @@ export interface CreateExecutiveSummaryArgs {
   recruitmentNotes?: string;
 }
 
-export type EditExecutiveSummaryArgs = Omit<CreateExecutiveSummaryArgs, 'carId'>;
+/**
+ * For edits, undefined leaves a field unchanged and null clears it.
+ */
+export type EditExecutiveSummaryArgs = Omit<CreateExecutiveSummaryArgs, 'carId' | 'seasonStartDate' | 'seasonEndDate'> & {
+  seasonStartDate?: Date | null;
+  seasonEndDate?: Date | null;
+};
 
 export interface CreateCompetitionPerformanceArgs {
   executiveSummaryId: string;
@@ -115,7 +147,14 @@ export interface CreateCompetitionPerformanceArgs {
   enduranceAvgLapTimeSeconds?: number;
 }
 
-export type EditCompetitionPerformanceArgs = Omit<CreateCompetitionPerformanceArgs, 'executiveSummaryId' | 'competition'>;
+/**
+ * For edits, undefined leaves a field unchanged and null clears it.
+ */
+export type EditCompetitionPerformanceArgs = {
+  [K in keyof Omit<CreateCompetitionPerformanceArgs, 'executiveSummaryId' | 'competition'>]?:
+    | CreateCompetitionPerformanceArgs[K]
+    | null;
+};
 
 export interface CreateCompetitionDocumentsSummaryArgs {
   executiveSummaryId: string;
@@ -125,12 +164,21 @@ export interface CreateCompetitionDocumentsSummaryArgs {
   dateSynced?: Date;
 }
 
-export type EditCompetitionDocumentsSummaryArgs = Omit<CreateCompetitionDocumentsSummaryArgs, 'executiveSummaryId'>;
+/**
+ * For edits, undefined leaves a field unchanged and null clears it (source cannot be cleared).
+ */
+export type EditCompetitionDocumentsSummaryArgs = {
+  submittedOnTimeCount?: number | null;
+  firstSubmissionRejectedCount?: number | null;
+  source?: DataSource;
+  dateSynced?: Date | null;
+};
 
 export interface RecruitmentDivisionCountArgs {
   teamTypeId: string;
-  newMembers: number;
-  returningMembers: number;
+  newMembers?: number | null;
+  returningMembers?: number | null;
+  retainedMembers?: number | null;
 }
 
 export interface CreateRecruitmentCycleArgs {
@@ -140,10 +188,21 @@ export interface CreateRecruitmentCycleArgs {
   signUps: number;
   onboarded: number;
   activeMembers: number;
+  activeNewMembers?: number | null;
+  retainedMembers?: number | null;
   divisionCounts: RecruitmentDivisionCountArgs[];
 }
 
-export type EditRecruitmentCycleArgs = Omit<CreateRecruitmentCycleArgs, 'executiveSummaryId' | 'term'>;
+export interface EditRecruitmentCycleArgs {
+  term: Term;
+  eventsHeld?: number | null;
+  signUps?: number | null;
+  onboarded?: number | null;
+  activeMembers?: number | null;
+  activeNewMembers?: number | null;
+  retainedMembers?: number | null;
+  divisionCounts: RecruitmentDivisionCountArgs[];
+}
 
 export interface VehicleDevelopmentProjectSummary {
   wbsElementId: string;
@@ -159,6 +218,8 @@ export interface VehicleDevelopmentSummary {
 }
 
 export interface BudgetHighlight {
+  /** stable, sibling-unique id of the project, division, team, or the synthetic unassigned bucket */
+  id: string;
   label: string;
   amount: number;
 }
@@ -173,6 +234,48 @@ export interface BudgetSummary {
   mostOverbudgetDivision?: BudgetHighlight;
   overbudgetDivisions: BudgetHighlight[];
   mostOverbudgetProject?: BudgetHighlight;
+  /** up to 4 projects with the largest overage, most overbudget first; empty when none are overbudget */
+  mostOverbudgetProjects: BudgetHighlight[];
+  /** up to 4 projects with the most spending, most expensive first; empty when nothing has been spent */
+  mostExpensiveProjects: BudgetHighlight[];
+  /** up to 4 divisions (or a team type's teams when filtered) with the largest overage, most overbudget first */
+  mostOverbudgetDivisions: BudgetHighlight[];
+  /** up to 4 divisions (or a team type's teams when filtered) with the most spending, most expensive first */
+  mostExpensiveDivisions: BudgetHighlight[];
   previousCarName?: string;
   previousTotalSpent?: number;
+}
+
+export interface NewMemberSignUpEvent {
+  eventId: string;
+  title: string;
+  date: Date;
+  signUps: number;
+}
+
+/** An event on the new member calendar, whether or not its sign ups have been recorded yet. */
+export interface NewMemberCalendarEvent {
+  eventId: string;
+  title: string;
+  date: Date;
+  signUps?: number;
+}
+
+export interface EditNewMemberSignUpsArgs {
+  signUps?: number | null;
+}
+
+/** One week of meeting attendance for a single subteam. */
+export interface TeamAttendanceWeek {
+  weekStart: Date;
+  attended: number;
+  total: number;
+  percent: number;
+}
+
+/** Weekly attendance for a single subteam, ordered by week. Weeks with no meetings are omitted. */
+export interface TeamAttendanceSeries {
+  teamId: string;
+  teamName: string;
+  weeks: TeamAttendanceWeek[];
 }

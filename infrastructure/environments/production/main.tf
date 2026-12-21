@@ -211,6 +211,7 @@ module "elasticbeanstalk" {
     SLACK_ID                        = var.slack_id
     USER_EMAIL                      = var.user_email
     ADMIN_USER_ID                   = var.admin_user_id
+    MBTA_API_KEY                    = var.mbta_api_key
   }
 }
 

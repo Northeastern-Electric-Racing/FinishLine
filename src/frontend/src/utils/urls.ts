@@ -404,6 +404,7 @@ const organizationsSetWorkspaceId = () => `${organizations()}/workspaceId/set`;
 const organizationsGetPartReviewGuideLink = () => `${organizations()}/part-review-guide-link/get`;
 const organizationsSetPartReviewGuideLink = () => `${organizations()}/part-review-guide-link/set`;
 const organizationsSetSlackSponsorshipNotificationChannelId = () => `${organizations()}/sponsorshipChannelId/set`;
+const organizationsSetAppreciationsSlackChannelId = () => `${organizations()}/appreciationsChannelId/set`;
 const organizationsFinanceDelegates = () => `${organizations()}/finance-delegates`;
 const organizationsSetFinanceDelegates = () => `${organizationsFinanceDelegates()}/set`;
 const organizationsNotificationChannels = () => `${organizations()}/notification-channels`;
@@ -598,8 +599,25 @@ const dashboardDelete = (dashboardId: string) => `${dashboards()}/${dashboardId}
 const executiveSummaries = () => `${API_URL}/executive-summaries`;
 const executiveSummaryById = (id: string) => `${executiveSummaries()}/${id}`;
 const executiveSummaryVehicleDevelopment = (id: string) => `${executiveSummaryById(id)}/vehicle-development`;
+const executiveSummaryNewMemberSignUps = () => `${executiveSummaries()}/new-member-sign-ups`;
 const executiveSummaryBudget = (id: string) => `${executiveSummaryById(id)}/budget`;
+const executiveSummaryTeamAttendance = (id: string) => `${executiveSummaryById(id)}/team-attendance`;
+const executiveSummaryMembership = (id: string) => `${executiveSummaryById(id)}/membership-summary`;
 const executiveSummaryEdit = (id: string) => `${executiveSummaries()}/${id}/edit`;
+const executiveSummaryEditCompetitionPerformance = (id: string) =>
+  `${executiveSummaries()}/competition-performance/${id}/edit`;
+const executiveSummaryNewMemberEvents = () => `${executiveSummaries()}/new-member-events`;
+const executiveSummaryEditNewMemberSignUps = (eventId: string) =>
+  `${executiveSummaryNewMemberEvents()}/${eventId}/sign-ups/edit`;
+const executiveSummaryEditRecruitmentCycle = (id: string) => `${executiveSummaryById(id)}/recruitment-cycle/edit`;
+const executiveSummaryCompetitionDocumentsSummaryEdit = (id: string) =>
+  `${executiveSummaryById(id)}/competition-documents-summary/edit`;
+
+/**************** Date Marker Endpoints ****************/
+const dateMarkers = () => `${API_URL}/date-markers`;
+const dateMarkersCreate = () => `${dateMarkers()}/create`;
+const dateMarkerEdit = (dateMarkerId: string) => `${dateMarkers()}/${dateMarkerId}/edit`;
+const dateMarkerDelete = (dateMarkerId: string) => `${dateMarkers()}/${dateMarkerId}/delete`;
 
 /**************** Bay Dashboard Endpoints ****************/
 const bayDashboard = () => `${API_URL}/bay-dashboard`;
@@ -608,12 +626,19 @@ const bayDashboardConfig = (slug: string) => `${bayDashboard()}/${slug}/config`;
 const bayDashboardCountdowns = (slug: string) => `${bayDashboard()}/${slug}/countdowns`;
 const bayDashboardCalendar = (slug: string) => `${bayDashboard()}/${slug}/calendar`;
 const bayDashboardOverdueWorkPackages = (slug: string) => `${bayDashboard()}/${slug}/overdue-work-packages`;
+const bayDashboardSlackMention = (slug: string) => `${bayDashboard()}/${slug}/slack-mention`;
+const mbtaNextTrains = () => `${API_URL}/mbta/next-trains`;
+const bayDashboardAppreciation = (slug: string) => `${bayDashboard()}/${slug}/appreciation`;
+const bayWeather = () => `${API_URL}/weather`;
+const bayDashboardTierList = (slug: string) => `${bayDashboard()}/${slug}/tier-list`;
 const bayDashboardAdmin = () => `${bayDashboard()}/admin`;
 const bayDashboardAdminWidgets = () => `${bayDashboardAdmin()}/widgets`;
 const bayDashboardAdminSave = () => `${bayDashboardAdmin()}/save`;
 const bayDashboardAdminCountdownCreate = () => `${bayDashboardAdmin()}/countdown/create`;
 const bayDashboardAdminCountdownDelete = (countdownId: string) => `${bayDashboardAdmin()}/countdown/${countdownId}/delete`;
 const bayDashboardCountdownEdit = (countdownId: string) => `${bayDashboardAdmin()}/countdown/${countdownId}/edit`;
+const bayDashboardRotationSettings = () => `${bayDashboardAdmin()}/rotation-settings`;
+const bayDashboardAdminRotationEdit = (size: string) => `${bayDashboardAdmin()}/rotation/${size}/edit`;
 
 /**************** Other Endpoints ****************/
 const version = () => `https://api.github.com/repos/Northeastern-Electric-Racing/FinishLine/releases/latest`;
@@ -910,6 +935,7 @@ export const apiUrls = {
   organizationsGetPartReviewGuideLink,
   organizationsSetPartReviewGuideLink,
   organizationsSetSlackSponsorshipNotificationChannelId,
+  organizationsSetAppreciationsSlackChannelId,
   organizationsFinanceDelegates,
   organizationsSetFinanceDelegates,
   organizationsNotificationChannels,
@@ -1061,15 +1087,35 @@ export const apiUrls = {
   executiveSummaries,
   executiveSummaryById,
   executiveSummaryVehicleDevelopment,
+  executiveSummaryCompetitionDocumentsSummaryEdit,
   executiveSummaryBudget,
+  executiveSummaryTeamAttendance,
+  executiveSummaryMembership,
+  executiveSummaryNewMemberSignUps,
   executiveSummaryEdit,
+  executiveSummaryEditCompetitionPerformance,
+  executiveSummaryEditRecruitmentCycle,
+  executiveSummaryNewMemberEvents,
+  executiveSummaryEditNewMemberSignUps,
+
+  dateMarkers,
+  dateMarkersCreate,
+  dateMarkerEdit,
+  dateMarkerDelete,
 
   bayDashboardEvents,
   bayDashboardConfig,
   bayDashboardCountdowns,
   bayDashboardCalendar,
   bayDashboardOverdueWorkPackages,
+  bayDashboardSlackMention,
+  mbtaNextTrains,
+  bayDashboardAppreciation,
+  bayWeather,
+  bayDashboardTierList,
   bayDashboardAdmin,
+  bayDashboardRotationSettings,
+  bayDashboardAdminRotationEdit,
   bayDashboardCountdownEdit,
   bayDashboardAdminWidgets,
   bayDashboardAdminSave,

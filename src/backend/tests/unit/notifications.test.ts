@@ -1,14 +1,30 @@
 import { Mock, vi } from 'vitest';
 import NotificationsService from '../../src/services/notifications.services.js';
 import prisma from '../../src/prisma/prisma.js';
-import { sendMessage } from '../../src/integrations/slack.js';
+import { replyToMessageInThread, sendMessage } from '../../src/integrations/slack.js';
 import { getFrontendBaseUrl } from '../../src/utils/urls.utils.js';
 import { splitSlackMessage } from '../../src/utils/slack.utils.js';
 import { getEventChannelIds } from '../../src/utils/notifications.utils.js';
 
 vi.mock('../../src/integrations/slack.js', () => ({
-  sendMessage: vi.fn()
+  sendMessage: vi.fn(),
+  replyToMessageInThread: vi.fn()
 }));
+
+// builds a member (in the shape the confirmation reminder query returns) with the given slack id
+const makeMember = (userId: string, slackId: string | null) => ({
+  userId,
+  firstName: 'First',
+  lastName: userId,
+  userSettings: slackId ? { slackId } : null
+});
+
+const makeThread = (channelId: string, timestamp: string) => ({
+  messageInfoId: `${channelId}-${timestamp}`,
+  channelId,
+  timestamp,
+  changeRequestId: null
+});
 
 const makeEvent = (teamSlackIds: string[], wpTeamSlackIds: string[][], notificationChannelIds: string[] = []) => ({
   notificationChannelIds,
@@ -92,6 +108,94 @@ describe('Notifications Service Tests', () => {
     });
   });
 
+  describe('sendEventConfirmationReminders', () => {
+    beforeEach(() => {
+      // thread replies are only sent in production
+      vi.stubEnv('NODE_ENV', 'production');
+    });
+
+    afterEach(() => {
+      vi.unstubAllEnvs();
+      vi.restoreAllMocks();
+      (replyToMessageInThread as Mock).mockReset();
+    });
+
+    it('only queries unscheduled events created over a day ago whose initial week started less than a week ago', async () => {
+      vi.useFakeTimers();
+      vi.setSystemTime(new Date('2026-12-20T12:00:00Z'));
+      const findMany = vi.spyOn(prisma.event, 'findMany').mockResolvedValue([] as any);
+
+      await NotificationsService.sendEventConfirmationReminders();
+
+      expect(findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: expect.objectContaining({
+            status: 'UNCONFIRMED',
+            dateCreated: { lte: new Date('2026-12-19T12:00:00Z') },
+            initialDateScheduled: { gt: new Date('2026-12-13T12:00:00Z') }
+          })
+        })
+      );
+      expect(replyToMessageInThread).not.toHaveBeenCalled();
+      vi.useRealTimers();
+    });
+
+    it("pings only the required members who haven't confirmed, in only the first thread of the event", async () => {
+      vi.spyOn(prisma.event, 'findMany').mockResolvedValue([
+        {
+          notificationSlackThreads: [makeThread('C1', '111.001'), makeThread('C2', '222.002')],
+          requiredMembers: [makeMember('user-1', 'U1'), makeMember('user-2', 'U2'), makeMember('user-3', null)],
+          confirmedMembers: [{ userId: 'user-1' }]
+        }
+      ] as any);
+
+      await NotificationsService.sendEventConfirmationReminders();
+
+      expect(replyToMessageInThread).toHaveBeenCalledTimes(1);
+      expect(replyToMessageInThread).toHaveBeenCalledWith('C1', '111.001', expect.stringContaining('<@U2>'));
+      (replyToMessageInThread as Mock).mock.calls.forEach(([, , message]) => {
+        expect(message).not.toContain('<@U1>');
+        // members without a slack id are named instead of pinged
+        expect(message).toContain('First user-3');
+        expect(message).not.toContain('undefined');
+      });
+    });
+
+    it('sends nothing when every required member has confirmed', async () => {
+      vi.spyOn(prisma.event, 'findMany').mockResolvedValue([
+        {
+          notificationSlackThreads: [makeThread('C1', '111.001')],
+          requiredMembers: [makeMember('user-1', 'U1'), makeMember('user-2', 'U2')],
+          confirmedMembers: [{ userId: 'user-1' }, { userId: 'user-2' }]
+        }
+      ] as any);
+
+      await NotificationsService.sendEventConfirmationReminders();
+
+      expect(replyToMessageInThread).not.toHaveBeenCalled();
+    });
+
+    it('splits a long reminder across thread replies that each fit in a slack message', async () => {
+      const requiredMembers = Array.from({ length: 300 }, (_, i) => makeMember(`user-${i}`, `U${i}`.padEnd(11, 'X')));
+      vi.spyOn(prisma.event, 'findMany').mockResolvedValue([
+        { notificationSlackThreads: [makeThread('C1', '111.001')], requiredMembers, confirmedMembers: [] }
+      ] as any);
+
+      await NotificationsService.sendEventConfirmationReminders();
+
+      const { calls } = (replyToMessageInThread as Mock).mock;
+      expect(calls.length).toBeGreaterThan(1);
+      calls.forEach(([channelId, timestamp, message]) => {
+        expect(channelId).toBe('C1');
+        expect(timestamp).toBe('111.001');
+        expect(message.length).toBeLessThanOrEqual(3000);
+      });
+      // every member is pinged
+      const sentText = calls.map(([, , message]) => message).join(' ');
+      requiredMembers.forEach((member) => expect(sentText).toContain(`<@${member.userSettings!.slackId}>`));
+    });
+  });
+
   describe('splitSlackMessage', () => {
     const header = 'HEADER\n';
 
@@ -117,6 +221,23 @@ describe('Notifications Service Tests', () => {
     it('truncates a single line that is too long on its own', () => {
       const messages = splitSlackMessage(header, ['short', 'y'.repeat(5000)], '\n\n');
       expect(messages).toEqual(['HEADER\nshort', 'y'.repeat(3000)]);
+    });
+
+    it('starts every message with the header when repeatHeader is set', () => {
+      const lines = Array.from({ length: 30 }, (_, i) => `${i}`.padEnd(200, 'x'));
+      const messages = splitSlackMessage(header, lines, ' ', true);
+
+      expect(messages.length).toBeGreaterThan(1);
+      messages.forEach((message) => {
+        expect(message.startsWith(header)).toBe(true);
+        expect(message.length).toBeLessThanOrEqual(3000);
+      });
+      expect(messages.map((message) => message.slice(header.length)).join(' ')).toBe(lines.join(' '));
+    });
+
+    it('leaves room for the repeated header when truncating a long line', () => {
+      const messages = splitSlackMessage(header, ['short', 'y'.repeat(5000)], ' ', true);
+      expect(messages).toEqual(['HEADER\nshort', header + 'y'.repeat(3000 - header.length)]);
     });
   });
 
