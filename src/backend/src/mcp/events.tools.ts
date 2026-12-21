@@ -5,7 +5,7 @@ import { HttpException } from '../utils/errors.utils.js';
 import { withToolErrors } from './errors.js';
 import { dateSchema, registerReadOnlyTool, ToolRegistrar } from './tools.utils.js';
 
-export const registerEventTools: ToolRegistrar = (server, { organization }) => {
+export const registerEventTools: ToolRegistrar = (server, { user, organization }) => {
   registerReadOnlyTool(
     server,
     'finishline_get_events',
@@ -38,7 +38,7 @@ export const registerEventTools: ToolRegistrar = (server, { organization }) => {
         const end = new Date(endPeriod);
         if (end < start) throw new HttpException(400, 'endPeriod must be after startPeriod');
 
-        return CalendarService.getCalendarViewEvents({ statuses, startPeriod: start, endPeriod: end }, organization);
+        return CalendarService.getCalendarViewEvents({ statuses, startPeriod: start, endPeriod: end }, organization, user);
       })
   );
 };

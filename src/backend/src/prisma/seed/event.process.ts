@@ -83,9 +83,9 @@ export class EventProcess extends SeedProcess<EventInput, Record<string, never>>
     const headsOrAbove = [...heads, ...admins, ...appAdmins];
     const adminsOrAbove = [...admins, ...appAdmins];
 
-    // createEvent only lets admins create events under admin-only types, and heads under head-only types
+    // createEvent only lets admins create events under lead calendar types, and heads under head-only types
     const creatorsFor = (eventType: EventType) =>
-      eventType.onlyAdminsOrAboveForEventCreation
+      leadEventTypeNames.has(eventType.name)
         ? adminsOrAbove
         : eventType.onlyHeadsOrAboveForEventCreation
           ? headsOrAbove

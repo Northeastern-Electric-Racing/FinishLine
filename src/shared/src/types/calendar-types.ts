@@ -136,7 +136,9 @@ export interface EventType {
   documents: boolean;
   description: boolean;
   onlyHeadsOrAboveForEventCreation: boolean;
-  onlyAdminsOrAboveForEventCreation: boolean;
+  // derived from its calendars, not stored: true when the type is on a lead calendar, so only leadership and above
+  // can see its events and only admins and above can create or edit them
+  isOnLeadCalendar: boolean;
   requiresConfirmation: boolean;
   sendSlackNotifications: boolean;
   takeAttendance: boolean;
@@ -158,7 +160,6 @@ export interface EventTypeCreateArgs {
   documents: boolean;
   description: boolean;
   onlyHeadsOrAbove: boolean;
-  onlyAdminsOrAbove: boolean;
   requiresConfirmation: boolean;
   sendSlackNotifications: boolean;
   takeAttendance: boolean;

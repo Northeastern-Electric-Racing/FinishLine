@@ -242,7 +242,7 @@ export const convertEventToFormValues = (event: EventDetail, slot: ScheduleSlot)
 
 /**
  * Whether the user is allowed to edit the event. Mirrors the backend editEvent checks:
- * admin-only event types need an admin, head-only event types need a head,
+ * lead calendar event types need an admin, head-only event types need a head,
  * and everything else can be edited by heads or the event's creator.
  */
 export const canEditEvent = (
@@ -250,7 +250,7 @@ export const canEditEvent = (
   event: Pick<BaseEvent, 'userCreated'>,
   eventType: EventType | undefined
 ): boolean => {
-  if (eventType?.onlyAdminsOrAboveForEventCreation) return isAdmin(user.role);
+  if (eventType?.isOnLeadCalendar) return isAdmin(user.role);
   if (eventType?.onlyHeadsOrAboveForEventCreation) return isHead(user.role);
   return isHead(user.role) || event.userCreated.userId === user.userId;
 };

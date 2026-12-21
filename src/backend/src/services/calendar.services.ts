@@ -61,7 +61,13 @@ import {
   buildScheduledTimesOverlap,
   scheduleSlotOverlapWhere,
   findMatchingTimeOfDaySlots,
-  validateNotificationChannelIds
+  validateNotificationChannelIds,
+  visibleEventTypeWhere,
+  canSeeLeadCalendars,
+  isOnLeadCalendar,
+  assertCanSeeEventType,
+  assertCanCreateEventsOfType,
+  redactEventDetails
 } from '../utils/calendar.utils.js';
 import { IcsEvent } from '../utils/ics.utils.js';
 import {
@@ -167,7 +173,6 @@ export default class CalendarService {
     documents: boolean,
     description: boolean,
     onlyHeadsOrAbove: boolean,
-    onlyAdminsOrAbove: boolean,
     requiresConfirmation: boolean,
     sendSlackNotifications: boolean,
     takeAttendance: boolean
@@ -233,7 +238,6 @@ export default class CalendarService {
         documents,
         description,
         onlyHeadsOrAboveForEventCreation: onlyHeadsOrAbove,
-        onlyAdminsOrAboveForEventCreation: onlyAdminsOrAbove,
         requiresConfirmation,
         sendSlackNotifications,
         takeAttendance,
@@ -336,7 +340,8 @@ export default class CalendarService {
     if (!title.trim()) throw new HttpException(400, 'Title cannot be only whitespace');
     // Validate eventTypeId
     const foundEventType = await prisma.event_Type.findUnique({
-      where: { eventTypeId }
+      where: { eventTypeId },
+      include: { calendars: { select: { isLeadCalendar: true } } }
     });
     if (!foundEventType) throw new NotFoundException('Event Type', eventTypeId);
     if (foundEventType.dateDeleted) throw new DeletedException('Event Type', eventTypeId);
@@ -344,20 +349,7 @@ export default class CalendarService {
       throw new InvalidOrganizationException('Event Type');
     }
 
-    if (foundEventType.onlyAdminsOrAboveForEventCreation) {
-      const hasPermission = await userHasPermission(submitter.userId, organization.organizationId, isAdmin);
-      if (!hasPermission) {
-        throw new AccessDeniedAdminOnlyException('create events under this event type');
-      }
-    } else if (foundEventType.onlyHeadsOrAboveForEventCreation) {
-      const hasPermission = await userHasPermission(submitter.userId, organization.organizationId, isHead);
-
-      if (!hasPermission) {
-        throw new AccessDeniedException('Only admins and heads can create events under this event type');
-      }
-    } else if (!(await userHasPermission(submitter.userId, organization.organizationId, notGuest))) {
-      throw new AccessDeniedGuestException('create events');
-    }
+    await assertCanCreateEventsOfType(foundEventType, submitter, organization.organizationId, 'create events');
 
     // Validate event follows event type configuration
     validateEventTypeConfiguration(foundEventType, {
@@ -701,7 +693,8 @@ export default class CalendarService {
 
     const { eventTypeId } = foundEvent;
     const foundEventType = await prisma.event_Type.findUnique({
-      where: { eventTypeId }
+      where: { eventTypeId },
+      include: { calendars: { select: { isLeadCalendar: true } } }
     });
 
     if (!foundEventType) throw new NotFoundException('Event Type', eventTypeId);
@@ -713,10 +706,10 @@ export default class CalendarService {
       throw new HttpException(400, 'required members cannot be in optional members');
     }
 
-    if (foundEventType.onlyAdminsOrAboveForEventCreation) {
+    if (isOnLeadCalendar(foundEventType)) {
       const hasPermission = await userHasPermission(submitter.userId, organization.organizationId, isAdmin);
       if (!hasPermission) {
-        throw new AccessDeniedAdminOnlyException('edit this event');
+        throw new AccessDeniedAdminOnlyException('edit lead calendar events');
       }
     } else if (foundEventType.onlyHeadsOrAboveForEventCreation) {
       const hasPermission = await userHasPermission(submitter.userId, organization.organizationId, isHead);
@@ -1049,7 +1042,7 @@ export default class CalendarService {
       where: { eventId: scheduleSlot.eventId },
       select: {
         ...eventValidationSelect,
-        eventType: { select: { organizationId: true, onlyAdminsOrAboveForEventCreation: true } },
+        eventType: { select: { organizationId: true, calendars: { select: { isLeadCalendar: true } } } },
         eventId: true,
         userCreatedId: true,
         location: true,
@@ -1060,8 +1053,8 @@ export default class CalendarService {
 
     assertEventInOrganization(event, scheduleSlot.eventId, organization);
 
-    // Check permissions - admin-only event types need an admin, same as editEvent
-    const requiredRole = event.eventType.onlyAdminsOrAboveForEventCreation ? isAdmin : isHead;
+    // Check permissions - lead calendar events need an admin, same as editEvent
+    const requiredRole = isOnLeadCalendar(event.eventType) ? isAdmin : isHead;
     const hasPermission =
       (await userHasPermission(submitter.userId, organization.organizationId, requiredRole)) ||
       submitter.userId === event.userCreatedId;
@@ -2444,7 +2437,6 @@ export default class CalendarService {
     documents: boolean,
     description: boolean,
     onlyHeadsOrAbove: boolean,
-    onlyAdminsOrAbove: boolean,
     requiresConfirmation: boolean,
     sendSlackNotifications: boolean,
     takeAttendance: boolean
@@ -2510,7 +2502,6 @@ export default class CalendarService {
         documents,
         description,
         onlyHeadsOrAboveForEventCreation: onlyHeadsOrAbove,
-        onlyAdminsOrAboveForEventCreation: onlyAdminsOrAbove,
         requiresConfirmation,
         sendSlackNotifications,
         takeAttendance
@@ -2609,8 +2600,7 @@ export default class CalendarService {
    *
    * @param filters Filters for the events you want to get, which include member IDs, team IDs, event IDs, event type IDs, approval status, and date ranges
    * @param organization the organization the events are in
-   * @param submitter the user viewing the events; events on lead calendars are hidden unless they are leadership or above.
-   * Omit only for internal server calls (e.g. busy-time calculation) that never expose event details, so nothing is hidden.
+   * @param viewer the user viewing the events; events on lead calendars are hidden unless they are leadership or above
    *
    * @returns The all events that match all of the given filter arguments.
    *
@@ -2619,12 +2609,10 @@ export default class CalendarService {
   static async getCalendarViewEvents(
     filters: FilterArgs,
     organization: Organization,
-    submitter?: User
+    viewer: User
   ): Promise<CalendarEvent[]> {
     const { memberIds, teamIds, calendarIds, eventTypeIds, eventIds, approvalIds, startPeriod, endPeriod, statuses } =
       filters;
-    const canSeeLeadCalendars =
-      !submitter || (await userHasPermission(submitter.userId, organization.organizationId, isLeadership));
 
     // validate memberIds
     if (memberIds?.length) {
@@ -2664,16 +2652,12 @@ export default class CalendarService {
           organization: { organizationId: organization.organizationId },
           dateDeleted: null
         },
-        select: { calendarId: true, isLeadCalendar: true }
+        select: { calendarId: true }
       });
       if (foundcalendars.length !== calendarIds.length) {
         const missingIds = calendarIds.filter((id) => !foundcalendars.some((mem) => mem.calendarId === id));
         throw new NotFoundException('Calendar', missingIds.join(', '));
       }
-      const allowedCalendarIds = foundcalendars
-        .filter((calendar) => canSeeLeadCalendars || !calendar.isLeadCalendar)
-        .map((calendar) => calendar.calendarId);
-      calendarIds.splice(0, calendarIds.length, ...allowedCalendarIds);
     }
 
     // validate eventTypeIds
@@ -2742,15 +2726,10 @@ export default class CalendarService {
           }
         : undefined;
 
-    // hide events on lead calendars from users below leadership
-    const hideLeadCalendars: Prisma.EventWhereInput | undefined = canSeeLeadCalendars
-      ? undefined
-      : { eventType: { is: { NOT: { calendars: { some: { isLeadCalendar: true } } } } } };
-
     const events = await prisma.event.findMany({
       where: {
         dateDeleted: null,
-        eventType: { organizationId: organization.organizationId },
+        eventType: await visibleEventTypeWhere(viewer, organization.organizationId),
         eventId: eventIds?.length ? { in: eventIds } : undefined,
         eventTypeId: eventTypeIds?.length ? { in: eventTypeIds } : undefined,
         approvalRequiredFromUserId: approvalIds?.length ? { in: approvalIds } : undefined,
@@ -2758,8 +2737,7 @@ export default class CalendarService {
         AND: [
           ...(memberOrTeamFilter.length > 0 ? [{ OR: memberOrTeamFilter }] : []),
           eventInPeriodWhere(startPeriod, endPeriod),
-          ...(fromCalendar ? [fromCalendar] : []),
-          ...(hideLeadCalendars ? [hideLeadCalendars] : [])
+          ...(fromCalendar ? [fromCalendar] : [])
         ]
       },
       ...getCalendarEventQueryArgs(scheduleSlotOverlapWhere(startPeriod, endPeriod)),
@@ -2772,15 +2750,25 @@ export default class CalendarService {
   /**
    * Gets the events waiting on a conflict review in the organization, for the Review Bookings table
    *
+   * @param submitter the current user, who must be leadership or above
    * @param organization the organization the user is currently in
    * @param startPeriod when given, only events with a slot (or, if unscheduled, an initial date) on or after it
    * @returns the pending events; the Review Bookings table orders them
    */
-  static async getReviewBookingEvents(organization: Organization, startPeriod?: Date): Promise<CalendarEvent[]> {
+  static async getReviewBookingEvents(
+    submitter: User,
+    organization: Organization,
+    startPeriod?: Date
+  ): Promise<CalendarEvent[]> {
+    // matches the Review Bookings tab, which only leadership and above see
+    if (!(await userHasPermission(submitter.userId, organization.organizationId, isLeadership))) {
+      throw new AccessDeniedException('Only leadership and above can review bookings');
+    }
+
     const events = await prisma.event.findMany({
       where: {
         dateDeleted: null,
-        eventType: { organizationId: organization.organizationId },
+        eventType: await visibleEventTypeWhere(submitter, organization.organizationId),
         approved: Conflict_Status.PENDING,
         ...(startPeriod && eventInPeriodWhere(startPeriod))
       },
@@ -2849,8 +2837,6 @@ export default class CalendarService {
 
     if (!newMemberCalendar) return [];
 
-    const canSeeLeadCalendars = await userHasPermission(submitter.userId, organization.organizationId, isLeadership);
-
     const now = new Date();
     const futureSlotWhere = scheduleSlotOverlapWhere(now);
 
@@ -2858,10 +2844,8 @@ export default class CalendarService {
       where: {
         dateDeleted: null,
         eventType: {
-          organizationId: organization.organizationId,
-          calendars: { some: { calendarId: newMemberCalendar.calendarId } },
-          // hide event types that are also on a lead calendar from users below leadership
-          ...(canSeeLeadCalendars ? {} : { NOT: { calendars: { some: { isLeadCalendar: true } } } })
+          ...(await visibleEventTypeWhere(submitter, organization.organizationId)),
+          calendars: { some: { calendarId: newMemberCalendar.calendarId } }
         },
         // events still being scheduled have no slots yet, only the date they were requested for
         ...eventInPeriodWhere(now)
@@ -2918,17 +2902,22 @@ export default class CalendarService {
   }
 
   static async getAllCalendars(submitter: User, organization: Organization): Promise<Calendar[]> {
-    const canSeeLeadCalendar = await userHasPermission(submitter.userId, organization.organizationId, isLeadership);
+    const canSeeLeads = await canSeeLeadCalendars(submitter, organization.organizationId);
     const calendars = await prisma.calendar.findMany({
       where: {
         organizationId: organization.organizationId,
         dateDeleted: null,
-        ...(canSeeLeadCalendar ? {} : { isLeadCalendar: false })
+        ...(!canSeeLeads && { isLeadCalendar: false })
       },
       ...getCalendarQueryArgs(organization.organizationId)
     });
 
-    return calendars.map(calendarTransformer);
+    // an event type can be on a lead calendar and a regular one, so also drop lead types from the calendars kept
+    return calendars
+      .map((calendar) =>
+        canSeeLeads ? calendar : { ...calendar, eventTypes: calendar.eventTypes.filter((type) => !isOnLeadCalendar(type)) }
+      )
+      .map(calendarTransformer);
   }
 
   static async getAllMachinery(organization: Organization): Promise<Machinery[]> {
@@ -3015,11 +3004,13 @@ export default class CalendarService {
         shops: { select: { shopId: true, name: true } },
         machinery: { select: { machineryId: true, name: true } },
         workPackages: eventWorkPackageSelect,
-        documents: { where: { dateDeleted: null }, select: { documentId: true, googleFileId: true, name: true } }
+        documents: { where: { dateDeleted: null }, select: { documentId: true, googleFileId: true, name: true } },
+        eventType: { select: { organizationId: true, calendars: { select: { isLeadCalendar: true } } } }
       }
     });
 
     assertEventInOrganization(event, eventId, organization);
+    await assertCanSeeEventType(event.eventType, submitter, eventId, organization.organizationId);
 
     return eventDetailTransformer(event, await isUserOnEvent(submitter.userId, eventId));
   }
@@ -3033,10 +3024,11 @@ export default class CalendarService {
    * @returns one entry per event that still conflicts
    */
   static async getMyConflicts(submitter: User, organization: Organization): Promise<EventConflict[]> {
+    const canSeeLeads = await canSeeLeadCalendars(submitter, organization.organizationId);
     const events = await prisma.event.findMany({
       where: {
         dateDeleted: null,
-        eventType: { organizationId: organization.organizationId },
+        eventType: await visibleEventTypeWhere(submitter, organization.organizationId),
         OR: [
           { userCreatedId: submitter.userId, approved: { in: [Conflict_Status.PENDING, Conflict_Status.DENIED] } },
           { approvalRequiredFromUserId: submitter.userId, approved: Conflict_Status.PENDING }
@@ -3049,7 +3041,7 @@ export default class CalendarService {
     const conflicts: EventConflict[] = [];
     for (const event of events) {
       const transformedEvent = baseEventTransformer(event);
-      const { hasConflict, conflictingEvent, overlapStart } = await checkEventConflicts(
+      const { hasConflict, conflictingEvent, conflictingEventOnLeadCalendar, overlapStart } = await checkEventConflicts(
         transformedEvent.scheduledTimes,
         organization,
         transformedEvent.location,
@@ -3058,7 +3050,9 @@ export default class CalendarService {
       if (hasConflict && conflictingEvent && overlapStart) {
         conflicts.push({
           event: transformedEvent,
-          conflictingEvent,
+          // a lead event still blocks the booking, but a non-lead only learns when, where, and who to ask
+          conflictingEvent:
+            conflictingEventOnLeadCalendar && !canSeeLeads ? redactEventDetails(conflictingEvent) : conflictingEvent,
           overlapStart,
           // both can be true when the user's event conflicts with another of their own
           isCurrentUserCreator: event.userCreated.userId === submitter.userId,
@@ -3072,14 +3066,15 @@ export default class CalendarService {
   }
 
   /**
-   * Gets all event types in the database
+   * Gets all event types in the organization the user can see; types on a lead calendar are hidden below leadership
+   * @param submitter the current user
    * @param organization the organization the user is currently in
-   * @returns All of the event types
+   * @returns All of the event types the user can see
    */
-  static async getAllEventTypes(organization: Organization): Promise<EventType[]> {
+  static async getAllEventTypes(submitter: User, organization: Organization): Promise<EventType[]> {
     const eventTypes = await prisma.event_Type.findMany({
       where: {
-        organizationId: organization.organizationId,
+        ...(await visibleEventTypeWhere(submitter, organization.organizationId)),
         dateDeleted: null
       },
       ...getEventTypeQueryArgs(organization.organizationId)
@@ -3090,11 +3085,13 @@ export default class CalendarService {
   /**
    * Gets the next 25 event slots in one direction from a reference point (defaults to now), for the guest events page.
    * Pages are keyed on (startTime, scheduleSlotId) so slots sharing a start time are neither repeated nor skipped.
+   * @param submitter the current user
    * @param organization the org the user is currently in
    * @param direction 'future' pages forward from the reference point, 'past' pages backward
    * @param cursor the scheduleSlotId of the last slot of the previous page in this direction
    */
   static async getGuestEventFeed(
+    submitter: User,
     organization: Organization,
     direction: 'future' | 'past',
     cursor?: string
@@ -3110,7 +3107,7 @@ export default class CalendarService {
         event: {
           dateDeleted: null,
           status: Event_Status.SCHEDULED,
-          eventType: { organizationId: organization.organizationId }
+          eventType: await visibleEventTypeWhere(submitter, organization.organizationId)
         }
       },
       ...(cursor && { cursor: { scheduleSlotId: cursor }, skip: 1 }),
@@ -3178,8 +3175,6 @@ export default class CalendarService {
 
     if (!user) throw new NotFoundException('User', 'icsToken');
 
-    const canSeeLeadCalendars = await userHasPermission(user.userId, organizationId, isLeadership);
-
     const lookback = new Date();
     lookback.setMonth(lookback.getMonth() - 6);
     const slotWhere = scheduleSlotOverlapWhere(lookback);
@@ -3213,9 +3208,7 @@ export default class CalendarService {
       where: {
         dateDeleted: null,
         scheduledTimes: { some: slotWhere },
-        ...feedWhere,
-        // hide events on lead calendars from users below leadership
-        ...(canSeeLeadCalendars ? {} : { NOT: { eventType: { calendars: { some: { isLeadCalendar: true } } } } })
+        AND: [feedWhere, { eventType: await visibleEventTypeWhere(user, organizationId) }]
       },
       select: {
         ...getBaseEventQueryArgs(slotWhere).select,

@@ -23,7 +23,6 @@ export default class CalendarController {
         documents,
         description,
         onlyHeadsOrAbove,
-        onlyAdminsOrAbove,
         requiresConfirmation,
         sendSlackNotifications,
         takeAttendance
@@ -47,7 +46,6 @@ export default class CalendarController {
         documents,
         description,
         onlyHeadsOrAbove,
-        onlyAdminsOrAbove,
         requiresConfirmation,
         sendSlackNotifications,
         takeAttendance
@@ -228,7 +226,6 @@ export default class CalendarController {
         documents,
         description,
         onlyHeadsOrAbove,
-        onlyAdminsOrAbove,
         requiresConfirmation,
         sendSlackNotifications,
         takeAttendance
@@ -253,7 +250,6 @@ export default class CalendarController {
         documents,
         description,
         onlyHeadsOrAbove,
-        onlyAdminsOrAbove,
         requiresConfirmation,
         sendSlackNotifications,
         takeAttendance
@@ -615,6 +611,7 @@ export default class CalendarController {
     try {
       const { startPeriod } = req.query as Record<string, string | undefined>;
       const events = await CalendarService.getReviewBookingEvents(
+        req.currentUser,
         req.organization,
         startPeriod ? new Date(startPeriod) : undefined
       );
@@ -650,7 +647,7 @@ export default class CalendarController {
 
   static async getAllEventTypes(req: Request, res: Response, next: NextFunction) {
     try {
-      const eventTypes = await CalendarService.getAllEventTypes(req.organization);
+      const eventTypes = await CalendarService.getAllEventTypes(req.currentUser, req.organization);
       res.status(200).json(eventTypes);
     } catch (error: unknown) {
       next(error);
@@ -660,7 +657,7 @@ export default class CalendarController {
   static async getGuestEventFeed(req: Request, res: Response, next: NextFunction) {
     try {
       const { direction, cursor } = req.body;
-      const paginatedEvents = await CalendarService.getGuestEventFeed(req.organization, direction, cursor);
+      const paginatedEvents = await CalendarService.getGuestEventFeed(req.currentUser, req.organization, direction, cursor);
       res.status(200).json(paginatedEvents);
     } catch (error: unknown) {
       next(error);

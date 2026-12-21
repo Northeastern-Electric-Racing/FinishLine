@@ -1,7 +1,20 @@
 import { Prisma, Event_Type, Organization } from '@prisma/client';
-import { User, ScheduleSlotCreateArgs, EventDocumentCreateArgs, Document, ConflictStatus, BaseEvent } from 'shared';
 import {
+  User,
+  ScheduleSlotCreateArgs,
+  EventDocumentCreateArgs,
+  Document,
+  ConflictStatus,
+  BaseEvent,
+  isAdmin,
+  isHead,
+  isLeadership,
+  notGuest
+} from 'shared';
+import {
+  AccessDeniedAdminOnlyException,
   AccessDeniedException,
+  AccessDeniedGuestException,
   DeletedException,
   InvalidEventTypeConfigurationException,
   InvalidOrganizationException,
@@ -12,7 +25,7 @@ import { getBaseEventQueryArgs } from '../prisma-query-args/event.query-args.js'
 import { baseEventTransformer } from '../transformers/calendar.transformer.js';
 import { getDevNotificationChannelId, isSlackChannelMember } from './slack.utils.js';
 import { getBotChannels } from '../integrations/slack.js';
-import { getUserSlackId } from './users.utils.js';
+import { getUserSlackId, userHasPermission } from './users.utils.js';
 
 /**
  * A schedule slot that overlaps [start, end]. Each slot is checked on its own, so a recurring event whose first slot is
@@ -64,6 +77,106 @@ export function assertEventInOrganization<T extends { dateDeleted: Date | null; 
   if (event.dateDeleted) throw new DeletedException('Event', eventId);
   if (event.eventType.organizationId !== organization.organizationId) throw new InvalidOrganizationException('Event');
 }
+
+/**
+ * Event types on a lead calendar. Their events are only visible to leadership and above, and only admins and above can
+ * create or edit them. A type counts while it is linked to any lead calendar, deleted or not, so hiding fails closed.
+ */
+const onLeadCalendarWhere: Prisma.Event_TypeWhereInput = { calendars: { some: { isLeadCalendar: true } } };
+
+/**
+ * Whether the viewer can see events on lead calendars
+ *
+ * @param viewer the user reading the events, or null for public pages (bay dashboard TV) that have no user
+ * @param organizationId the organization the events are in
+ */
+export const canSeeLeadCalendars = async (viewer: Pick<User, 'userId'> | null, organizationId: string): Promise<boolean> =>
+  viewer !== null && (await userHasPermission(viewer.userId, organizationId, isLeadership));
+
+/**
+ * The event type filter every event and event type read goes through: the organization's event types, minus those on a
+ * lead calendar when the viewer can't see them. Use it as the `eventType` of an event where, or as an event type where.
+ *
+ * @param viewer the user reading the events, or null for public pages that have no user (always hides lead events)
+ * @param organizationId the organization the events are in
+ */
+export const visibleEventTypeWhere = async (
+  viewer: Pick<User, 'userId'> | null,
+  organizationId: string
+): Promise<Prisma.Event_TypeWhereInput> => ({
+  organizationId,
+  ...(!(await canSeeLeadCalendars(viewer, organizationId)) && { NOT: onLeadCalendarWhere })
+});
+
+/**
+ * Whether an event type is on a lead calendar
+ *
+ * @param eventType an event type with its calendars' isLeadCalendar selected
+ */
+export const isOnLeadCalendar = (eventType: { calendars: { isLeadCalendar: boolean }[] }): boolean =>
+  eventType.calendars.some((calendar) => calendar.isLeadCalendar);
+
+/**
+ * Throws unless the viewer can see events of this event type. Thrown as not found so a non-lead can't tell a lead
+ * event exists.
+ *
+ * @param eventType the event's type with its calendars' isLeadCalendar selected
+ * @param viewer the user reading the event
+ * @param eventId the event id, for the error
+ * @param organizationId the organization the event is in
+ */
+export const assertCanSeeEventType = async (
+  eventType: { calendars: { isLeadCalendar: boolean }[] },
+  viewer: User,
+  eventId: string,
+  organizationId: string
+): Promise<void> => {
+  if (isOnLeadCalendar(eventType) && !(await canSeeLeadCalendars(viewer, organizationId))) {
+    throw new NotFoundException('Event', eventId);
+  }
+};
+
+/**
+ * Throws unless the user can create or edit events of this event type: admins for types on a lead calendar, heads for
+ * head-only types, and any non-guest otherwise.
+ *
+ * @param eventType the event type with its calendars' isLeadCalendar selected
+ * @param user the user creating or editing the event
+ * @param organizationId the organization the event type is in
+ * @param action what the user is doing, for the error message
+ */
+export const assertCanCreateEventsOfType = async (
+  eventType: Pick<Event_Type, 'onlyHeadsOrAboveForEventCreation'> & { calendars: { isLeadCalendar: boolean }[] },
+  user: User,
+  organizationId: string,
+  action: string
+): Promise<void> => {
+  if (isOnLeadCalendar(eventType)) {
+    if (!(await userHasPermission(user.userId, organizationId, isAdmin))) {
+      throw new AccessDeniedAdminOnlyException(`${action} under a lead calendar event type`);
+    }
+  } else if (eventType.onlyHeadsOrAboveForEventCreation) {
+    if (!(await userHasPermission(user.userId, organizationId, isHead))) {
+      throw new AccessDeniedException(`Only admins and heads can ${action} under this event type`);
+    }
+  } else if (!(await userHasPermission(user.userId, organizationId, notGuest))) {
+    throw new AccessDeniedGuestException(action);
+  }
+};
+
+/**
+ * Hides the details of an event the viewer can't see but still needs to know about, such as a lead event their booking
+ * conflicts with. The times, location, and creator stay so they know when, where, and who to ask.
+ */
+export const redactEventDetails = (event: BaseEvent): BaseEvent => ({
+  ...event,
+  title: 'Leadership Event',
+  zoomLink: undefined,
+  description: undefined,
+  questionDocumentLink: undefined,
+  notificationChannelIds: [],
+  teamType: undefined
+});
 
 export const isUserOnEvent = async (userId: string, eventId: string): Promise<boolean> => {
   const count = await prisma.event.count({ where: { eventId, ...eventsUserIsOnWhere(userId) } });
@@ -157,14 +270,20 @@ export function validateEventTypeConfiguration(
  * @param location The location to check
  * @param organization The organization
  * @param eventId The event ID to exclude from conflict check (for edits)
- * @returns An object with hasConflict boolean and the conflicting event (if any)
+ * @returns An object with hasConflict boolean and the conflicting event (if any). conflictingEventOnLeadCalendar says
+ * whether that event is on a lead calendar, so callers showing it to a non-lead can redact it (see redactEventDetails)
  */
 export async function checkEventConflicts(
   scheduleSlots: ScheduleSlotCreateArgs[],
   organization: Organization,
   location?: string,
   eventId?: string
-): Promise<{ hasConflict: boolean; conflictingEvent?: BaseEvent; overlapStart?: Date }> {
+): Promise<{
+  hasConflict: boolean;
+  conflictingEvent?: BaseEvent;
+  conflictingEventOnLeadCalendar?: boolean;
+  overlapStart?: Date;
+}> {
   // No conflict if there's no location
   if (!location) {
     return { hasConflict: false };
@@ -204,7 +323,10 @@ export async function checkEventConflicts(
       },
       scheduledTimes: buildScheduledTimesOverlap(minStart ?? undefined, maxEnd ?? undefined)
     },
-    ...getBaseEventQueryArgs()
+    select: {
+      ...getBaseEventQueryArgs().select,
+      eventType: { select: { calendars: { select: { isLeadCalendar: true } } } }
+    }
   });
 
   // Check each new schedule slot against existing event slots
@@ -227,6 +349,7 @@ export async function checkEventConflicts(
             return {
               hasConflict: true,
               conflictingEvent: baseEventTransformer(event),
+              conflictingEventOnLeadCalendar: isOnLeadCalendar(event.eventType),
               overlapStart: existingSlot.startTime
             };
           }
@@ -247,6 +370,7 @@ export async function checkEventConflicts(
             return {
               hasConflict: true,
               conflictingEvent: baseEventTransformer(event),
+              conflictingEventOnLeadCalendar: isOnLeadCalendar(event.eventType),
               overlapStart: existingSlot.startTime
             };
           }
@@ -264,6 +388,7 @@ export async function checkEventConflicts(
             return {
               hasConflict: true,
               conflictingEvent: baseEventTransformer(event),
+              conflictingEventOnLeadCalendar: isOnLeadCalendar(event.eventType),
               overlapStart: existingSlot.startTime
             };
           }

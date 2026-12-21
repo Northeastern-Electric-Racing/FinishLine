@@ -14,7 +14,9 @@ import {
   supermanAdmin,
   theVisitorGuest,
   alfred,
-  greenlanternHead
+  greenlanternHead,
+  aquamanLeadership,
+  robinMember
 } from '../test-data/users.test-data';
 import { createTestOrganization, createTestUser, resetUsers } from '../test-utils';
 import prisma from '../../src/prisma/prisma';
@@ -90,7 +92,6 @@ describe('Calendar Tests', () => {
       true, // documents
       true, // description
       true, // onlyHeadsOrAbove
-      false, // onlyAdminsOrAbove
       false, // requiresConfirmation - changed to false so tests don't need initialDateScheduled
       true, // sendSlackNotifications
       false // takeAttendance
@@ -286,7 +287,6 @@ describe('Calendar Tests', () => {
             true,
             false,
             false,
-            false,
             false
           )
       ).rejects.toThrow(new AccessDeniedAdminOnlyException('create event type'));
@@ -311,7 +311,6 @@ describe('Calendar Tests', () => {
         false,
         false,
         true,
-        false,
         false,
         false,
         false
@@ -356,7 +355,6 @@ describe('Calendar Tests', () => {
           false,
           false,
           true,
-          false,
           false,
           false,
           true // takeAttendance
@@ -724,7 +722,6 @@ describe('Calendar Tests', () => {
         true,
         true,
         false,
-        false,
         false
       );
     });
@@ -738,7 +735,6 @@ describe('Calendar Tests', () => {
           [calendar.calendarId],
           organization,
           'Initial Event Type',
-          false,
           false,
           false,
           false,
@@ -783,7 +779,6 @@ describe('Calendar Tests', () => {
           true,
           true,
           true,
-          false,
           false
         )
       ).rejects.toThrow(new NotFoundException('Calendar', invalidCalendarId));
@@ -832,7 +827,6 @@ describe('Calendar Tests', () => {
           false,
           false,
           false,
-          false,
           false
         )
       ).rejects.toThrow(new InvalidOrganizationException('Calendar'));
@@ -853,7 +847,6 @@ describe('Calendar Tests', () => {
           false,
           false,
           true,
-          false,
           false,
           false,
           false,
@@ -886,7 +879,6 @@ describe('Calendar Tests', () => {
         true,
         false,
         true,
-        false,
         false,
         false,
         false,
@@ -936,7 +928,6 @@ describe('Calendar Tests', () => {
           false,
           true,
           true,
-          false,
           false,
           true // takeAttendance
         )
@@ -1460,7 +1451,8 @@ describe('Calendar Tests', () => {
           endPeriod: new Date('2027-11-01T09:00:00Z'),
           memberIds: [member.userId]
         },
-        organization
+        organization,
+        adminUser
       );
       expect(result).toHaveLength(2);
       expect(result.map((e) => e.eventId)).toEqual([event1.eventId, event2.eventId]);
@@ -1555,7 +1547,8 @@ describe('Calendar Tests', () => {
           endPeriod: new Date('2025-11-01T09:00:00Z'),
           memberIds: [member.userId]
         },
-        organization
+        organization,
+        adminUser
       );
       expect(result).toHaveLength(2);
       expect(result.map((e) => e.eventId)).toEqual([event1.eventId, event2.eventId]);
@@ -1651,7 +1644,8 @@ describe('Calendar Tests', () => {
           endPeriod: new Date('2027-11-01T09:00:00Z'),
           memberIds: [member.userId]
         },
-        organization
+        organization,
+        adminUser
       );
       expect(result).toHaveLength(1);
       expect(result[0].eventId).toBe(event1.eventId);
@@ -1666,7 +1660,8 @@ describe('Calendar Tests', () => {
           endPeriod: new Date('2027-11-01T09:00:00Z'),
           memberIds: ['fakeId']
         },
-        organization
+        organization,
+        adminUser
       )
     ).rejects.toThrow(new NotFoundException('User', 'fakeId'));
   });
@@ -1679,7 +1674,8 @@ describe('Calendar Tests', () => {
           endPeriod: new Date('2027-11-01T09:00:00Z'),
           eventTypeIds: ['fakeId']
         },
-        organization
+        organization,
+        adminUser
       )
     ).rejects.toThrow(new NotFoundException('Event Type', 'fakeId'));
   });
@@ -1688,7 +1684,8 @@ describe('Calendar Tests', () => {
     await expect(
       CalendarService.getCalendarViewEvents(
         { startPeriod: new Date('2020-10-01T09:00:00Z'), endPeriod: new Date('2027-11-01T09:00:00Z'), eventIds: ['fakeId'] },
-        organization
+        organization,
+        adminUser
       )
     ).rejects.toThrow(new NotFoundException('Event', 'fakeId'));
   });
@@ -1701,7 +1698,8 @@ describe('Calendar Tests', () => {
           endPeriod: new Date('2027-11-01T09:00:00Z'),
           calendarIds: ['fakeId']
         },
-        organization
+        organization,
+        adminUser
       )
     ).rejects.toThrow(new NotFoundException('Calendar', 'fakeId'));
   });
@@ -1710,7 +1708,8 @@ describe('Calendar Tests', () => {
     await expect(
       CalendarService.getCalendarViewEvents(
         { startPeriod: new Date('2020-10-01T09:00:00Z'), endPeriod: new Date('2027-11-01T09:00:00Z'), teamIds: ['fakeId'] },
-        organization
+        organization,
+        adminUser
       )
     ).rejects.toThrow(new NotFoundException('Team', 'fakeId'));
   });
@@ -2153,7 +2152,6 @@ describe('Calendar Tests', () => {
         false,
         true,
         false,
-        false,
         false
       );
     });
@@ -2213,7 +2211,6 @@ describe('Calendar Tests', () => {
         false,
         false,
         true,
-        false,
         false,
         false
       );
@@ -2809,6 +2806,138 @@ describe('Calendar Tests', () => {
         data: { confirmedMembers: { connect: { userId: member.userId } } }
       });
       await expect(CalendarService.remindUnconfirmed(event.eventId, adminUser, organization)).resolves.toBeUndefined();
+    });
+  });
+
+  describe('Lead calendar', () => {
+    let leadType: EventType;
+    let leadEventId: string;
+    let member: User;
+    let leadership: User;
+    const slots = [
+      { startTime: new Date('2026-10-13T09:00:00Z'), endTime: new Date('2026-10-13T10:00:00Z'), allDay: false }
+    ];
+    const period = { startPeriod: new Date('2026-10-01T00:00:00Z'), endPeriod: new Date('2026-11-01T00:00:00Z') };
+
+    // every field off but location and description, so events only need a title, slots, and a location
+    const createType = (name: string, calendarIds: string[]) =>
+      CalendarService.createEventType(
+        adminUser,
+        name,
+        calendarIds,
+        organization,
+        false, // requiredMembers
+        false, // optionalMembers
+        false, // teams
+        false, // teamType
+        true, // location
+        false, // zoomLink
+        false, // shop
+        false, // machinery
+        false, // workPackage
+        false, // questionDocument
+        false, // documents
+        true, // description
+        false, // onlyHeadsOrAbove
+        false, // requiresConfirmation
+        false, // sendSlackNotifications
+        false // takeAttendance
+      );
+
+    const createEventOfType = (submitter: User, typeId: string) =>
+      CalendarService.createEvent(
+        submitter,
+        'Leads Sync',
+        typeId,
+        organization,
+        [],
+        [],
+        [],
+        [],
+        [],
+        [],
+        slots,
+        undefined, // initialDateScheduled
+        [], // notificationChannelIds
+        undefined, // teamTypeId
+        undefined, // questionDocumentLink
+        'Bay',
+        undefined, // zoomLink
+        'Secret plans'
+      );
+
+    beforeEach(async () => {
+      member = await createTestUser(robinMember, orgId);
+      leadership = await createTestUser(aquamanLeadership, orgId);
+      const leadCalendar = await prisma.calendar.create({
+        data: {
+          name: 'Lead',
+          description: 'Leads only',
+          colorHexCode: '#607d8b',
+          isLeadCalendar: true,
+          userCreatedId: adminUser.userId,
+          organizationId: orgId
+        }
+      });
+      leadType = await createType('Lead Meeting', [leadCalendar.calendarId]);
+      ({ eventId: leadEventId } = await createEventOfType(adminUser, leadType.eventTypeId));
+    });
+
+    it('derives isOnLeadCalendar from the calendars', async () => {
+      expect(leadType.isOnLeadCalendar).toBe(true);
+      expect(eventType.isOnLeadCalendar).toBe(false);
+    });
+
+    it('hides lead events from members in the calendar view and shows them to leadership', async () => {
+      const memberEvents = await CalendarService.getCalendarViewEvents(period, organization, member);
+      expect(memberEvents.map((event) => event.eventId)).not.toContain(leadEventId);
+
+      const leadershipEvents = await CalendarService.getCalendarViewEvents(period, organization, leadership);
+      expect(leadershipEvents.map((event) => event.eventId)).toContain(leadEventId);
+    });
+
+    it('does not let a member fetch a lead event by id', async () => {
+      await expect(CalendarService.getSingleEvent(member, leadEventId, organization)).rejects.toThrow(
+        new NotFoundException('Event', leadEventId)
+      );
+      await expect(CalendarService.getSingleEvent(leadership, leadEventId, organization)).resolves.toBeTruthy();
+    });
+
+    it('hides lead event types and calendars from members', async () => {
+      const memberTypes = await CalendarService.getAllEventTypes(member, organization);
+      expect(memberTypes.map((type) => type.eventTypeId)).not.toContain(leadType.eventTypeId);
+      const memberCalendars = await CalendarService.getAllCalendars(member, organization);
+      expect(memberCalendars.some((cal) => cal.isLeadCalendar)).toBe(false);
+
+      const leadershipTypes = await CalendarService.getAllEventTypes(leadership, organization);
+      expect(leadershipTypes.map((type) => type.eventTypeId)).toContain(leadType.eventTypeId);
+    });
+
+    it('only lets admins create lead events', async () => {
+      await expect(createEventOfType(member, leadType.eventTypeId)).rejects.toThrow(AccessDeniedAdminOnlyException);
+      await expect(createEventOfType(leadership, leadType.eventTypeId)).rejects.toThrow(AccessDeniedAdminOnlyException);
+    });
+
+    it('hides lead events from the guest feed for members', async () => {
+      await prisma.event.update({ where: { eventId: leadEventId }, data: { status: Event_Status.SCHEDULED } });
+      const { instances } = await CalendarService.getGuestEventFeed(member, organization, 'past');
+      expect(instances.map((instance) => instance.eventId)).not.toContain(leadEventId);
+    });
+
+    it('only lets leadership see review bookings', async () => {
+      await expect(CalendarService.getReviewBookingEvents(member, organization)).rejects.toThrow(AccessDeniedException);
+      await expect(CalendarService.getReviewBookingEvents(leadership, organization)).resolves.toBeDefined();
+    });
+
+    it('redacts a conflicting lead event for a member', async () => {
+      const openType = await createType('Open Meeting', [calendar.calendarId]);
+      await createEventOfType(member, openType.eventTypeId);
+
+      const conflicts = await CalendarService.getMyConflicts(member, organization);
+      expect(conflicts).toHaveLength(1);
+      expect(conflicts[0].conflictingEvent.eventId).toBe(leadEventId);
+      expect(conflicts[0].conflictingEvent.title).toBe('Leadership Event');
+      expect(conflicts[0].conflictingEvent.description).toBeUndefined();
     });
   });
 });

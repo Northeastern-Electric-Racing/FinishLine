@@ -480,7 +480,6 @@ type EventTypeConfig = {
   documents: boolean;
   description: boolean;
   onlyHeadsOrAboveForEventCreation: boolean;
-  onlyAdminsOrAboveForEventCreation: boolean;
   requiresConfirmation: boolean;
   sendSlackNotifications: boolean;
   takeAttendance: boolean;
@@ -503,7 +502,6 @@ export const eventTypeConfigs: EventTypeConfig[] = [
     documents: false,
     description: false,
     onlyHeadsOrAboveForEventCreation: false,
-    onlyAdminsOrAboveForEventCreation: false,
     requiresConfirmation: false,
     sendSlackNotifications: false,
     takeAttendance: false
@@ -524,7 +522,6 @@ export const eventTypeConfigs: EventTypeConfig[] = [
     documents: true,
     description: true,
     onlyHeadsOrAboveForEventCreation: false,
-    onlyAdminsOrAboveForEventCreation: false,
     requiresConfirmation: false,
     sendSlackNotifications: true,
     takeAttendance: false
@@ -545,7 +542,6 @@ export const eventTypeConfigs: EventTypeConfig[] = [
     documents: true,
     description: true,
     onlyHeadsOrAboveForEventCreation: true,
-    onlyAdminsOrAboveForEventCreation: false,
     requiresConfirmation: true,
     sendSlackNotifications: true,
     takeAttendance: false
@@ -566,7 +562,6 @@ export const eventTypeConfigs: EventTypeConfig[] = [
     documents: true,
     description: true,
     onlyHeadsOrAboveForEventCreation: true,
-    onlyAdminsOrAboveForEventCreation: false,
     requiresConfirmation: true,
     sendSlackNotifications: true,
     takeAttendance: false
@@ -587,7 +582,6 @@ export const eventTypeConfigs: EventTypeConfig[] = [
     documents: false,
     description: true,
     onlyHeadsOrAboveForEventCreation: false,
-    onlyAdminsOrAboveForEventCreation: false,
     requiresConfirmation: true,
     sendSlackNotifications: true,
     takeAttendance: false
@@ -608,7 +602,6 @@ export const eventTypeConfigs: EventTypeConfig[] = [
     documents: false,
     description: true,
     onlyHeadsOrAboveForEventCreation: false,
-    onlyAdminsOrAboveForEventCreation: false,
     requiresConfirmation: false,
     sendSlackNotifications: true,
     takeAttendance: false
@@ -629,7 +622,6 @@ export const eventTypeConfigs: EventTypeConfig[] = [
     documents: false,
     description: true,
     onlyHeadsOrAboveForEventCreation: false,
-    onlyAdminsOrAboveForEventCreation: false,
     requiresConfirmation: false,
     sendSlackNotifications: true,
     takeAttendance: false
@@ -650,7 +642,6 @@ export const eventTypeConfigs: EventTypeConfig[] = [
     documents: true,
     description: true,
     onlyHeadsOrAboveForEventCreation: false,
-    onlyAdminsOrAboveForEventCreation: false,
     requiresConfirmation: false,
     sendSlackNotifications: true,
     takeAttendance: false
@@ -671,7 +662,6 @@ export const eventTypeConfigs: EventTypeConfig[] = [
     documents: true,
     description: true,
     onlyHeadsOrAboveForEventCreation: false,
-    onlyAdminsOrAboveForEventCreation: true,
     requiresConfirmation: false,
     sendSlackNotifications: true,
     takeAttendance: false
@@ -692,7 +682,6 @@ export const eventTypeConfigs: EventTypeConfig[] = [
     documents: false,
     description: true,
     onlyHeadsOrAboveForEventCreation: false,
-    onlyAdminsOrAboveForEventCreation: false,
     requiresConfirmation: false,
     sendSlackNotifications: false,
     takeAttendance: false
@@ -726,7 +715,6 @@ export const eventTypeCreateInput = (
   documents: config.documents,
   description: config.description,
   onlyHeadsOrAboveForEventCreation: config.onlyHeadsOrAboveForEventCreation,
-  onlyAdminsOrAboveForEventCreation: config.onlyAdminsOrAboveForEventCreation,
   requiresConfirmation: config.requiresConfirmation,
   sendSlackNotifications: config.sendSlackNotifications,
   takeAttendance: config.takeAttendance,
