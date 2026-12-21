@@ -75,6 +75,8 @@ interface WorkPackageFormViewProps {
   breadcrumbs: { name: string; route: string }[];
   // editing a declined change request: always goes through the why step and resubmits it
   isResubmit?: boolean;
+  // when resubmitting, whether the declined proposal said the timeline changed because of an unmarked blocker
+  defaultTimelineChangeFromUnmarkedBlocker?: boolean;
 }
 
 export interface WorkPackageFormViewPayload {
@@ -97,7 +99,8 @@ const WorkPackageFormView: React.FC<WorkPackageFormViewProps> = ({
   blockedByOptions,
   schema,
   breadcrumbs,
-  isResubmit = false
+  isResubmit = false,
+  defaultTimelineChangeFromUnmarkedBlocker = false
 }) => {
   const query = useQuery();
   const toast = useToast();
@@ -176,7 +179,8 @@ const WorkPackageFormView: React.FC<WorkPackageFormViewProps> = ({
         ? { why: 'Decided to extend timeline after design review' }
         : query.get('createWP')
           ? { why: 'Creating a Work Package on this Project' }
-          : { why: '', timelineChangeFromUnmarkedBlocker: false }
+          : // when resubmitting, the checkbox starts from what the declined proposal said
+            { why: '', timelineChangeFromUnmarkedBlocker: defaultTimelineChangeFromUnmarkedBlocker }
   });
 
   useEffect(() => {

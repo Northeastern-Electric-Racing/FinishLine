@@ -80,7 +80,14 @@ const ChangeRequestActionMenu: React.FC<ChangeRequestActionMenuProps> = ({
   const { wbsNum } = changeRequest;
   const { workPackageProposedChanges, projectProposedChanges } = changeRequest as StandardChangeRequest;
   const editsExistingWorkPackage = !!wbsNum && isWorkPackageWbs(wbsNum) && !!workPackageProposedChanges;
-  const editsExistingProject = !!wbsNum && isProjectWbs(wbsNum) && wbsNum.projectNumber !== 0 && !!projectProposedChanges;
+  // the project edit form can't show or keep work packages proposed along with a project's changes, so a CR that
+  // proposes any can't be reopened in it without losing them
+  const editsExistingProject =
+    !!wbsNum &&
+    isProjectWbs(wbsNum) &&
+    wbsNum.projectNumber !== 0 &&
+    !!projectProposedChanges &&
+    projectProposedChanges.workPackageProposedChanges.length === 0;
   const isUserAllowedToResubmit =
     changeRequest.submitter.userId === currentUser.userId &&
     changeRequest.type === ChangeRequestType.Standard &&

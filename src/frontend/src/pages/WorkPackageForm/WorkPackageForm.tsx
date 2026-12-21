@@ -104,14 +104,15 @@ const WorkPackageForm: React.FC<WorkPackageFormProps> = ({
     return { id: wbsPipe(workPackage.wbsNum), label: `${wbsPipe(workPackage.wbsNum)} - ${workPackage.name}` };
   };
 
-  // the lead and manager also start from what the declined change request proposed
+  // when resubmitting, the lead and manager are exactly what the declined change request proposed, including a lead or
+  // manager it cleared, rather than falling back to the work package's current ones
   const wbsElement =
     isEdit && workPackage
       ? proposedChanges
         ? {
             ...workPackage,
-            lead: proposedChanges.lead ?? workPackage.lead,
-            manager: proposedChanges.manager ?? workPackage.manager
+            lead: proposedChanges.lead,
+            manager: proposedChanges.manager
           }
         : workPackage
       : project;
@@ -157,6 +158,7 @@ const WorkPackageForm: React.FC<WorkPackageFormProps> = ({
       schema={schema}
       breadcrumbs={breadcrumbs}
       isResubmit={!!resubmitCrId}
+      defaultTimelineChangeFromUnmarkedBlocker={proposedChanges?.timelineChangeFromUnmarkedBlocker}
     />
   );
 };

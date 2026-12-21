@@ -25,9 +25,10 @@ const EditWorkPackageForm: React.FC<EditWorkPackageFormProps> = ({ wbsNum, workP
   const { mutateAsync: editWorkPackage, isLoading } = useEditWorkPackage(wbsNum);
   const { mutateAsync: createWorkPackageScopeCR, isLoading: createStandardChangeRequestIsLoading } =
     useCreateStandardChangeRequest();
-  const { mutateAsync: resubmitChangeRequest, isLoading: resubmitIsLoading } = useResubmitChangeRequest(resubmitCrId ?? '');
+  // the form stays mounted while resubmitting, so a failed resubmit keeps the edits and the why text for a retry
+  const { mutateAsync: resubmitChangeRequest } = useResubmitChangeRequest(resubmitCrId ?? '');
 
-  if (isLoading || createStandardChangeRequestIsLoading || resubmitIsLoading) return <LoadingIndicator />;
+  if (isLoading || createStandardChangeRequestIsLoading) return <LoadingIndicator />;
 
   const schema = yup.object().shape({
     name: yup.string().required('Name is required!'),

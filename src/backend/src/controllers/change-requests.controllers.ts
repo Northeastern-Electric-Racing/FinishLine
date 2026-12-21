@@ -3,6 +3,22 @@ import ChangeRequestsService from '../services/change-requests.services.js';
 import { validateWBS, WbsNumber } from 'shared';
 import { broadcastBayDashboardUpdate } from '../utils/bay-dashboard-events.utils.js';
 
+/**
+ * The forms send 'NONE' for a work package with no stage, which the database doesn't have, so it's stored as null.
+ * Covers a work package's proposed changes and the work packages nested in a project's proposed changes
+ * @param workPackageProposedChanges the work package's proposed changes, if any
+ * @param projectProposedChanges the project's proposed changes, if any
+ */
+const normalizeProposedStages = (
+  workPackageProposedChanges?: { stage?: string | null },
+  projectProposedChanges?: { workPackageProposedChanges?: { stage?: string | null }[] }
+) => {
+  const proposals = [workPackageProposedChanges, ...(projectProposedChanges?.workPackageProposedChanges ?? [])];
+  proposals.forEach((proposal) => {
+    if (proposal && proposal.stage === 'NONE') proposal.stage = null;
+  });
+};
+
 export default class ChangeRequestsController {
   static async getChangeRequestByID(req: Request, res: Response, next: NextFunction) {
     try {
@@ -84,13 +100,15 @@ export default class ChangeRequestsController {
 
   static async reviewChangeRequest(req: Request, res: Response, next: NextFunction) {
     try {
-      const { crId, reviewNotes, accepted } = req.body;
+      // dateSubmitted is the version of the change request the reviewer was looking at
+      const { crId, reviewNotes, accepted, dateSubmitted } = req.body;
       const id = await ChangeRequestsService.reviewChangeRequest(
         req.currentUser,
         crId,
         accepted,
         req.organization,
-        reviewNotes
+        reviewNotes,
+        dateSubmitted ? new Date(dateSubmitted) : undefined
       );
       broadcastBayDashboardUpdate(req.organization.slug);
 
@@ -158,9 +176,7 @@ export default class ChangeRequestsController {
   static async createStandardChangeRequest(req: Request, res: Response, next: NextFunction) {
     try {
       const { wbsNum, why, requestedReviewerId, projectProposedChanges, workPackageProposedChanges } = req.body;
-      if (workPackageProposedChanges && workPackageProposedChanges.stage === 'NONE') {
-        workPackageProposedChanges.stage = null;
-      }
+      normalizeProposedStages(workPackageProposedChanges, projectProposedChanges);
 
       const createdCR = await ChangeRequestsService.createStandardChangeRequest(
         req.currentUser,
@@ -206,9 +222,7 @@ export default class ChangeRequestsController {
     try {
       const { crId } = req.params as Record<string, string>;
       const { why, projectProposedChanges, workPackageProposedChanges } = req.body;
-      if (workPackageProposedChanges && workPackageProposedChanges.stage === 'NONE') {
-        workPackageProposedChanges.stage = null;
-      }
+      normalizeProposedStages(workPackageProposedChanges, projectProposedChanges);
 
       await ChangeRequestsService.resubmitChangeRequest(
         req.currentUser,

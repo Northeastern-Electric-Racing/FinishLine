@@ -847,7 +847,7 @@ export const sendStandardCRCreatedNotification = async (
           text: { type: 'plain_text', text: 'Approve Change Request' },
           style: 'primary',
           action_id: 'approve_cr',
-          value: JSON.stringify({ crId: cr.crId, organizationId: cr.organizationId })
+          value: JSON.stringify({ crId: cr.crId, organizationId: cr.organizationId, dateSubmitted: cr.dateSubmitted })
         }
       ]
     }

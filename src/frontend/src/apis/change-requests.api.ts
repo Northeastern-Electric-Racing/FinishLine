@@ -60,13 +60,22 @@ export const getSingleChangeRequest = (id: string) => {
  * @param crId The ID of the change request being reviewed.
  * @param accepted Is the change request being accepted?
  * @param reviewNotes The notes attached to reviewing the change request.
+ * @param dateSubmitted When the version of the change request being reviewed was submitted, so the review is rejected
+ * if it was resubmitted since
  */
-export const reviewChangeRequest = (reviewerId: string, crId: string, accepted: boolean, reviewNotes?: string) => {
+export const reviewChangeRequest = (
+  reviewerId: string,
+  crId: string,
+  accepted: boolean,
+  reviewNotes?: string,
+  dateSubmitted?: Date
+) => {
   return axios.post<{ message: string }>(apiUrls.changeRequestsReview(), {
     reviewerId,
     crId,
     accepted,
-    reviewNotes
+    reviewNotes,
+    dateSubmitted: dateSubmitted?.toISOString()
   });
 };
 

@@ -2,6 +2,7 @@ import {
   ActivationChangeRequest,
   BudgetChangeRequest,
   ChangeRequest,
+  formatDateOnly,
   isAdmin,
   isGuest,
   isLeadership,
@@ -274,12 +275,24 @@ export default class ChangeRequestsService {
     return changeRequests.map(changeRequestManyTransformer);
   }
 
+  /**
+   * Reviews a change request: saves the review as its current review and, if it's accepted, applies its changes
+   * @param reviewer the user reviewing it
+   * @param crId the change request to review
+   * @param accepted whether it's accepted
+   * @param organization the organization the user is currently in
+   * @param reviewNotes the reviewer's notes, if any
+   * @param seenDateSubmitted when the version the reviewer was looking at was submitted. A resubmit moves dateSubmitted
+   * forward, so if it no longer matches, the reviewer would be approving proposed changes they haven't seen
+   * @returns the id of the reviewed change request
+   */
   static async reviewChangeRequest(
     reviewer: User,
     crId: string,
     accepted: boolean,
     organization: Organization,
-    reviewNotes?: string
+    reviewNotes?: string,
+    seenDateSubmitted?: Date
   ): Promise<string> {
     const foundCR = await prisma.change_Request.findUnique({
       where: { crId },
@@ -310,6 +323,19 @@ export default class ChangeRequestsService {
     // the review is saved first so validateChangeRequestAccepted, reading through tx, sees the CR as accepted
     const { updated, timelineChange } = await prisma.$transaction(
       async (tx) => {
+        // read again inside the transaction, so a resubmit that landed after the reviewer loaded the page is caught
+        if (seenDateSubmitted) {
+          const { dateSubmitted } = await tx.change_Request.findUniqueOrThrow({
+            where: { crId },
+            select: { dateSubmitted: true }
+          });
+          if (dateSubmitted.getTime() !== seenDateSubmitted.getTime())
+            throw new HttpException(
+              409,
+              'This change request was edited and resubmitted while you were reviewing it. Reload the page to see the new version before reviewing.'
+            );
+        }
+
         // every review is kept as its own row and becomes the CR's current review
         await createCurrentChangeRequestReview(
           {
@@ -509,15 +535,16 @@ export default class ChangeRequestsService {
     if (!activationChangeRequest) throw new HttpException(400, 'No activation change request found!');
 
     const workPackage = foundCR.wbsElement?.workPackage;
-    // copied before shouldChangeStartDate below, whose setHours calls change these dates in place
-    const oldStartDate = workPackage ? new Date(workPackage.startDate) : undefined;
-    const newStartDate = new Date(activationChangeRequest.startDate);
+    // the start date is a calendar date, so it's compared and saved as that day at UTC midnight, the same on any server
+    // timezone. the dates read in aren't changed, so the save, the change log and the notification all agree
+    const proposedStartDate = activationChangeRequest.startDate;
+    const newStartDate = new Date(
+      Date.UTC(proposedStartDate.getUTCFullYear(), proposedStartDate.getUTCMonth(), proposedStartDate.getUTCDate())
+    );
 
     const shouldUpdateProjLead = activationChangeRequest.leadId !== foundCR.wbsElement?.leadId;
     const shouldUpdateProjManager = activationChangeRequest.managerId !== foundCR.wbsElement?.managerId;
-    const shouldChangeStartDate =
-      activationChangeRequest.startDate.setHours(0, 0, 0, 0) !==
-      foundCR.wbsElement?.workPackage?.startDate.setHours(0, 0, 0, 0);
+    const shouldChangeStartDate = !workPackage || !isSameDayUTC(newStartDate, workPackage.startDate);
     const changes = [];
 
     if (shouldUpdateProjLead) {
@@ -549,8 +576,8 @@ export default class ChangeRequestsService {
         wbsElementId: foundCR.wbsElementId,
         detail: buildChangeDetail(
           'Start Date',
-          foundCR.wbsElement?.workPackage?.startDate.toLocaleDateString() || 'null',
-          activationChangeRequest.startDate.toLocaleDateString()
+          workPackage ? formatDateOnly(workPackage.startDate) : 'null',
+          formatDateOnly(newStartDate)
         )
       });
     }
@@ -569,15 +596,15 @@ export default class ChangeRequestsService {
       data: {
         leadId: activationChangeRequest.leadId,
         managerId: activationChangeRequest.managerId,
-        workPackage: { update: { startDate: activationChangeRequest.startDate } },
+        workPackage: { update: { startDate: newStartDate } },
         status: WBS_Element_Status.ACTIVE
       }
     });
 
-    if (!workPackage || !oldStartDate) return undefined;
+    if (!workPackage) return undefined;
     return ChangeRequestsService.timelineChangeOf(
       foundCR,
-      oldStartDate,
+      workPackage.startDate,
       workPackage.duration,
       newStartDate,
       workPackage.duration
@@ -1247,6 +1274,11 @@ export default class ChangeRequestsService {
         carNumber: proposedCarNumber
       } = projectProposedChanges;
 
+      // approval creates the project and its new work packages on the change request's car (the car itself for a new
+      // project, the project's car otherwise), so nested blockers are checked against that car
+      if (proposedCarNumber !== undefined && proposedCarNumber !== carNumber)
+        throw new HttpException(400, "The proposed car doesn't match the car this change request is on");
+
       const validationResult = await validateProposedChangesFields(
         projectProposedChanges,
         links,
@@ -1254,7 +1286,7 @@ export default class ChangeRequestsService {
         [],
         wpChanges,
         organization.organizationId,
-        proposedCarNumber,
+        carNumber,
         leadId,
         managerId
       );

@@ -106,6 +106,8 @@ export interface ReviewPayload {
   crId: string;
   accepted: boolean;
   reviewNotes?: string;
+  // when the version of the change request being reviewed was submitted
+  dateSubmitted?: Date;
 }
 
 /**
@@ -120,7 +122,8 @@ export const useReviewChangeRequest = () => {
         reviewPayload.reviewerId,
         reviewPayload.crId,
         reviewPayload.accepted,
-        reviewPayload.reviewNotes
+        reviewPayload.reviewNotes,
+        reviewPayload.dateSubmitted
       );
       return data;
     },
