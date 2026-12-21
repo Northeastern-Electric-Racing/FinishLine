@@ -39,10 +39,6 @@ export const activeUserMetrics = async () => {
  * Print basic change request metrics
  * Note: timeline/budget impact metrics were removed in the CR descoping migration (see 20260420_descoping_change_requests)
  */
-/**
- * Print basic change request metrics
- * Note: timeline/budget impact metrics were removed in the CR descoping migration (see 20260420_descoping_change_requests)
- */
 export const pullCRMetrics = async () => {
   const nums = await Promise.all([
     '# of CRs',
