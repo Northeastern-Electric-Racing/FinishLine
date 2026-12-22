@@ -46,7 +46,8 @@ interface ProjectFormContainerProps {
   requiredLinkTypeNames: string[];
   exitEditMode: () => void;
   project?: ProjectDetail;
-  onSubmit: (data: ProjectFormInput, why?: string, requestedReviewerId?: string) => void;
+  // resolves to false when saving failed, so the why step stays open for a retry
+  onSubmit: (data: ProjectFormInput, why?: string, requestedReviewerId?: string) => void | Promise<void | boolean>;
   defaultValues: ProjectFormInput;
   setManagerId: (id?: string) => void;
   setLeadId: (id?: string) => void;
@@ -342,9 +343,23 @@ const ProjectFormContainer: React.FC<ProjectFormContainerProps> = ({
       {project && (
         <CreateChangeRequestModal
           onConfirm={async (crFormInput: ChangeRequestFormInput) => {
-            await handleSubmit((data) => onSubmit(data, crFormInput.why, crFormInput.requestedReviewerId))();
-            setIsModalOpen(false);
-            resetCRForm();
+            const result = { saved: false };
+            await handleSubmit(
+              async (data) => {
+                // false means it didn't save; the modal stays open so the why text is kept for a retry
+                result.saved = (await onSubmit(data, crFormInput.why, crFormInput.requestedReviewerId)) !== false;
+              },
+              () => {
+                // the project fields are invalid, and they can only be fixed on the form behind the modal
+                setIsModalOpen(false);
+                toast.error('Please fix the highlighted project fields before submitting');
+              }
+            )();
+            // only close the modal once the change is actually saved, the same as the work package form
+            if (result.saved) {
+              setIsModalOpen(false);
+              resetCRForm();
+            }
           }}
           onHide={() => {
             setIsModalOpen(false);
