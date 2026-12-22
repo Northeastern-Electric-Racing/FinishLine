@@ -323,18 +323,21 @@ export default class ChangeRequestsService {
     // the review is saved first so validateChangeRequestAccepted, reading through tx, sees the CR as accepted
     const { updated, timelineChange } = await prisma.$transaction(
       async (tx) => {
-        // read again inside the transaction, so a resubmit that landed after the reviewer loaded the page is caught
-        if (seenDateSubmitted) {
-          const { dateSubmitted } = await tx.change_Request.findUniqueOrThrow({
-            where: { crId },
-            select: { dateSubmitted: true }
-          });
-          if (dateSubmitted.getTime() !== seenDateSubmitted.getTime())
-            throw new HttpException(
-              409,
-              'This change request was edited and resubmitted while you were reviewing it. Reload the page to see the new version before reviewing.'
-            );
-        }
+        // lock the change request so a resubmit waits for this review, then read it again under the lock: what gets
+        // applied is what it proposes now, never proposed changes a resubmit just replaced
+        await tx.$queryRaw`SELECT "crId" FROM "Change_Request" WHERE "crId" = ${crId} FOR UPDATE`;
+        const lockedCR = await tx.change_Request.findUniqueOrThrow({
+          where: { crId },
+          ...getChangeRequestWithProjectAndWorkPackageQueryArgs(organization.organizationId)
+        });
+
+        if (lockedCR.dateDeleted) throw new DeletedException('Change Request', crId);
+        if (lockedCR.currentReview?.accepted) throw new HttpException(400, `This change request is already approved!`);
+        if (seenDateSubmitted && lockedCR.dateSubmitted.getTime() !== seenDateSubmitted.getTime())
+          throw new HttpException(
+            409,
+            'This change request was edited and resubmitted while you were reviewing it. Reload the page to see the new version before reviewing.'
+          );
 
         // every review is kept as its own row and becomes the CR's current review
         await createCurrentChangeRequestReview(
@@ -343,7 +346,7 @@ export default class ChangeRequestsService {
             reviewerId: reviewer.userId,
             accepted,
             reviewNotes,
-            wbsProposedChangesId: foundCR.wbsProposedChangesId
+            wbsProposedChangesId: lockedCR.wbsProposedChangesId
           },
           tx
         );
@@ -357,14 +360,14 @@ export default class ChangeRequestsService {
         });
 
         let timelineChange: WorkPackageTimelineChange | undefined;
-        if (accepted && foundCR.type === CR_Type.STAGE_GATE) {
-          timelineChange = await this.reviewStageGateChangeRequest(foundCR, reviewer, new Date(), tx);
-        } else if (foundCR.type === CR_Type.ACTIVATION && foundCR.activationChangeRequest && accepted) {
-          timelineChange = await this.reviewActivationChangeRequest(foundCR, reviewer, tx);
-        } else if (foundCR.type === CR_Type.BUDGET && foundCR.budgetChangeRequest && accepted) {
-          await this.reviewBudgetChangeRequest(foundCR, reviewer, tx);
-        } else if (foundCR.type === CR_Type.STANDARD && accepted) {
-          timelineChange = await this.reviewStandardChangeRequest(foundCR, reviewer, organization, tx);
+        if (accepted && lockedCR.type === CR_Type.STAGE_GATE) {
+          timelineChange = await this.reviewStageGateChangeRequest(lockedCR, reviewer, new Date(), tx);
+        } else if (lockedCR.type === CR_Type.ACTIVATION && lockedCR.activationChangeRequest && accepted) {
+          timelineChange = await this.reviewActivationChangeRequest(lockedCR, reviewer, tx);
+        } else if (lockedCR.type === CR_Type.BUDGET && lockedCR.budgetChangeRequest && accepted) {
+          await this.reviewBudgetChangeRequest(lockedCR, reviewer, tx);
+        } else if (lockedCR.type === CR_Type.STANDARD && accepted) {
+          timelineChange = await this.reviewStandardChangeRequest(lockedCR, reviewer, organization, tx);
         }
 
         return { updated: reviewedCR, timelineChange };
@@ -376,7 +379,14 @@ export default class ChangeRequestsService {
     await sendCRSubmitterReviewedNotification(updated, reviewNotes);
     await sendCrReviewedPopUp(foundCR, updated.submitter, accepted, organization.organizationId);
     await sendSlackCRStatusToThread(updated.notificationSlackThreads, foundCR.crId, foundCR.identifier, accepted);
-    if (timelineChange) await sendCascadeTimelineChangeNotification(timelineChange);
+    if (timelineChange) {
+      // the review is already saved, so a failed notification is logged instead of failing the request
+      try {
+        await sendCascadeTimelineChangeNotification(timelineChange);
+      } catch (error) {
+        console.error(`Failed to send the cascade timeline notification for change request ${crId}:`, error);
+      }
+    }
 
     return updated.crId;
   }
