@@ -43,9 +43,11 @@ import {
 } from '../transformers/work-packages.transformer.js';
 import { workPackageDropdownTransformer } from '../transformers/dropdown.transformer.js';
 import {
+  createCurrentChangeRequestReview,
   createNonMeaningfulChangeRequest,
   PENDING_CHANGE_REQUEST_ID,
-  validateChangeRequestAccepted
+  validateChangeRequestAccepted,
+  WORK_PACKAGE_DELETED_DENIAL_NOTES
 } from '../utils/change-requests.utils.js';
 import { sendSlackUpcomingDeadlineNotification } from '../utils/slack.utils.js';
 import { getWorkPackageChanges } from '../utils/changes.utils.js';
@@ -388,8 +390,6 @@ export default class WorkPackagesService {
       await validateChangeRequestAccepted(crId, tx);
     }
 
-    const blockedByElements: WBS_Element[] = await validateBlockedBys(blockedBy, organization.organizationId);
-
     // get the corresponding project so we can find the next wbs number
     // and what number work package this should be
     const { carNumber, projectNumber } = projectWbsNum;
@@ -406,7 +406,7 @@ export default class WorkPackagesService {
       select: {
         projectId: true,
         workPackages: { select: { wbsElement: { select: { workPackageNumber: true, dateDeleted: true } } } },
-        wbsElement: { select: { leadId: true, managerId: true } }
+        wbsElement: { select: { leadId: true, managerId: true, carNumber: true } }
       }
     });
 
@@ -417,6 +417,12 @@ export default class WorkPackagesService {
     const { projectId } = project;
 
     const { leadId, managerId } = project.wbsElement;
+
+    const blockedByElements: WBS_Element[] = await validateBlockedBys(
+      blockedBy,
+      organization.organizationId,
+      project.wbsElement.carNumber
+    );
 
     const newWorkPackageNumber: number =
       project.workPackages
@@ -568,6 +574,7 @@ export default class WorkPackagesService {
             // the old lead and manager go into the change log
             leadId: true,
             managerId: true,
+            carNumber: true,
             descriptionBullets: {
               where: { dateDeleted: null },
               ...getDescriptionBulletQueryArgs(organization.organizationId)
@@ -601,7 +608,11 @@ export default class WorkPackagesService {
       await validateChangeRequestAccepted(crId, tx);
     }
 
-    const blockedByElems = await validateBlockedBys(blockedBy, organization.organizationId);
+    const blockedByElems = await validateBlockedBys(
+      blockedBy,
+      organization.organizationId,
+      originalWorkPackage.wbsElement.carNumber
+    );
 
     // work out the changes before creating a minor-edit CR, so an edit that changes nothing doesn't create one
     const changes = await getWorkPackageChanges(
@@ -712,52 +723,64 @@ export default class WorkPackagesService {
     const dateDeleted = new Date();
     const deletedByUserId = submitter.userId;
 
-    // Soft delete the work package by updating its related "deleted" fields
-    await prisma.work_Package.update({
-      where: {
-        workPackageId
-      },
-      data: {
-        // Soft delete the given wp's wbs by setting crs to denied and soft deleting tasks
-        wbsElement: {
-          update: {
-            changeRequests: {
-              updateMany: {
-                where: {
-                  wbsElementId
-                },
-                data: {
-                  accepted: false,
-                  dateReviewed: dateDeleted
+    // deny the open change requests and soft delete the work package together
+    await prisma.$transaction(async (tx) => {
+      // its open change requests can't be applied anymore, so each gets a denial in its review history
+      const openChangeRequests = await tx.change_Request.findMany({
+        where: { wbsElementId, currentReviewId: null, dateDeleted: null },
+        select: { crId: true, wbsProposedChangesId: true }
+      });
+
+      for (const changeRequest of openChangeRequests) {
+        await createCurrentChangeRequestReview(
+          {
+            crId: changeRequest.crId,
+            reviewerId: deletedByUserId,
+            accepted: false,
+            reviewNotes: WORK_PACKAGE_DELETED_DENIAL_NOTES,
+            wbsProposedChangesId: changeRequest.wbsProposedChangesId,
+            dateReviewed: dateDeleted
+          },
+          tx
+        );
+      }
+
+      // Soft delete the work package by updating its related "deleted" fields
+      await tx.work_Package.update({
+        where: {
+          workPackageId
+        },
+        data: {
+          // Soft delete the given wp's wbs and its tasks and description bullets
+          wbsElement: {
+            update: {
+              tasks: {
+                updateMany: {
+                  where: {
+                    wbsElementId
+                  },
+                  data: {
+                    dateDeleted,
+                    deletedByUserId
+                  }
                 }
-              }
-            },
-            tasks: {
-              updateMany: {
-                where: {
-                  wbsElementId
-                },
-                data: {
-                  dateDeleted,
-                  deletedByUserId
-                }
-              }
-            },
-            dateDeleted,
-            deletedByUserId,
-            descriptionBullets: {
-              updateMany: {
-                where: {
-                  wbsElementId
-                },
-                data: {
-                  dateDeleted
+              },
+              dateDeleted,
+              deletedByUserId,
+              descriptionBullets: {
+                updateMany: {
+                  where: {
+                    wbsElementId
+                  },
+                  data: {
+                    dateDeleted
+                  }
                 }
               }
             }
           }
         }
-      }
+      });
     });
   }
 

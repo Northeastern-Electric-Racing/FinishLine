@@ -21,6 +21,11 @@ const StandardDetails: React.FC<StandardDetailsProps> = ({ cr }: StandardDetails
           <Typography sx={{ whiteSpace: 'pre-line' }}>{cr.why}</Typography>
         </InfoBlock>
       </Box>
+      {cr.workPackageProposedChanges?.timelineChangeFromUnmarkedBlocker && (
+        <Box my={1}>
+          <Typography>Timeline changing due to another WP being delayed that wasn't marked as blocking.</Typography>
+        </Box>
+      )}
     </Box>
   );
 };

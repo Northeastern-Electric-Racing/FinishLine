@@ -3,6 +3,7 @@ import { wbsNumOf } from './utils.js';
 import {
   Prisma,
   Change_Request,
+  Change_Request_Review,
   Change,
   Link_Type,
   Description_Bullet_Type,
@@ -15,6 +16,7 @@ import {
 import {
   DescriptionBulletPreview,
   formatDateOnly,
+  isSameDayUTC,
   LinkCreateArgs,
   ProjectProposedChangesCreateArgs,
   WbsNumber,
@@ -26,7 +28,6 @@ import {
 import { DeletedException, HttpException, NotFoundException } from './errors.utils.js';
 import { ChangeRequestStatus } from 'shared';
 import {
-  ChangeRequestManyQueryArgs,
   ChangeRequestQueryArgs,
   ProjectProposedChangesQueryArgs,
   WbsProposedChangeQueryArgs,
@@ -38,6 +39,54 @@ import { descriptionBulletToDescriptionBulletPreview } from './description-bulle
 import { sendSlackCRReviewedNotification } from './slack.utils.js';
 import { validateBlockedBys } from './work-packages.utils.js';
 
+/** The notes on the denial each open change request gets when its work package is deleted */
+export const WORK_PACKAGE_DELETED_DENIAL_NOTES = 'Denied: the work package was deleted';
+
+/**
+ * Saves a review of a change request and makes it the change request's current review, the one that decides its
+ * status. Every review goes through here, so each one is kept in the change request's review history
+ * @param review the review to save
+ * @param review.crId the change request being reviewed
+ * @param review.reviewerId the user reviewing it
+ * @param review.accepted whether the change request was accepted
+ * @param review.reviewNotes the reviewer's notes, if any
+ * @param review.wbsProposedChangesId the proposed changes this review is on, if the change request has any
+ * @param review.dateReviewed when it was reviewed (defaults to now)
+ * @param tx the transaction client to save it in, so it rolls back with the rest of the review (defaults to prisma)
+ * @returns the saved review
+ */
+export const createCurrentChangeRequestReview = async (
+  review: {
+    crId: string;
+    reviewerId: string;
+    accepted: boolean;
+    reviewNotes?: string | null;
+    wbsProposedChangesId?: string | null;
+    dateReviewed?: Date;
+  },
+  tx: PrismaTransactionClient = prisma
+) => {
+  const { crId, reviewerId, accepted, reviewNotes, wbsProposedChangesId, dateReviewed } = review;
+
+  const createdReview = await tx.change_Request_Review.create({
+    data: {
+      changeRequest: { connect: { crId } },
+      reviewer: { connect: { userId: reviewerId } },
+      accepted,
+      reviewNotes: reviewNotes ?? null,
+      dateReviewed: dateReviewed ?? new Date(),
+      ...(wbsProposedChangesId ? { wbsProposedChanges: { connect: { wbsProposedChangesId } } } : {})
+    }
+  });
+
+  await tx.change_Request.update({
+    where: { crId },
+    data: { currentReview: { connect: { changeRequestReviewId: createdReview.changeRequestReviewId } } }
+  });
+
+  return createdReview;
+};
+
 /** Makes sure that a change request has been accepted already (and not deleted)
  * @param crId - the id of the change request to check
  * @param tx the transaction client to read with, so it sees the review inside the same transaction (defaults to prisma)
@@ -45,35 +94,35 @@ import { validateBlockedBys } from './work-packages.utils.js';
  * @throws if the change request is unreviewed, denied, or deleted
  */
 export const validateChangeRequestAccepted = async (crId: string, tx: PrismaTransactionClient = prisma) => {
-  const changeRequest = await tx.change_Request.findUnique({ where: { crId }, include: { changes: true } });
+  const changeRequest = await tx.change_Request.findUnique({
+    where: { crId },
+    include: { changes: true, currentReview: true }
+  });
 
   if (!changeRequest) throw new NotFoundException('Change Request', crId);
   if (changeRequest.dateDeleted) throw new HttpException(400, 'Cannot use a deleted change request!');
-  if (changeRequest.accepted === null) throw new HttpException(400, 'Cannot implement an unreviewed change request');
-  if (!changeRequest.accepted) throw new HttpException(400, 'Cannot implement a denied change request');
-  const dateImplemented = getDateImplemented(changeRequest);
-  if (!dateImplemented && !changeRequest.dateReviewed)
-    throw new HttpException(400, 'Cannot use an unreviewed and unimplemented change request');
+  if (!changeRequest.currentReview) throw new HttpException(400, 'Cannot implement an unreviewed change request');
+  if (!changeRequest.currentReview.accepted) throw new HttpException(400, 'Cannot implement a denied change request');
 
   return changeRequest;
 };
 
+/** The fields a change request's status is worked out from */
+export type ChangeRequestStatusFields = {
+  changes: Change[];
+  currentReview: Pick<Change_Request_Review, 'accepted'> | null;
+};
+
 /**
  * Calculates the status of a change request.
- * @param changeRequest: is the change request payload
+ * @param changeRequest the change request, with its changes and current review
  * @returns The status of the change request. Can either be Open, Accepted, Denied, or Implemented
  */
-export const calculateChangeRequestStatus = (
-  changeRequest: Prisma.Change_RequestGetPayload<ChangeRequestManyQueryArgs>
-): ChangeRequestStatus => {
-  if (changeRequest.changes.length) {
-    return ChangeRequestStatus.Implemented;
-  } else if (changeRequest.accepted && changeRequest.dateReviewed) {
-    return ChangeRequestStatus.Accepted;
-  } else if (changeRequest.dateReviewed) {
-    return ChangeRequestStatus.Denied;
-  }
-  return ChangeRequestStatus.Open;
+export const calculateChangeRequestStatus = (changeRequest: ChangeRequestStatusFields): ChangeRequestStatus => {
+  if (changeRequest.changes.length) return ChangeRequestStatus.Implemented;
+  // no current review means it's waiting for review, including after being resubmitted
+  if (!changeRequest.currentReview) return ChangeRequestStatus.Open;
+  return changeRequest.currentReview.accepted ? ChangeRequestStatus.Accepted : ChangeRequestStatus.Denied;
 };
 
 export const getDateImplemented = (changeRequest: Change_Request & { changes: Change[] }): Date | undefined => {
@@ -90,7 +139,7 @@ export const getDateImplemented = (changeRequest: Change_Request & { changes: Ch
  * @returns true if all the change requests have been reviewed, and false otherwise
  */
 export const allChangeRequestsReviewed = (changeRequests: (Change_Request & { changes: Change[] })[]) => {
-  return changeRequests.every((changeRequest) => changeRequest.dateReviewed || getDateImplemented(changeRequest));
+  return changeRequests.every((changeRequest) => changeRequest.currentReviewId || getDateImplemented(changeRequest));
 };
 
 export interface ProposedChangedValidationResult<T> {
@@ -199,7 +248,10 @@ export const validateProposedChangesFields = async <T>(
 
   const resolvedChanges = await Promise.all(promises);
 
-  const validatedBlockedBys = await validateBlockedBys(blockedBy, organizationId);
+  // blockers have to be on the same car, so the car is needed to check them
+  if (blockedBy.length > 0 && carNumber === undefined)
+    throw new HttpException(400, 'A car number is required to validate blockers');
+  const validatedBlockedBys = carNumber === undefined ? [] : await validateBlockedBys(blockedBy, organizationId, carNumber);
 
   return {
     originalElement,
@@ -215,13 +267,20 @@ export const validateProposedChangesFields = async <T>(
  * throws an error if there are any other open unreviewed or unimplemented change requests for this wbs element
  *
  * @param wbsElemId the wbs element id to find CRs with
+ * @param excludeCrId a change request being reopened, which isn't counted, so no other open one is allowed
  * @throws if the WBS element has open unreviewed change requests
  */
-export const validateNoUnreviewedOpenCRs = async (wbsElemId: string) => {
+export const validateNoUnreviewedOpenCRs = async (wbsElemId: string, excludeCrId?: string) => {
   const openCRs = await prisma.change_Request.findMany({
-    where: { wbsElementId: wbsElemId, dateReviewed: null, dateDeleted: null, changes: { none: {} } }
+    where: {
+      wbsElementId: wbsElemId,
+      currentReviewId: null,
+      dateDeleted: null,
+      changes: { none: {} },
+      ...(excludeCrId && { crId: { not: excludeCrId } })
+    }
   });
-  if (openCRs.length > 1)
+  if (openCRs.length > (excludeCrId ? 0 : 1))
     throw new HttpException(400, 'There are other open unreviewed change requests for this WBS element');
 };
 
@@ -233,7 +292,7 @@ export const validateNoUnreviewedOpenCRs = async (wbsElemId: string) => {
  */
 export const validateNoUnreviewedOpenOtherReasonCRs = async (otherReasonId: string) => {
   const openCRs = await prisma.change_Request.findMany({
-    where: { categoryId: otherReasonId, dateReviewed: null, dateDeleted: null }
+    where: { categoryId: otherReasonId, currentReviewId: null, dateDeleted: null }
   });
   if (openCRs.length > 1)
     throw new HttpException(400, 'There are other open unreviewed change requests for this WBS element');
@@ -247,7 +306,7 @@ export const validateNoUnreviewedOpenOtherReasonCRs = async (otherReasonId: stri
  */
 export const validateNoUnreviewedOpenAccountCodeCRs = async (accountCodeId: string) => {
   const openCRs = await prisma.change_Request.findMany({
-    where: { accountCodeId, dateReviewed: null, dateDeleted: null }
+    where: { accountCodeId, currentReviewId: null, dateDeleted: null }
   });
   if (openCRs.length > 1)
     throw new HttpException(400, 'There are other open unreviewed change requests for this WBS element');
@@ -503,6 +562,13 @@ export const buildCRDiff = (
       addDiff('Stage', currentWbs.workPackage.stage, proposed.stage);
       addLinkDiffs(currentWbs.links, proposed.links);
       addBulletDiffs(currentWbs.descriptionBullets ?? [], proposed.descriptionBullets);
+      // the flag only counts when the timeline actually changes, checked the same way it is when it's saved
+      const timelineChanged =
+        !isSameDayUTC(new Date(proposed.startDate), currentWbs.workPackage.startDate) ||
+        currentWbs.workPackage.duration !== proposed.duration;
+      if (timelineChanged && proposed.timelineChangeFromUnmarkedBlocker) {
+        lines.push('+ Timeline change from unmarked blocker: Yes');
+      }
     }
   } else if (!currentWbs.project) {
     addDiff('Name', null, proposed.name);
@@ -528,9 +594,11 @@ export const buildCRDiff = (
 /**
  * Sends a slack notification to the submitter of the change request that their change request has been reviewed
  * @param foundCR the change request that was reviewed
+ * @param reviewNotes the notes from the review that was just saved
  */
 export const sendCRSubmitterReviewedNotification = async (
-  foundCR: Prisma.Change_RequestGetPayload<ChangeRequestQueryArgs>
+  foundCR: Prisma.Change_RequestGetPayload<ChangeRequestQueryArgs>,
+  reviewNotes?: string | null
 ) => {
   const creatorUserSettings = await prisma.user_Settings.findUnique({ where: { userId: foundCR.submitterId } });
   if (creatorUserSettings && creatorUserSettings.slackId) {
@@ -538,7 +606,7 @@ export const sendCRSubmitterReviewedNotification = async (
       creatorUserSettings.slackId,
       foundCR.crId,
       foundCR.identifier,
-      foundCR.reviewNotes
+      reviewNotes ?? null
     );
   }
 };
@@ -587,13 +655,20 @@ export const createNonMeaningfulChangeRequest = async (
       wbsElement: { connect: { wbsElementId } },
       type: CR_Type.NON_MEANINGFUL,
       organization: { connect: { organizationId } },
-      identifier: numChangeRequests + 1,
-      reviewer: { connect: { userId: submitter.userId } },
-      accepted: true,
-      dateReviewed: new Date(),
-      reviewNotes: 'Auto-approved: this change does not need review'
+      identifier: numChangeRequests + 1
     }
   });
+
+  // the submitter approves their own minor edit, and that approval is kept as its review
+  await createCurrentChangeRequestReview(
+    {
+      crId: changeRequest.crId,
+      reviewerId: submitter.userId,
+      accepted: true,
+      reviewNotes: 'Auto-approved: this change does not need review'
+    },
+    tx
+  );
 
   return changeRequest.crId;
 };

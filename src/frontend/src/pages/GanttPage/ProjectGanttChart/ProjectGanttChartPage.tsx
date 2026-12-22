@@ -136,6 +136,7 @@ const ProjectGanttChartPage: FC = () => {
   const [collections, setCollections] = useState<GanttCollection<TeamPreview, BaseWbsElement | GanttProjectTask>[]>([]);
   const [allProjects, setAllProjects] = useState<ProjectGanttItem[]>([]);
   const [editedProjects, setEditedProjects] = useState<ProjectGanttItem[]>([]);
+  const [cascadedProjectIds, setCascadedProjectIds] = useState<Set<string>>(new Set());
   const user = useCurrentUser();
   /******************** Filters ***************************/
   const { filters, setFilters } = useGanttFilters('project-gantt');
@@ -368,7 +369,8 @@ const ProjectGanttChartPage: FC = () => {
   // with a collection, only that team's edits are thrown away
   // without one, everything is cleared after saving
   const handleCancel = (collection?: GanttCollection<TeamPreview, BaseWbsElement | GanttProjectTask>) => {
-    if (collection) {
+    // a move that shifted work packages in other projects can't be undone one team at a time, so everything goes
+    if (collection && cascadedProjectIds.size === 0) {
       const isTeamProject = (project: ProjectGanttItem) =>
         project.teams.some((team) => team.teamId === collection.element.teamId);
       const teamProjectWbsNums = projects
@@ -385,6 +387,7 @@ const ProjectGanttChartPage: FC = () => {
       setAddedProjects([]);
       setEditedProjects([]);
       setGanttChanges([]);
+      setCascadedProjectIds(new Set());
     }
     setSelectedTeam(undefined);
     setSelectedProject(undefined);
@@ -551,12 +554,24 @@ const ProjectGanttChartPage: FC = () => {
     const parentProject = allProjects.find((project) => wbsPipe(project.wbsNum) === projectWbsPipe(change.element.wbsNum)); // Find the project that either the change is on, or the changes work package is a part of
     if (!parentProject) return;
 
-    const { updatedProject } = applyChangesToWBSElement([change], change.element, parentProject);
-    const addedProject = addedProjects.find((proj) => proj.id === updatedProject.id);
-    if (addedProject) {
-      setAddedProjects((prev) => [...prev.filter((project) => project.id !== updatedProject.id), updatedProject]);
-    } else {
-      setEditedProjects((prev) => [...prev.filter((project) => project.id !== updatedProject.id), updatedProject]);
+    // work packages in other projects that depend on the moved one move with it
+    const { updatedProject, otherUpdatedProjects } = applyChangesToWBSElement(
+      [change],
+      change.element,
+      parentProject,
+      allProjects
+    );
+
+    [updatedProject, ...otherUpdatedProjects].forEach((project) => {
+      if (addedProjects.some((addedProject) => addedProject.id === project.id)) {
+        setAddedProjects((prev) => [...prev.filter((prevProject) => prevProject.id !== project.id), project]);
+      } else {
+        setEditedProjects((prev) => [...prev.filter((prevProject) => prevProject.id !== project.id), project]);
+      }
+    });
+
+    if (otherUpdatedProjects.length > 0) {
+      setCascadedProjectIds((prev) => new Set([...prev, ...otherUpdatedProjects.map((project) => project.id)]));
     }
 
     createChange(change);

@@ -7,7 +7,7 @@ import axios from '../utils/axios';
 import { ChangeRequest, WbsNumber, ChangeRequestType, GuestChangeRequest } from 'shared';
 import { apiUrls } from '../utils/urls';
 import { changeRequestTransformer } from './transformers/change-requests.transformers';
-import { CreateStandardChangeRequestPayload } from '../hooks/change-requests.hooks';
+import { CreateStandardChangeRequestPayload, ResubmitChangeRequestPayload } from '../hooks/change-requests.hooks';
 
 /**
  * Fetches all change requests.
@@ -60,13 +60,22 @@ export const getSingleChangeRequest = (id: string) => {
  * @param crId The ID of the change request being reviewed.
  * @param accepted Is the change request being accepted?
  * @param reviewNotes The notes attached to reviewing the change request.
+ * @param dateSubmitted When the version of the change request being reviewed was submitted, so the review is rejected
+ * if it was resubmitted since
  */
-export const reviewChangeRequest = (reviewerId: string, crId: string, accepted: boolean, reviewNotes?: string) => {
+export const reviewChangeRequest = (
+  reviewerId: string,
+  crId: string,
+  accepted: boolean,
+  reviewNotes?: string,
+  dateSubmitted?: Date
+) => {
   return axios.post<{ message: string }>(apiUrls.changeRequestsReview(), {
     reviewerId,
     crId,
     accepted,
-    reviewNotes
+    reviewNotes,
+    dateSubmitted: dateSubmitted?.toISOString()
   });
 };
 
@@ -167,4 +176,13 @@ export const createBudgetChangeRequest = (
  */
 export const requestCRReview = (crId: string, crReviewData: { userIds: string[] }) => {
   return axios.post<{ message: string }>(apiUrls.changeRequestRequestReviewer(crId), crReviewData);
+};
+
+/**
+ * Resubmit a declined standard change request with edited proposed changes.
+ * @param crId The ID of the declined change request.
+ * @param payload The edited why and proposed changes.
+ */
+export const resubmitChangeRequest = (crId: string, payload: ResubmitChangeRequestPayload) => {
+  return axios.post(apiUrls.changeRequestResubmit(crId), payload);
 };

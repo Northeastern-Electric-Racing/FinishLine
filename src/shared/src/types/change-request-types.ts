@@ -3,7 +3,7 @@
  * See the LICENSE file in the repository root folder for details.
  */
 
-import { User } from './user-types.js';
+import { User, BaseUser } from './user-types.js';
 import { AccountCode, OtherProductReason } from './reimbursement-requests-types.js';
 import { LinkCreateArgs, ProjectProposedChanges, WbsNumber, WorkPackageProposedChanges } from './project-types.js';
 import { WorkPackageStage } from './work-package-types.js';
@@ -18,15 +18,27 @@ export interface ChangeRequest {
   submitter: User;
   dateSubmitted: Date;
   type: ChangeRequestType;
-  reviewer?: User;
+  // reviewer, dateReviewed, accepted and reviewNotes come from the current review, the one that decides the status
+  reviewer?: BaseUser;
   dateReviewed?: Date;
   accepted?: boolean;
   reviewNotes?: string;
+  // every review this change request has had, oldest first; the current review, if there is one, is the last
+  reviews?: ChangeRequestReview[];
   dateImplemented?: Date;
   implementedChanges?: ImplementedChange[];
   status: ChangeRequestStatus;
   requestedReviewers: User[];
   triageScore: number;
+}
+
+export interface ChangeRequestReview {
+  reviewer: BaseUser;
+  accepted: boolean;
+  reviewNotes?: string;
+  dateReviewed: Date;
+  // the proposed changes this review was on
+  wbsProposedChangesId?: string;
 }
 
 export const ChangeRequestType = {
@@ -55,7 +67,7 @@ export interface GuestChangeRequest {
   status: ChangeRequestStatus;
   teamTypeNames: string[];
   accepted?: boolean;
-  reviewer?: User;
+  reviewer?: BaseUser;
   wbsNum?: WbsNumber;
   wbsName?: string;
 }
@@ -122,4 +134,5 @@ export interface WorkPackageProposedChangesCreateArgs extends WBSProposedChanges
   startDate: string;
   stage?: WorkPackageStage;
   blockedBy: WbsNumber[];
+  timelineChangeFromUnmarkedBlocker: boolean;
 }

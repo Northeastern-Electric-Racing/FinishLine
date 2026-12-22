@@ -18,7 +18,8 @@ import {
   crCountForProject,
   crCountForWorkPackage,
   SeedCrActor,
-  SeedCrParent
+  SeedCrParent,
+  seedReviewOf
 } from '../factories/change-request.factory.js';
 import { WEEK_MS } from '../../utils/time.utils.js';
 
@@ -45,6 +46,8 @@ const changeRequestInclude = {
   activationChangeRequest: true,
   stageGateChangeRequest: true,
   budgetChangeRequest: true,
+  // the review that decides its status; null while it's waiting for review
+  currentReview: true,
   wbsProposedChanges: { include: { projectProposedChanges: true, workPackageProposedChanges: true } },
   wbsElement: { include: { workPackage: true, project: true } }
 } satisfies Prisma.Change_RequestInclude;
@@ -78,14 +81,34 @@ export class ChangeRequestProcess extends SeedProcess<ChangeRequestInput, Change
     return identifiers;
   }
 
+  /**
+   * Creates the change requests. A reviewed one is created with its review row, which is then made its current
+   * review and linked to the proposed changes it was on, the same as reviewChangeRequest does
+   */
   private async createChangeRequests(inputs: Prisma.Change_RequestCreateInput[]): Promise<SeededChangeRequest[]> {
     return Promise.all(
-      inputs.map((data) =>
-        this.prisma.change_Request.create({
+      inputs.map(async (data) => {
+        const created = await this.prisma.change_Request.create({
           data,
+          include: { ...changeRequestInclude, reviews: { select: { changeRequestReviewId: true } } }
+        });
+
+        const [review] = created.reviews;
+        if (!review) return created;
+
+        if (created.wbsProposedChangesId) {
+          await this.prisma.change_Request_Review.update({
+            where: { changeRequestReviewId: review.changeRequestReviewId },
+            data: { wbsProposedChanges: { connect: { wbsProposedChangesId: created.wbsProposedChangesId } } }
+          });
+        }
+
+        return this.prisma.change_Request.update({
+          where: { crId: created.crId },
+          data: { currentReview: { connect: { changeRequestReviewId: review.changeRequestReviewId } } },
           include: changeRequestInclude
-        })
-      )
+        });
+      })
     );
   }
 
@@ -93,7 +116,7 @@ export class ChangeRequestProcess extends SeedProcess<ChangeRequestInput, Change
     const workPackageCrs = new Map<string, SeededChangeRequest[]>();
 
     for (const cr of changeRequests) {
-      if (!cr.accepted || !cr.wbsElement?.workPackage) continue;
+      if (!cr.currentReview?.accepted || !cr.wbsElement?.workPackage) continue;
       if (cr.type !== CR_Type.ACTIVATION && cr.type !== CR_Type.STAGE_GATE && cr.type !== CR_Type.STANDARD) continue;
 
       const list = workPackageCrs.get(cr.wbsElement.wbsElementId) ?? [];
@@ -124,13 +147,13 @@ export class ChangeRequestProcess extends SeedProcess<ChangeRequestInput, Change
     let status: WBS_Element_Status = WBS_Element_Status.INACTIVE;
 
     for (const cr of ordered) {
-      const { type, activationChangeRequest, dateReviewed, dateSubmitted, wbsProposedChanges } = cr;
+      const { type, activationChangeRequest, currentReview, dateSubmitted, wbsProposedChanges } = cr;
 
       if (type === CR_Type.ACTIVATION && activationChangeRequest) {
         ({ startDate, leadId, managerId } = activationChangeRequest);
         status = WBS_Element_Status.ACTIVE;
       } else if (type === CR_Type.STAGE_GATE) {
-        const completedDate = dateReviewed ?? dateSubmitted;
+        const completedDate = currentReview?.dateReviewed ?? dateSubmitted;
 
         duration = Math.max(1, Math.round((completedDate.getTime() - startDate.getTime()) / WEEK_MS));
 
@@ -191,7 +214,7 @@ export class ChangeRequestProcess extends SeedProcess<ChangeRequestInput, Change
     };
 
     for (const cr of changeRequests) {
-      if (!cr.accepted) continue;
+      if (!cr.currentReview?.accepted) continue;
 
       if (cr.type === CR_Type.STANDARD && cr.wbsProposedChanges && !cr.wbsElement?.workPackage) {
         consider(cr.wbsElementId, cr.dateSubmitted, cr.wbsProposedChanges.leadId, cr.wbsProposedChanges.managerId);
@@ -219,7 +242,8 @@ export class ChangeRequestProcess extends SeedProcess<ChangeRequestInput, Change
     const latestByWbsElementId = new Map<string, SeededChangeRequest>();
 
     for (const cr of changeRequests) {
-      if (!cr.accepted || cr.type !== CR_Type.STANDARD || !cr.wbsElementId || !cr.wbsProposedChanges) continue;
+      if (!cr.currentReview?.accepted || cr.type !== CR_Type.STANDARD || !cr.wbsElementId || !cr.wbsProposedChanges)
+        continue;
       if (cr.wbsElement?.workPackage) continue;
 
       const current = latestByWbsElementId.get(cr.wbsElementId);
@@ -255,9 +279,9 @@ export class ChangeRequestProcess extends SeedProcess<ChangeRequestInput, Change
     const latestBudgetByAccountCode = new Map<string, { dateSubmitted: Date; proposedBudget: number }>();
 
     for (const cr of changeRequests) {
-      const { accepted, accountCodeId, budgetChangeRequest, dateSubmitted } = cr;
+      const { currentReview, accountCodeId, budgetChangeRequest, dateSubmitted } = cr;
 
-      if (!accepted || !accountCodeId || !budgetChangeRequest) continue;
+      if (!currentReview?.accepted || !accountCodeId || !budgetChangeRequest) continue;
 
       const current = latestBudgetByAccountCode.get(accountCodeId);
       const { proposedBudget } = budgetChangeRequest;
@@ -442,7 +466,7 @@ export class ChangeRequestProcess extends SeedProcess<ChangeRequestInput, Change
         );
 
         const acceptedStageGate = workPackageChangeRequestInputs.find(
-          (input) => input.type === CR_Type.STAGE_GATE && input.accepted === true
+          (input) => input.type === CR_Type.STAGE_GATE && seedReviewOf(input)?.accepted === true
         );
 
         if (acceptedStageGate) {
@@ -505,7 +529,8 @@ export class ChangeRequestProcess extends SeedProcess<ChangeRequestInput, Change
     // their "to review" and "approved" home page sections are always empty.
     const [bootstrapAdmin] = appAdmins;
     if (bootstrapAdmin) {
-      const pendingCrs = changeRequests.filter((cr) => cr.dateReviewed === null);
+      // no current review means it's waiting for review
+      const pendingCrs = changeRequests.filter((cr) => !cr.currentReview);
 
       // The dev login always selects LOGIN_CAR_NAME after signing in, and the home page's
       // "to review" list is filtered server-side by whichever car is selected -- so at least
@@ -540,7 +565,7 @@ export class ChangeRequestProcess extends SeedProcess<ChangeRequestInput, Change
       const toReviewIds = new Set(toReview.map((cr) => cr.crId));
       const approvableByCarId = new Map<string, SeededChangeRequest[]>();
       for (const cr of changeRequests) {
-        if (cr.accepted !== true || cr.type === CR_Type.STAGE_GATE || toReviewIds.has(cr.crId)) continue;
+        if (cr.currentReview?.accepted !== true || cr.type === CR_Type.STAGE_GATE || toReviewIds.has(cr.crId)) continue;
         const carId = cr.wbsElement?.project?.carId;
         if (!carId) continue;
         const list = approvableByCarId.get(carId) ?? [];
@@ -556,15 +581,20 @@ export class ChangeRequestProcess extends SeedProcess<ChangeRequestInput, Change
       await Promise.all(
         Array.from(approvableByCarId.values()).flatMap((carCrs) => {
           const toApprove = this.faker.helpers.arrayElements(carCrs, Math.min(3, carCrs.length));
-          return toApprove.map((cr, index) =>
-            this.prisma.change_Request.update({
+          return toApprove.map(async (cr, index) => {
+            await this.prisma.change_Request.update({
               where: { crId: cr.crId },
-              data: {
-                submitterId: bootstrapAdmin.userId,
-                dateReviewed: new Date(reviewedAnchor.getTime() - (index + 1) * 24 * 60 * 60 * 1000)
-              }
-            })
-          );
+              data: { submitterId: bootstrapAdmin.userId }
+            });
+
+            // the review date lives on the current review now
+            if (cr.currentReview) {
+              await this.prisma.change_Request_Review.update({
+                where: { changeRequestReviewId: cr.currentReview.changeRequestReviewId },
+                data: { dateReviewed: new Date(reviewedAnchor.getTime() - (index + 1) * 24 * 60 * 60 * 1000) }
+              });
+            }
+          });
         })
       );
 
