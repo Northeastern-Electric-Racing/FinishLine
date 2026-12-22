@@ -4,18 +4,23 @@ import { validateWBS, WbsNumber } from 'shared';
 import { broadcastBayDashboardUpdate } from '../utils/bay-dashboard-events.utils.js';
 
 /**
- * The forms send 'NONE' for a work package with no stage, which the database doesn't have, so it's stored as null.
- * Covers a work package's proposed changes and the work packages nested in a project's proposed changes
+ * Fills in what the forms and API callers send loosely for proposed work packages: 'NONE' for no stage, which the
+ * database doesn't have, is stored as null, and a missing unmarked blocker flag means it wasn't checked. Covers a work
+ * package's proposed changes and the work packages nested in a project's proposed changes
  * @param workPackageProposedChanges the work package's proposed changes, if any
  * @param projectProposedChanges the project's proposed changes, if any
  */
-const normalizeProposedStages = (
-  workPackageProposedChanges?: { stage?: string | null },
-  projectProposedChanges?: { workPackageProposedChanges?: { stage?: string | null }[] }
+const normalizeProposedWorkPackages = (
+  workPackageProposedChanges?: { stage?: string | null; timelineChangeFromUnmarkedBlocker?: boolean },
+  projectProposedChanges?: {
+    workPackageProposedChanges?: { stage?: string | null; timelineChangeFromUnmarkedBlocker?: boolean }[];
+  }
 ) => {
   const proposals = [workPackageProposedChanges, ...(projectProposedChanges?.workPackageProposedChanges ?? [])];
   proposals.forEach((proposal) => {
-    if (proposal && proposal.stage === 'NONE') proposal.stage = null;
+    if (!proposal) return;
+    if (proposal.stage === 'NONE') proposal.stage = null;
+    if (proposal.timelineChangeFromUnmarkedBlocker === undefined) proposal.timelineChangeFromUnmarkedBlocker = false;
   });
 };
 
@@ -176,7 +181,7 @@ export default class ChangeRequestsController {
   static async createStandardChangeRequest(req: Request, res: Response, next: NextFunction) {
     try {
       const { wbsNum, why, requestedReviewerId, projectProposedChanges, workPackageProposedChanges } = req.body;
-      normalizeProposedStages(workPackageProposedChanges, projectProposedChanges);
+      normalizeProposedWorkPackages(workPackageProposedChanges, projectProposedChanges);
 
       const createdCR = await ChangeRequestsService.createStandardChangeRequest(
         req.currentUser,
@@ -222,7 +227,7 @@ export default class ChangeRequestsController {
     try {
       const { crId } = req.params as Record<string, string>;
       const { why, projectProposedChanges, workPackageProposedChanges } = req.body;
-      normalizeProposedStages(workPackageProposedChanges, projectProposedChanges);
+      normalizeProposedWorkPackages(workPackageProposedChanges, projectProposedChanges);
 
       await ChangeRequestsService.resubmitChangeRequest(
         req.currentUser,

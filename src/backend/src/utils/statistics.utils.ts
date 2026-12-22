@@ -5,6 +5,7 @@ import { getGraphCollectionQueryArgs } from '../prisma-query-args/statistics.que
 import { AccessDeniedException, DeletedException, InvalidOrganizationException, NotFoundException } from './errors.utils.js';
 import { userHasPermissionNew } from './users.utils.js';
 import { calculateTeamMemberAttendancePercent } from './attendance.utils.js';
+import { WORK_PACKAGE_DELETED_DENIAL_NOTES } from './change-requests.utils.js';
 
 interface CarSegmentedData {
   carIds: string[];
@@ -640,7 +641,7 @@ const getGraphDataForChangeRequestByStatus = async (
     };
     include: {
       changes: true;
-      currentReview: { select: { accepted: true } };
+      currentReview: { select: { accepted: true; reviewNotes: true } };
     };
   } = Prisma.validator<Prisma.Change_RequestFindManyArgs>()({
     where: {
@@ -648,7 +649,7 @@ const getGraphDataForChangeRequestByStatus = async (
       organizationId,
       dateSubmitted: {}
     },
-    include: { changes: true, currentReview: { select: { accepted: true } } }
+    include: { changes: true, currentReview: { select: { accepted: true, reviewNotes: true } } }
   });
 
   if (params.carIds.length > 0) {
@@ -678,7 +679,11 @@ const getGraphDataForChangeRequestByStatus = async (
 
   const acceptedChangeRequests = changeRequests.filter((cr) => cr.currentReview?.accepted && !isAppliedOnSubmit(cr));
 
-  const rejectedChangeRequests = changeRequests.filter((cr) => cr.currentReview && !cr.currentReview.accepted);
+  // a denial from deleting the work package isn't a reviewer rejecting it, the same as before reviews were kept
+  const rejectedChangeRequests = changeRequests.filter(
+    (cr) =>
+      cr.currentReview && !cr.currentReview.accepted && cr.currentReview.reviewNotes !== WORK_PACKAGE_DELETED_DENIAL_NOTES
+  );
 
   const implementedChangeRequests = changeRequests.filter(
     (cr) => (!cr.currentReview || isAppliedOnSubmit(cr)) && cr.changes.length > 0

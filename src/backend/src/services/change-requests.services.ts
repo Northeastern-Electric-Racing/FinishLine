@@ -813,12 +813,16 @@ export default class ChangeRequestsService {
         );
       }
     }
-    // only after the activation is saved, since slack messages can't be rolled back
+
     if (
       timelineChange &&
       !isWithinBuffer(timelineChange.oldStartDate, timelineChange.newStartDate, organization.activationBufferDays)
     ) {
-      await sendCascadeTimelineChangeNotification(timelineChange);
+      try {
+        await sendCascadeTimelineChangeNotification(timelineChange);
+      } catch (error) {
+        console.error(`Failed to send the cascade timeline notification for change request ${createdCR.crId}:`, error);
+      }
     }
 
     return createdCR.crId;
@@ -935,8 +939,17 @@ export default class ChangeRequestsService {
       );
       await addSlackThreadsToChangeRequest(createdChangeRequest.crId, notifications);
     }
-    // only after the stage gate is saved, since slack messages can't be rolled back
-    if (timelineChange) await sendCascadeTimelineChangeNotification(timelineChange);
+
+    if (timelineChange) {
+      try {
+        await sendCascadeTimelineChangeNotification(timelineChange);
+      } catch (error) {
+        console.error(
+          `Failed to send the cascade timeline notification for change request ${createdChangeRequest.crId}:`,
+          error
+        );
+      }
+    }
 
     return createdChangeRequest.crId;
   }
@@ -1545,9 +1558,9 @@ export default class ChangeRequestsService {
       isProjectWbs(wbsElement) &&
       (sendsNewChanges ? !!workPackageProposedChanges : !!currentChanges?.workPackageProposedChanges);
 
-    // same open-CR check as createStandardChangeRequest, since reopening makes this CR unreviewed again
+    // same open-CR check as createStandardChangeRequest, but this CR isn't counted, so any other open one blocks it
     if (wbsElement.projectNumber !== 0 && !isProjectChangeWithoutNewWorkPackages && !isWorkPackageChangeOnProject) {
-      await validateNoUnreviewedOpenCRs(wbsElement.wbsElementId);
+      await validateNoUnreviewedOpenCRs(wbsElement.wbsElementId, crId);
     }
 
     const snapshot = await ChangeRequestsService.getStandardChangeRequestSnapshot(

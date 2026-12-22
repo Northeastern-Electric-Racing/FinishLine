@@ -16,6 +16,7 @@ import {
 import {
   DescriptionBulletPreview,
   formatDateOnly,
+  isSameDayUTC,
   LinkCreateArgs,
   ProjectProposedChangesCreateArgs,
   WbsNumber,
@@ -37,6 +38,9 @@ import WorkPackagesService from '../services/work-packages.services.js';
 import { descriptionBulletToDescriptionBulletPreview } from './description-bullets.utils.js';
 import { sendSlackCRReviewedNotification } from './slack.utils.js';
 import { validateBlockedBys } from './work-packages.utils.js';
+
+/** The notes on the denial each open change request gets when its work package is deleted */
+export const WORK_PACKAGE_DELETED_DENIAL_NOTES = 'Denied: the work package was deleted';
 
 /**
  * Saves a review of a change request and makes it the change request's current review, the one that decides its
@@ -263,13 +267,20 @@ export const validateProposedChangesFields = async <T>(
  * throws an error if there are any other open unreviewed or unimplemented change requests for this wbs element
  *
  * @param wbsElemId the wbs element id to find CRs with
+ * @param excludeCrId a change request being reopened, which isn't counted, so no other open one is allowed
  * @throws if the WBS element has open unreviewed change requests
  */
-export const validateNoUnreviewedOpenCRs = async (wbsElemId: string) => {
+export const validateNoUnreviewedOpenCRs = async (wbsElemId: string, excludeCrId?: string) => {
   const openCRs = await prisma.change_Request.findMany({
-    where: { wbsElementId: wbsElemId, currentReviewId: null, dateDeleted: null, changes: { none: {} } }
+    where: {
+      wbsElementId: wbsElemId,
+      currentReviewId: null,
+      dateDeleted: null,
+      changes: { none: {} },
+      ...(excludeCrId && { crId: { not: excludeCrId } })
+    }
   });
-  if (openCRs.length > 1)
+  if (openCRs.length > (excludeCrId ? 0 : 1))
     throw new HttpException(400, 'There are other open unreviewed change requests for this WBS element');
 };
 
@@ -551,9 +562,9 @@ export const buildCRDiff = (
       addDiff('Stage', currentWbs.workPackage.stage, proposed.stage);
       addLinkDiffs(currentWbs.links, proposed.links);
       addBulletDiffs(currentWbs.descriptionBullets ?? [], proposed.descriptionBullets);
-      // the flag only counts when the timeline actually changes, same as when it's saved
+      // the flag only counts when the timeline actually changes, checked the same way it is when it's saved
       const timelineChanged =
-        formatDateOnly(currentWbs.workPackage.startDate, 'YYYY-MM-DD') !== proposed.startDate ||
+        !isSameDayUTC(new Date(proposed.startDate), currentWbs.workPackage.startDate) ||
         currentWbs.workPackage.duration !== proposed.duration;
       if (timelineChanged && proposed.timelineChangeFromUnmarkedBlocker) {
         lines.push('+ Timeline change from unmarked blocker: Yes');

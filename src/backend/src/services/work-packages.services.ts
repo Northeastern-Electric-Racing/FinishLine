@@ -46,7 +46,8 @@ import {
   createCurrentChangeRequestReview,
   createNonMeaningfulChangeRequest,
   PENDING_CHANGE_REQUEST_ID,
-  validateChangeRequestAccepted
+  validateChangeRequestAccepted,
+  WORK_PACKAGE_DELETED_DENIAL_NOTES
 } from '../utils/change-requests.utils.js';
 import { sendSlackUpcomingDeadlineNotification } from '../utils/slack.utils.js';
 import { getWorkPackageChanges } from '../utils/changes.utils.js';
@@ -736,7 +737,7 @@ export default class WorkPackagesService {
             crId: changeRequest.crId,
             reviewerId: deletedByUserId,
             accepted: false,
-            reviewNotes: 'Denied: the work package was deleted',
+            reviewNotes: WORK_PACKAGE_DELETED_DENIAL_NOTES,
             wbsProposedChangesId: changeRequest.wbsProposedChangesId,
             dateReviewed: dateDeleted
           },
