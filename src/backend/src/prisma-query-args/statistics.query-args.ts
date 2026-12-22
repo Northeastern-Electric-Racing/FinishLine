@@ -10,7 +10,8 @@ export const getGraphQueryArgs = (organizationId: string) =>
       organization: true,
       userCreated: getUserWithSettingsQueryArgs(organizationId),
       userDeleted: getUserQueryArgs(organizationId),
-      cars: true
+      cars: true,
+      teams: { select: { teamId: true } }
     }
   });
 

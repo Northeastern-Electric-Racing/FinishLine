@@ -11,6 +11,7 @@ const defaultValues: GraphFormInput = {
   graphType: undefined,
   graphDisplayType: GraphDisplayType.BAR,
   carIds: [],
+  teamIds: [],
   specialPermissions: []
 };
 

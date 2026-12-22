@@ -50,7 +50,8 @@ const GRAPH_TITLE_BY_TYPE: Record<Graph_Type, string> = {
   [Graph_Type.CHANGE_REQUESTS_BY_STATUS]: 'Change Requests by Status',
   [Graph_Type.PROJECT_BUDGET_VS_REIMBURSED_AMOUNT]: 'Project Budget vs Reimbursed Amount',
   [Graph_Type.ATTENDANCE_BY_TEAM]: 'Attendance by Team',
-  [Graph_Type.ATTENDANCE_BY_DIVISION]: 'Attendance by Division'
+  [Graph_Type.ATTENDANCE_BY_DIVISION]: 'Attendance by Division',
+  [Graph_Type.ATTENDANCE_BY_COUNT]: 'Attendance by Count'
 };
 
 export type GraphCollectionPlan = {
@@ -117,7 +118,8 @@ const pickGraphType = (faker: Faker): Graph_Type =>
     { weight: 8, value: Graph_Type.CHANGE_REQUESTS_BY_STATUS },
     { weight: 6, value: Graph_Type.PROJECT_BUDGET_VS_REIMBURSED_AMOUNT },
     { weight: 8, value: Graph_Type.ATTENDANCE_BY_TEAM },
-    { weight: 6, value: Graph_Type.ATTENDANCE_BY_DIVISION }
+    { weight: 6, value: Graph_Type.ATTENDANCE_BY_DIVISION },
+    { weight: 6, value: Graph_Type.ATTENDANCE_BY_COUNT }
   ]);
 
 const pickDisplayType = (faker: Faker, graphType: Graph_Type): Graph_Display_Type =>
@@ -245,7 +247,7 @@ export const planGraphs = (
   // just anywhere in the overall car span.
   const standaloneWindow: DateRange = { start: span.start, end: new Date(Math.min(span.end.getTime(), now.getTime())) };
 
-  // Pick a visible (non-deleted) collection to showcase BOTH attendance graph types together.
+  // Pick a visible (non-deleted) collection to showcase ALL attendance graph types together.
   // If every collection is deleted, findIndex returns -1 and no collection gets the showcase.
   const showcaseIndex = collectionPlans.findIndex((collectionPlan) => !collectionPlan.dateDeleted);
 
@@ -262,10 +264,11 @@ export const planGraphs = (
 
     // Guarantee every collection surfaces an attendance graph so the new attendance statistics are
     // visible when browsing collections, not just as standalone graphs. One showcase collection gets
-    // both Team and Division; the rest alternate to keep a single attendance graph each.
+    // Team, Division, and Count; the rest alternate to keep a single attendance graph each.
     if (collectionIndex === showcaseIndex) {
       graphs.push(planAttendanceGraph(faker, creators, creationWindow, Graph_Type.ATTENDANCE_BY_TEAM, collectionIndex));
       graphs.push(planAttendanceGraph(faker, creators, creationWindow, Graph_Type.ATTENDANCE_BY_DIVISION, collectionIndex));
+      graphs.push(planAttendanceGraph(faker, creators, creationWindow, Graph_Type.ATTENDANCE_BY_COUNT, collectionIndex));
     } else {
       const attendanceType = collectionIndex % 2 === 0 ? Graph_Type.ATTENDANCE_BY_TEAM : Graph_Type.ATTENDANCE_BY_DIVISION;
       graphs.push(planAttendanceGraph(faker, creators, creationWindow, attendanceType, collectionIndex));

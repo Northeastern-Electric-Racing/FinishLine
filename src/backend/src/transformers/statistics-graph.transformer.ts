@@ -18,6 +18,7 @@ const graphTransformer = (graph: Prisma.GraphGetPayload<GraphQueryArgs> & { grap
     startDate: graph.startDate ?? undefined,
     endDate: graph.endDate ?? undefined,
     carIds: graph.cars.map((car) => car.carId),
+    teamIds: graph.teams.map((team) => team.teamId),
     specialPermissions: graph.specialPermissions as SpecialPermission[],
     xAxisLabel: getAxisLabels(graph.graphType).x,
     yAxisLabel: getAxisLabels(graph.graphType).y

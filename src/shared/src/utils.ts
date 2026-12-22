@@ -39,5 +39,9 @@ export const MAX_FILE_SIZE = 25 * 1024 * 1024; // 25MB
  * so the measure and car options don't apply to them.
  */
 export const isAttendanceGraphType = (graphType?: string): boolean => {
-  return graphType === GraphType.ATTENDANCE_BY_TEAM || graphType === GraphType.ATTENDANCE_BY_DIVISION;
+  return (
+    graphType === GraphType.ATTENDANCE_BY_TEAM ||
+    graphType === GraphType.ATTENDANCE_BY_DIVISION ||
+    graphType === GraphType.ATTENDANCE_BY_COUNT
+  );
 };

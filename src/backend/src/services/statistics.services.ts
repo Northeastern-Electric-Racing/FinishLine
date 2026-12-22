@@ -37,6 +37,7 @@ export default class StatisticsService {
    * @param carIds Array of carIds to segment the data by, if none are supplied will show data for all cars
    * @param specialPermissions Array of permissions to apply to this graph
    * @param graphcollectionId optional graph collection to add the graph to
+   * @param teamIds Array of teamIds to show on attendance graphs, if none are supplied will show data for all teams
    * @returns The created graph and its data
    */
   static async createGraph(
@@ -50,7 +51,8 @@ export default class StatisticsService {
     specialPermissions: Special_Permission[],
     startDate?: Date,
     endDate?: Date,
-    graphCollectionId?: string
+    graphCollectionId?: string,
+    teamIds: string[] = []
   ): Promise<Graph> {
     if (!(await userHasPermissionNew(user.userId, organization.organizationId, [Permission.CREATE_GRAPH]))) {
       throw new AccessDeniedException('You do not have permission to create a graph');
@@ -60,6 +62,11 @@ export default class StatisticsService {
     if (isAttendanceGraphType(graphType)) {
       measure = Measure.AVG;
       carIds = [];
+    }
+
+    // only team level attendance graphs can be filtered by team
+    if (!isAttendanceGraphType(graphType) || graphType === Graph_Type.ATTENDANCE_BY_DIVISION) {
+      teamIds = [];
     }
 
     if (startDate && endDate) {
@@ -86,6 +93,21 @@ export default class StatisticsService {
             throw new NotFoundException('Car', carId);
           }
           if (car.wbsElement.dateDeleted) throw new DeletedException('Car', carId);
+        })
+      );
+    }
+
+    if (teamIds.length > 0) {
+      await Promise.all(
+        teamIds.map(async (teamId) => {
+          const team = await prisma.team.findUnique({
+            where: { teamId, organizationId: organization.organizationId }
+          });
+
+          if (!team) {
+            throw new NotFoundException('Team', teamId);
+          }
+          if (team.dateArchived) throw new HttpException(400, 'Cannot add an archived team to a graph');
         })
       );
     }
@@ -119,6 +141,11 @@ export default class StatisticsService {
             return { carId };
           })
         },
+        teams: {
+          connect: teamIds.map((teamId) => {
+            return { teamId };
+          })
+        },
         organizationId: organization.organizationId,
         specialPermissions
       },
@@ -128,7 +155,8 @@ export default class StatisticsService {
     return graphTransformer({
       ...graph,
       graphData: await getGraphData(graphType, measure, organization.organizationId, startDate ?? null, endDate ?? null, {
-        carIds
+        carIds,
+        teamIds
       })
     });
   }
@@ -150,6 +178,7 @@ export default class StatisticsService {
    * @param carIds Array of carIds to segment the data by, if none are supplied will show data for all cars
    * @param specialPermissions Array of permissions to apply to this graph
    * @param organization The organization the graph belongs to
+   * @param teamIds Array of teamIds to show on attendance graphs, if none are supplied will show data for all teams
    * @returns The edited graph and its data
    */
   static async editGraph(
@@ -164,7 +193,8 @@ export default class StatisticsService {
     specialPermissions: Special_Permission[],
     startDate?: Date,
     endDate?: Date,
-    graphCollectionId?: string
+    graphCollectionId?: string,
+    teamIds: string[] = []
   ): Promise<Graph> {
     if (!(await userHasPermissionNew(userEditing.userId, organization.organizationId, [Permission.EDIT_GRAPH]))) {
       throw new AccessDeniedException('You do not have permission to edit a graph');
@@ -174,6 +204,11 @@ export default class StatisticsService {
     if (isAttendanceGraphType(graphType)) {
       measure = Measure.AVG;
       carIds = [];
+    }
+
+    // only team level attendance graphs can be filtered by team
+    if (!isAttendanceGraphType(graphType) || graphType === Graph_Type.ATTENDANCE_BY_DIVISION) {
+      teamIds = [];
     }
 
     const graph = await prisma.graph.findUnique({
@@ -201,6 +236,21 @@ export default class StatisticsService {
 
     if (!isUnderWordCount(title, 20)) {
       throw new HttpException(400, 'Title must be less than 20 words');
+    }
+
+    if (teamIds.length > 0) {
+      await Promise.all(
+        teamIds.map(async (teamId) => {
+          const team = await prisma.team.findUnique({
+            where: { teamId, organizationId: organization.organizationId }
+          });
+
+          if (!team) {
+            throw new NotFoundException('Team', teamId);
+          }
+          if (team.dateArchived) throw new HttpException(400, 'Cannot add an archived team to a graph');
+        })
+      );
     }
 
     if (graphCollectionId) {
@@ -235,6 +285,12 @@ export default class StatisticsService {
             return { carId };
           })
         },
+        teams: {
+          disconnect: graph.teams.map((team) => ({ teamId: team.teamId })),
+          connect: teamIds.map((teamId) => {
+            return { teamId };
+          })
+        },
         graphCollectionId: graphCollectionId ? graphCollectionId : null
       },
       ...getGraphQueryArgs(organization.organizationId)
@@ -248,7 +304,10 @@ export default class StatisticsService {
         updatedGraph.organizationId,
         updatedGraph.startDate,
         updatedGraph.endDate,
-        { carIds: updatedGraph.cars.map((car) => car.carId) }
+        {
+          carIds: updatedGraph.cars.map((car) => car.carId),
+          teamIds: updatedGraph.teams.map((team) => team.teamId)
+        }
       )
     });
   }
@@ -288,7 +347,10 @@ export default class StatisticsService {
         organization.organizationId,
         requestedGraph.startDate,
         requestedGraph.endDate,
-        { carIds: requestedGraph.cars.map((car) => car.carId) }
+        {
+          carIds: requestedGraph.cars.map((car) => car.carId),
+          teamIds: requestedGraph.teams.map((team) => team.teamId)
+        }
       )
     });
   }
@@ -342,7 +404,8 @@ export default class StatisticsService {
               {
                 carIds: graph.cars.map((car) => {
                   return car.carId;
-                })
+                }),
+                teamIds: graph.teams.map((team) => team.teamId)
               }
             )
           }))
@@ -401,7 +464,8 @@ export default class StatisticsService {
               {
                 carIds: graph.cars.map((car) => {
                   return car.carId;
-                })
+                }),
+                teamIds: graph.teams.map((team) => team.teamId)
               }
             )
           };
@@ -428,7 +492,8 @@ export default class StatisticsService {
               {
                 carIds: graph.cars.map((car) => {
                   return car.carId;
-                })
+                }),
+                teamIds: graph.teams.map((team) => team.teamId)
               }
             )
           };
@@ -490,7 +555,8 @@ export default class StatisticsService {
               {
                 carIds: graph.cars.map((car) => {
                   return car.carId;
-                })
+                }),
+                teamIds: graph.teams.map((team) => team.teamId)
               }
             )
           };
