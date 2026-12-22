@@ -237,7 +237,6 @@ describe('MCP Tools', () => {
           description: true,
           onlyHeadsOrAboveForEventCreation: false,
           requiresConfirmation: false,
-          sendSlackNotifications: false,
           takeAttendance: false
         }
       });

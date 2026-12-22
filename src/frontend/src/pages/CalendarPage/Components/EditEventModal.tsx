@@ -59,6 +59,8 @@ const EditEventModal: React.FC<EditEventModalProps> = ({ open, onClose, event, e
         }))
       };
 
+      await editEvent(editArgs);
+
       // If there are schedule slot changes, update the schedule slot separately
       if (editScheduleSlotArgs) {
         await editScheduleSlot({
@@ -68,8 +70,6 @@ const EditEventModal: React.FC<EditEventModalProps> = ({ open, onClose, event, e
           editAllInSeries: editScheduleSlotArgs.editAllInSeries
         });
       }
-
-      await editEvent(editArgs);
 
       // Handle document uploads
       const filesToUpload = documentFiles
