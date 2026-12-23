@@ -401,6 +401,8 @@ export const otherReimbursementReasonCreateInput = (
   }
 });
 
+export const LEAD_CALENDAR_NAME = 'Leadership';
+
 export const calendarCreateInputs = (userCreatedId: string, organizationId: string): Prisma.CalendarCreateInput[] => [
   {
     name: 'Design Reviews',
@@ -435,6 +437,14 @@ export const calendarCreateInputs = (userCreatedId: string, organizationId: stri
     description: 'Tracks all new member onboarding events.',
     colorHexCode: '#5c6bc0',
     isNewMemberCalendar: true,
+    userCreated: connectUser(userCreatedId),
+    organization: connectOrganization(organizationId)
+  },
+  {
+    name: LEAD_CALENDAR_NAME,
+    description: 'Tracks leadership meetings. Only visible to leadership and above.',
+    colorHexCode: '#607d8b',
+    isLeadCalendar: true,
     userCreated: connectUser(userCreatedId),
     organization: connectOrganization(organizationId)
   },
@@ -617,6 +627,46 @@ export const eventTypeConfigs: EventTypeConfig[] = [
     takeAttendance: false
   },
   {
+    name: 'Lead Meeting',
+    calendarNames: [LEAD_CALENDAR_NAME],
+    requiredMembers: true,
+    optionalMembers: true,
+    teams: true,
+    teamType: false,
+    location: true,
+    zoomLink: true,
+    shop: false,
+    machinery: false,
+    workPackage: false,
+    questionDocument: false,
+    documents: true,
+    description: true,
+    onlyHeadsOrAboveForEventCreation: false,
+    requiresConfirmation: false,
+    sendSlackNotifications: true,
+    takeAttendance: false
+  },
+  {
+    name: 'Admin Meeting',
+    calendarNames: [LEAD_CALENDAR_NAME],
+    requiredMembers: true,
+    optionalMembers: true,
+    teams: false,
+    teamType: false,
+    location: true,
+    zoomLink: true,
+    shop: false,
+    machinery: false,
+    workPackage: false,
+    questionDocument: false,
+    documents: true,
+    description: true,
+    onlyHeadsOrAboveForEventCreation: false,
+    requiresConfirmation: false,
+    sendSlackNotifications: true,
+    takeAttendance: false
+  },
+  {
     name: 'New Member Event',
     calendarNames: ['New Member Events'],
     requiredMembers: false,
@@ -637,6 +687,11 @@ export const eventTypeConfigs: EventTypeConfig[] = [
     takeAttendance: false
   }
 ];
+
+// Event types on the lead calendar; their events are hidden from users below leadership
+export const leadEventTypeNames = new Set(
+  eventTypeConfigs.filter((config) => config.calendarNames.includes(LEAD_CALENDAR_NAME)).map((config) => config.name)
+);
 
 export const eventTypeCreateInput = (
   userCreatedId: string,

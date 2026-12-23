@@ -29,6 +29,8 @@ import {
   wbsNamePipe,
   EventType,
   isHead,
+  isAdmin,
+  isLeadership,
   MAX_FILE_SIZE,
   getNextSevenDays,
   getDay,
@@ -326,6 +328,7 @@ const EventModal: React.FC<BaseEventModalProps> = ({
 
   const allowedEventTypes = useMemo(() => {
     return eventTypes.filter((et) => {
+      if (et.isOnLeadCalendar && !isAdmin(user.role)) return false;
       if (!et.onlyHeadsOrAboveForEventCreation) return true;
       return isHead(user.role);
     });
@@ -456,6 +459,13 @@ const EventModal: React.FC<BaseEventModalProps> = ({
       setValue('recurrenceNumber', 0);
       setValue('days', []);
       setShowRecurringOptions(false);
+    }
+
+    // Switching to a lead calendar type drops anyone already picked who is below leadership
+    if (newEventType?.isOnLeadCalendar && users) {
+      const leadershipIds = new Set(users.filter((member) => isLeadership(member.role)).map((member) => member.userId));
+      setRequiredMembers((members) => members.filter((member) => leadershipIds.has(member.id)));
+      setOptionalMembers((members) => members.filter((member) => leadershipIds.has(member.id)));
     }
 
     // Update the event type
@@ -678,10 +688,12 @@ const EventModal: React.FC<BaseEventModalProps> = ({
   };
 
   // When data loads from endpoint, update the options for the autocomplete fields
+  // only leadership and above can see lead calendar events, so they are the only ones who can be invited to one
+  const isLeadEvent = !!selectedEventType?.isOnLeadCalendar;
   const memberOptions = useMemo(() => {
     if (usersLoading || !users) return [{ id: 'loading', label: 'Loading users...' }];
-    return users.map(userToAutocompleteOption);
-  }, [users, usersLoading]);
+    return users.filter((member) => !isLeadEvent || isLeadership(member.role)).map(userToAutocompleteOption);
+  }, [users, usersLoading, isLeadEvent]);
 
   const teamOptions = useMemo(() => {
     if (teamsLoading || !teams) return [{ id: 'loading', label: 'Loading teams...' }];
@@ -1241,9 +1253,11 @@ const EventModal: React.FC<BaseEventModalProps> = ({
                     ? selectedEventType.takeAttendance
                       ? 'Slack notifications are disabled for this event type. Attendance messages are still posted.'
                       : 'Slack notifications are disabled for this event type.'
-                    : selectedTeams.length || workPackageIds.length || selectedNotificationChannels.length
-                      ? 'Slack notifications will be sent for this event.'
-                      : ''
+                    : isLeadEvent
+                      ? 'Lead calendar events only post to the notification channels picked here, not team or work package channels.'
+                      : selectedTeams.length || workPackageIds.length || selectedNotificationChannels.length
+                        ? 'Slack notifications will be sent for this event.'
+                        : ''
                 }
               >
                 <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, cursor: 'default', minWidth: 0 }}>
@@ -1256,19 +1270,20 @@ const EventModal: React.FC<BaseEventModalProps> = ({
                     {selectedEventType.sendSlackNotifications ? 'Notifications on' : 'Notifications off'}
                   </Typography>
                   {selectedEventType.sendSlackNotifications &&
-                    !selectedTeams.length &&
-                    !workPackageIds.length &&
+                    (isLeadEvent || (!selectedTeams.length && !workPackageIds.length)) &&
                     !selectedNotificationChannels.length && (
                       <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, minWidth: 0 }}>
                         <WarningAmberIcon sx={{ color: 'error.main', fontSize: 18, flexShrink: 0 }} />
                         <Typography variant="body2" color="error.main">
-                          Add{' '}
-                          {selectedEventType.teams && selectedEventType.workPackage
-                            ? 'a team, work package,'
-                            : selectedEventType.teams
-                              ? 'a team'
-                              : 'a work package'}{' '}
-                          or notification channel to send notifications
+                          {isLeadEvent
+                            ? 'Add a notification channel to post this lead event to Slack'
+                            : `Add ${
+                                selectedEventType.teams && selectedEventType.workPackage
+                                  ? 'a team, work package,'
+                                  : selectedEventType.teams
+                                    ? 'a team'
+                                    : 'a work package'
+                              } or notification channel to send notifications`}
                         </Typography>
                       </Box>
                     )}

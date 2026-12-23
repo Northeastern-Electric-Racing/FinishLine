@@ -1284,6 +1284,7 @@ model Calendar {
   organizationId      String
   organization        Organization @relation(fields: [organizationId], references: [organizationId])
   isNewMemberCalendar Boolean      @default(false)
+  isLeadCalendar      Boolean      @default(false)
 }
 
 model Event_Type {

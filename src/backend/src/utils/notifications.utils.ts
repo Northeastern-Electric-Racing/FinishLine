@@ -20,16 +20,21 @@ export type EventWithAttendees = Event & {
 /**
  * Collects the unique Slack channels an event should notify: its standalone notification
  * channels, the teams directly on the event, and the teams of its work packages' projects.
+ * Lead calendar events only notify their standalone channels, since team channels reach members below leadership.
  */
-export const getEventChannelIds = (event: {
-  notificationChannelIds: string[];
-  teams: { slackId: string }[];
-  workPackages: { project: { teams: { slackId: string }[] } }[];
-}): Set<string> => {
+export const getEventChannelIds = (
+  event: {
+    notificationChannelIds: string[];
+    teams: { slackId: string }[];
+    workPackages: { project: { teams: { slackId: string }[] } }[];
+  },
+  isLeadEvent = false
+): Set<string> => {
   const channelIds = new Set<string>();
   event.notificationChannelIds.forEach((id) => {
     if (id) channelIds.add(id);
   });
+  if (isLeadEvent) return channelIds;
   event.teams.forEach((team) => {
     if (team.slackId) channelIds.add(team.slackId);
   });
