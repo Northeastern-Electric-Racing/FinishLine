@@ -9,13 +9,15 @@ import {
   isAdmin,
   isHead,
   isLeadership,
-  notGuest
+  notGuest,
+  Role
 } from 'shared';
 import {
   AccessDeniedAdminOnlyException,
   AccessDeniedException,
   AccessDeniedGuestException,
   DeletedException,
+  HttpException,
   InvalidEventTypeConfigurationException,
   InvalidOrganizationException,
   NotFoundException
@@ -161,6 +163,42 @@ export const assertCanCreateEventsOfType = async (
     }
   } else if (!(await userHasPermission(user.userId, organizationId, notGuest))) {
     throw new AccessDeniedGuestException(action);
+  }
+};
+
+/**
+ * Throws unless every invited user is leadership or above, since only they can see lead calendar events. Call it with
+ * the required and optional members of an event whose type is on a lead calendar.
+ *
+ * @param userIds the invited users
+ * @param organizationId the organization the event is in
+ */
+export const assertLeadEventInvitees = async (userIds: string[], organizationId: string): Promise<void> => {
+  if (userIds.length === 0) return;
+  const users = await prisma.user.findMany({
+    where: { userId: { in: userIds } },
+    select: { firstName: true, lastName: true, roles: { where: { organizationId }, select: { roleType: true } } }
+  });
+  const belowLeadership = users.filter((user) => !isLeadership(user.roles[0]?.roleType as Role | undefined));
+  if (belowLeadership.length > 0) {
+    const names = belowLeadership.map((user) => `${user.firstName} ${user.lastName}`).join(', ');
+    throw new HttpException(400, `Only leadership and above can be invited to lead calendar events: ${names}`);
+  }
+};
+
+/**
+ * Throws if an event type that takes attendance would be on a lead calendar. Attendance is posted in the event's team
+ * channels, which reach members below leadership.
+ *
+ * @param takeAttendance whether the event type takes attendance
+ * @param calendars the calendars the event type will be on
+ */
+export const assertNoAttendanceOnLeadCalendar = (
+  takeAttendance: boolean,
+  calendars: { isLeadCalendar: boolean }[]
+): void => {
+  if (takeAttendance && calendars.some((calendar) => calendar.isLeadCalendar)) {
+    throw new HttpException(400, 'Event types on a lead calendar cannot take attendance');
   }
 };
 

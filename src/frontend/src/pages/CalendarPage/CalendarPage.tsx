@@ -25,7 +25,8 @@ import {
   DayOfWeek,
   EventType,
   FilterTaskArgs,
-  CalendarEventInstance
+  CalendarEventInstance,
+  isLeadership
 } from 'shared';
 import CalendarDayCard from './CalendarDayCard';
 import { DAY_NAMES, enumToArray, calendarPaddingDays, daysInMonth } from '../../utils/design-review.utils';
@@ -48,6 +49,7 @@ import {
 import WarningIcon from '@mui/icons-material/Warning';
 import { useHistory } from 'react-router-dom';
 import UpcomingMeetingsCard from './UpcomingMeetingsCard';
+import ConflictReviewActions from './Components/ConflictReviewActions';
 import CheckCircleOutlineIcon from '@mui/icons-material/CheckCircleOutline';
 import RadioButtonUncheckedIcon from '@mui/icons-material/RadioButtonUnchecked';
 import CalendarWeekView from './CalendarWeekView';
@@ -124,6 +126,8 @@ const NewCalendarPage: React.FC<NewCalendarPageProps> = ({
   } = useAllTeamTypes();
 
   const user = useCurrentUser();
+  // matches who sees the Review Bookings tab (CalendarTab)
+  const canViewReviews = isLeadership(user.role);
 
   // Load initial filter settings from localStorage
   const savedFilters = useMemo(() => loadFilterSettings(), []);
@@ -486,27 +490,32 @@ const NewCalendarPage: React.FC<NewCalendarPageProps> = ({
                 })}{' '}
                 in {reviewConflicts[0].conflictingEvent.location}.
               </Typography>
-              <Button
-                variant="outlined"
-                sx={{
-                  color: 'white',
-                  borderColor: 'white',
-                  whiteSpace: 'nowrap',
-                  textTransform: 'none',
-                  flexShrink: 0,
-                  px: 2,
-                  '&:hover': {
+              {/* only leadership and above can open the Review Bookings tab, so other approvers decide here */}
+              {canViewReviews ? (
+                <Button
+                  variant="outlined"
+                  sx={{
+                    color: 'white',
                     borderColor: 'white',
-                    bgcolor: 'rgba(255,255,255,0.1)'
-                  }
-                }}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  history.push('/calendar/reviews');
-                }}
-              >
-                Click Here to Review Booking
-              </Button>
+                    whiteSpace: 'nowrap',
+                    textTransform: 'none',
+                    flexShrink: 0,
+                    px: 2,
+                    '&:hover': {
+                      borderColor: 'white',
+                      bgcolor: 'rgba(255,255,255,0.1)'
+                    }
+                  }}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    history.push('/calendar/reviews');
+                  }}
+                >
+                  Click Here to Review Booking
+                </Button>
+              ) : (
+                <ConflictReviewActions eventId={reviewConflicts[0].event.eventId} />
+              )}
             </Stack>
           </Alert>
         )}

@@ -240,5 +240,10 @@ describe('Notifications Service Tests', () => {
     it('skips empty ids', () => {
       expect(getEventChannelIds(makeEvent([''], [['']], [''])).size).toBe(0);
     });
+
+    it('only uses the standalone notification channels for a lead event', () => {
+      const ids = getEventChannelIds(makeEvent(['C1'], [['C2']], ['C_LEADS']), true);
+      expect([...ids]).toEqual(['C_LEADS']);
+    });
   });
 });

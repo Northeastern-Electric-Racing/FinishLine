@@ -2819,15 +2819,15 @@ describe('Calendar Tests', () => {
     ];
     const period = { startPeriod: new Date('2026-10-01T00:00:00Z'), endPeriod: new Date('2026-11-01T00:00:00Z') };
 
-    // every field off but location and description, so events only need a title, slots, and a location
+    // every field off but members, location, and description, so events only need a title, slots, and a location
     const createType = (name: string, calendarIds: string[]) =>
       CalendarService.createEventType(
         adminUser,
         name,
         calendarIds,
         organization,
-        false, // requiredMembers
-        false, // optionalMembers
+        true, // requiredMembers
+        true, // optionalMembers
         false, // teams
         false, // teamType
         true, // location
@@ -2844,13 +2844,13 @@ describe('Calendar Tests', () => {
         false // takeAttendance
       );
 
-    const createEventOfType = (submitter: User, typeId: string) =>
+    const createEventOfType = (submitter: User, typeId: string, requiredMemberIds: string[] = []) =>
       CalendarService.createEvent(
         submitter,
         'Leads Sync',
         typeId,
         organization,
-        [],
+        requiredMemberIds,
         [],
         [],
         [],
@@ -2927,6 +2927,90 @@ describe('Calendar Tests', () => {
     it('only lets leadership see review bookings', async () => {
       await expect(CalendarService.getReviewBookingEvents(member, organization)).rejects.toThrow(AccessDeniedException);
       await expect(CalendarService.getReviewBookingEvents(leadership, organization)).resolves.toBeDefined();
+    });
+
+    it('only lets leadership and above be invited to lead events', async () => {
+      await expect(createEventOfType(adminUser, leadType.eventTypeId, [member.userId])).rejects.toThrow(
+        new HttpException(400, `Only leadership and above can be invited to lead calendar events: Dick Grayson`)
+      );
+      await expect(createEventOfType(adminUser, leadType.eventTypeId, [leadership.userId])).resolves.toBeTruthy();
+    });
+
+    it('hides lead events from the upcoming events of a member who ends up on one', async () => {
+      // e.g. through a team or an invite from before the calendar became a lead calendar
+      await prisma.event.update({
+        where: { eventId: leadEventId },
+        data: { optionalMembers: { connect: { userId: member.userId } } }
+      });
+      const start = new Date(Date.now() + 24 * 60 * 60 * 1000);
+      await prisma.schedule_Slot.updateMany({
+        where: { eventId: leadEventId },
+        data: { startTime: start, endTime: new Date(start.getTime() + 60 * 60 * 1000) }
+      });
+      const endPeriod = new Date(start.getTime() + 7 * 24 * 60 * 60 * 1000);
+
+      const memberUpcoming = await CalendarService.getMyUpcomingEvents(member, organization, endPeriod, true);
+      expect(memberUpcoming.map((event) => event.eventId)).not.toContain(leadEventId);
+      const adminUpcoming = await CalendarService.getMyUpcomingEvents(adminUser, organization, endPeriod, true);
+      expect(adminUpcoming.map((event) => event.eventId)).toContain(leadEventId);
+    });
+
+    it('rejects attendance on lead calendar event types', async () => {
+      const leadCalendarId = leadType.calendarIds[0];
+      await expect(
+        CalendarService.createEventType(
+          adminUser,
+          'Lead Attendance',
+          [leadCalendarId],
+          organization,
+          true,
+          true,
+          true, // teams
+          false,
+          true,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          true,
+          false,
+          false,
+          false,
+          true // takeAttendance
+        )
+      ).rejects.toThrow(new HttpException(400, 'Event types on a lead calendar cannot take attendance'));
+    });
+
+    it('rejects turning a calendar with attendance event types into a lead calendar', async () => {
+      await prisma.event_Type.update({ where: { eventTypeId: eventType.eventTypeId }, data: { takeAttendance: true } });
+      await expect(
+        CalendarService.editCalendar(
+          adminUser,
+          calendar.calendarId,
+          calendar.name,
+          'desc',
+          '#000000',
+          false,
+          true,
+          organization
+        )
+      ).rejects.toThrow(new HttpException(400, 'Event types on a lead calendar cannot take attendance'));
+    });
+
+    it('shows a member the lead event they need to approve, redacted', async () => {
+      // the member's booking comes first, so the admin's later lead event at the same place needs the member's approval
+      await prisma.event.update({ where: { eventId: leadEventId }, data: { dateDeleted: new Date() } });
+      const openType = await createType('Open Meeting', [calendar.calendarId]);
+      await createEventOfType(member, openType.eventTypeId);
+      const { eventId: pendingLeadEventId } = await createEventOfType(adminUser, leadType.eventTypeId);
+
+      const conflicts = await CalendarService.getMyConflicts(member, organization);
+      const review = conflicts.find((conflict) => conflict.isCurrentUserApprover);
+      expect(review?.event.eventId).toBe(pendingLeadEventId);
+      expect(review?.event.title).toBe('Leadership Event');
+      expect(review?.event.description).toBeUndefined();
     });
 
     it('redacts a conflicting lead event for a member', async () => {

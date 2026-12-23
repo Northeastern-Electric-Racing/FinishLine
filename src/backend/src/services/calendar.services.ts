@@ -67,7 +67,9 @@ import {
   isOnLeadCalendar,
   assertCanSeeEventType,
   assertCanCreateEventsOfType,
-  redactEventDetails
+  redactEventDetails,
+  assertLeadEventInvitees,
+  assertNoAttendanceOnLeadCalendar
 } from '../utils/calendar.utils.js';
 import { IcsEvent } from '../utils/ics.utils.js';
 import {
@@ -206,6 +208,8 @@ export default class CalendarService {
         throw new InvalidOrganizationException('Calendar');
       }
     }
+
+    assertNoAttendanceOnLeadCalendar(takeAttendance, existingCalendars);
 
     const duplicate = await prisma.event_Type.findFirst({
       where: {
@@ -350,6 +354,10 @@ export default class CalendarService {
     }
 
     await assertCanCreateEventsOfType(foundEventType, submitter, organization.organizationId, 'create events');
+    const isLeadEvent = isOnLeadCalendar(foundEventType);
+    if (isLeadEvent) {
+      await assertLeadEventInvitees([...requiredMemberIds, ...optionalMemberIds], organization.organizationId);
+    }
 
     // Validate event follows event type configuration
     validateEventTypeConfiguration(foundEventType, {
@@ -607,15 +615,19 @@ export default class CalendarService {
         organization.organizationId
       );
 
+      // lead events only post to the channels picked on the event: team and work package channels reach members below
+      // leadership. Invited leads still get the direct messages and pings above
       const teamsToNotify = new Map<string, { slackId: string }>();
-      for (const project of projects) {
-        for (const team of project.teams) {
+      if (!isLeadEvent) {
+        for (const project of projects) {
+          for (const team of project.teams) {
+            teamsToNotify.set(team.teamId, team);
+          }
+        }
+
+        for (const team of newEvent.teams) {
           teamsToNotify.set(team.teamId, team);
         }
-      }
-
-      for (const team of newEvent.teams) {
-        teamsToNotify.set(team.teamId, team);
       }
 
       await sendSlackEventNotifications(
@@ -711,6 +723,7 @@ export default class CalendarService {
       if (!hasPermission) {
         throw new AccessDeniedAdminOnlyException('edit lead calendar events');
       }
+      await assertLeadEventInvitees([...requiredMemberIds, ...optionalMemberIds], organization.organizationId);
     } else if (foundEventType.onlyHeadsOrAboveForEventCreation) {
       const hasPermission = await userHasPermission(submitter.userId, organization.organizationId, isHead);
 
@@ -2322,6 +2335,13 @@ export default class CalendarService {
       throw new HttpException(409, "Can't have two calendars with the same name");
     }
 
+    if (isLeadCalendar) {
+      const attendanceTypes = await prisma.event_Type.count({
+        where: { calendars: { some: { calendarId } }, takeAttendance: true, dateDeleted: null }
+      });
+      assertNoAttendanceOnLeadCalendar(attendanceTypes > 0, [{ isLeadCalendar }]);
+    }
+
     const newCalendar = await prisma.$transaction(async (tx) => {
       if (isNewMemberCalendar) {
         // Same advisory lock as createCalendar — see comment there.
@@ -2470,6 +2490,8 @@ export default class CalendarService {
         throw new InvalidOrganizationException('Calendar');
       }
     }
+
+    assertNoAttendanceOnLeadCalendar(takeAttendance, existingCalendars);
 
     // Ensure event type to edit exists
     const oldEventType = await prisma.event_Type.findUnique({
@@ -2800,7 +2822,7 @@ export default class CalendarService {
     const events = await prisma.event.findMany({
       where: {
         dateDeleted: null,
-        eventType: { organizationId: organization.organizationId },
+        eventType: await visibleEventTypeWhere(submitter, organization.organizationId),
         scheduledTimes: { some: slotWhere },
         ...eventsUserIsOnWhere(submitter.userId, includeTeamEvents)
       },
@@ -3028,19 +3050,33 @@ export default class CalendarService {
     const events = await prisma.event.findMany({
       where: {
         dateDeleted: null,
-        eventType: await visibleEventTypeWhere(submitter, organization.organizationId),
         OR: [
-          { userCreatedId: submitter.userId, approved: { in: [Conflict_Status.PENDING, Conflict_Status.DENIED] } },
-          { approvalRequiredFromUserId: submitter.userId, approved: Conflict_Status.PENDING }
+          {
+            userCreatedId: submitter.userId,
+            approved: { in: [Conflict_Status.PENDING, Conflict_Status.DENIED] },
+            eventType: await visibleEventTypeWhere(submitter, organization.organizationId)
+          },
+          // not filtered: a member can be the approver of a lead event that clashes with their booking, and hiding the
+          // request would leave it pending forever. They get it redacted instead
+          {
+            approvalRequiredFromUserId: submitter.userId,
+            approved: Conflict_Status.PENDING,
+            eventType: { organizationId: organization.organizationId }
+          }
         ]
       },
-      select: { ...getBaseEventQueryArgs().select, approvalRequiredFromUserId: true },
+      select: {
+        ...getBaseEventQueryArgs().select,
+        approvalRequiredFromUserId: true,
+        eventType: { select: { calendars: { select: { isLeadCalendar: true } } } }
+      },
       orderBy: { dateCreated: 'asc' }
     });
 
     const conflicts: EventConflict[] = [];
     for (const event of events) {
-      const transformedEvent = baseEventTransformer(event);
+      const baseEvent = baseEventTransformer(event);
+      const transformedEvent = isOnLeadCalendar(event.eventType) && !canSeeLeads ? redactEventDetails(baseEvent) : baseEvent;
       const { hasConflict, conflictingEvent, conflictingEventOnLeadCalendar, overlapStart } = await checkEventConflicts(
         transformedEvent.scheduledTimes,
         organization,
