@@ -1,4 +1,4 @@
-import { Organization } from '@prisma/client';
+import { Organization, Task_Priority, Task_Status } from '@prisma/client';
 import { getChannelInfo, getChannelName, getUserName, getWorkspaceId, postMessageToChannel } from '../integrations/slack.js';
 import AnnouncementService from './announcement.services.js';
 import { BAY_DASHBOARD_SLACK_COMMAND, BAY_DASHBOARD_SLACK_MENTION_MAX_LENGTH, ReimbursementStatusType } from 'shared';
@@ -18,7 +18,7 @@ import ChangeRequestsService from './change-requests.services.js';
 import TeamsService from './teams.services.js';
 import { userTransformer } from '../transformers/user.transformer.js';
 import { getUserQueryArgs } from '../prisma-query-args/user.query-args.js';
-import { isAdmin, User } from 'shared';
+import { isAdmin, User, WbsNumber, wbsPipe } from 'shared';
 import { userHasPermission } from '../utils/users.utils.js';
 
 /**
@@ -164,6 +164,21 @@ export interface TeamJoinRequestApprovalActionValue {
 export interface BayDashboardCommandResult {
   reply: string;
   slug?: string;
+}
+
+/**
+ * A task an agent has proposed creating. Nothing is created from this directly: it is shown to people in Slack,
+ * who can edit it and submit it, and only that submission creates the task.
+ */
+export interface ProposedTask {
+  wbsNum: WbsNumber;
+  title: string;
+  notes: string;
+  priority: Task_Priority;
+  status: Task_Status;
+  assigneeIds: string[];
+  startDate?: Date;
+  deadline?: Date;
 }
 
 export default class SlackServices {
@@ -567,6 +582,32 @@ export default class SlackServices {
     const { ts } = await postMessageToChannel(channelId, escapedMessage);
 
     return { channelId, channelName: channel.name, ts };
+  }
+
+  /**
+   * Posts a proposed task to a slack thread as a form people can edit and submit. Submitting the form is what
+   * creates the task, as the user who submitted it; this only proposes it.
+   *
+   * STUB: for now this only logs the proposal, until the slack form and its submit handler are built.
+   *
+   * @param channelId the id of the slack channel the request came from
+   * @param threadTs the timestamp of the thread to post the proposal in
+   * @param task the proposed task
+   * @param organization the organization the task would be created in
+   */
+  static async proposeTaskCreation(
+    channelId: string,
+    threadTs: string,
+    task: ProposedTask,
+    organization: Organization
+  ): Promise<void> {
+    console.log('[slack] STUB proposeTaskCreation', {
+      organizationId: organization.organizationId,
+      channelId,
+      threadTs,
+      ...task,
+      wbsNum: wbsPipe(task.wbsNum)
+    });
   }
 
   /**
