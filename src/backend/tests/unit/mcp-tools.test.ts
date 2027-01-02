@@ -1,5 +1,6 @@
 import express from 'express';
 import request from 'supertest';
+import { vi } from 'vitest';
 import { Conflict_Status, Event_Status, Organization, Task_Priority, Task_Status, User } from '@prisma/client';
 import {
   createTestCar,
@@ -12,6 +13,7 @@ import {
 import { batmanAppAdmin, supermanAdmin, supermanSettings, wonderwomanGuest } from '../test-data/users.test-data.js';
 import prisma from '../../src/prisma/prisma.js';
 import ApiTokenService from '../../src/services/api-tokens.services.js';
+import SlackServices from '../../src/services/slack.services.js';
 import { mcpNodeHandler } from '../../src/mcp/handler.js';
 import { attachAuthInfo, requireApiToken } from '../../src/utils/mcp-auth.utils.js';
 import { getCurrentCar } from '../../src/utils/car.utils.js';
@@ -100,7 +102,8 @@ describe('MCP Tools', () => {
       'finishline_get_project',
       'finishline_get_tasks',
       'finishline_get_user_slack_id',
-      'finishline_list_projects'
+      'finishline_list_projects',
+      'finishline_propose_task'
     ]);
   });
 
@@ -213,6 +216,76 @@ describe('MCP Tools', () => {
       const { data } = await callTool('finishline_get_tasks', { wbsNum: '1.1.0', status: 'DONE' });
 
       expect(data.tasks.map((task: { title: string }) => task.title)).toEqual(['Done task']);
+    });
+  });
+
+  describe('Propose Task', () => {
+    const where = { channelId: 'C0123456789', threadTs: '1767225600.123456' };
+
+    // replaced rather than run, so these tests don't depend on what the slack side does with a proposal
+    let proposeSpy: ReturnType<typeof vi.spyOn>;
+    beforeEach(() => {
+      proposeSpy = vi.spyOn(SlackServices, 'proposeTaskCreation').mockResolvedValue(undefined);
+    });
+    afterEach(() => {
+      proposeSpy.mockRestore();
+    });
+
+    it('is registered as a write tool that does not destroy anything', async () => {
+      const { tools } = await rpc('tools/list', {});
+      const tool = tools.find((candidate: { name: string }) => candidate.name === 'finishline_propose_task');
+
+      expect(tool.annotations).toMatchObject({ readOnlyHint: false, destructiveHint: false });
+    });
+
+    it('passes the proposal to slack with the defaults filled in, without creating a task', async () => {
+      const { data } = await callTool('finishline_propose_task', { ...where, wbsNum: '1.1.0', title: 'Order aluminum' });
+
+      expect(data).toMatchObject({ proposed: true, created: false });
+      expect(proposeSpy).toBeCalledTimes(1);
+      expect(proposeSpy).toBeCalledWith(
+        where.channelId,
+        where.threadTs,
+        {
+          wbsNum: { carNumber: 1, projectNumber: 1, workPackageNumber: 0 },
+          title: 'Order aluminum',
+          notes: '',
+          priority: Task_Priority.MEDIUM,
+          status: Task_Status.IN_BACKLOG,
+          assigneeIds: [],
+          startDate: undefined,
+          deadline: undefined
+        },
+        expect.objectContaining({ organizationId: orgId })
+      );
+      expect(await prisma.task.count()).toBe(0);
+    });
+
+    it('rejects a deadline before the start date before reaching slack', async () => {
+      const { result } = await callTool('finishline_propose_task', {
+        ...where,
+        wbsNum: '1.1.0',
+        title: 'Order aluminum',
+        startDate: '2027-01-15',
+        deadline: '2027-01-10'
+      });
+
+      expect(result.isError).toBe(true);
+      expect(result.content[0].text).toContain('deadline must not be before startDate');
+      expect(proposeSpy).not.toBeCalled();
+    });
+
+    it('rejects a malformed thread timestamp before reaching slack', async () => {
+      const { result } = await callTool('finishline_propose_task', {
+        ...where,
+        threadTs: 'yesterday',
+        wbsNum: '1.1.0',
+        title: 'Order aluminum'
+      });
+
+      expect(result.isError).toBe(true);
+      expect(result.content[0].text).toContain('Slack message timestamp');
+      expect(proposeSpy).not.toBeCalled();
     });
   });
 
