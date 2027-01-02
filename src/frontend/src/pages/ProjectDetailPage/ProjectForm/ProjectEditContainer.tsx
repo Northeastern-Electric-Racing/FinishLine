@@ -2,7 +2,14 @@
  * This file is part of NER's FinishLine and licensed under GNU AGPLv3.
  * See the LICENSE file in the repository root folder for details.
  */
-import { ProjectDetail, ProjectProposedChangesCreateArgs, wbsPipe, projectEditNeedsReview } from 'shared';
+import {
+  ProjectDetail,
+  ProjectProposedChanges,
+  ProjectProposedChangesCreateArgs,
+  StandardChangeRequest,
+  wbsPipe,
+  projectEditNeedsReview
+} from 'shared';
 import { useAllLinkTypes, useEditSingleProject } from '../../../hooks/projects.hooks';
 import { bulletsToObject } from '../../../utils/form';
 import { useToast } from '../../../hooks/toasts.hooks';
@@ -12,45 +19,72 @@ import LoadingIndicator from '../../../components/LoadingIndicator';
 import ErrorPage from '../../ErrorPage';
 import { getRequiredLinkTypeNames } from '../../../utils/link.utils';
 import * as yup from 'yup';
-import { CreateStandardChangeRequestPayload, useCreateStandardChangeRequest } from '../../../hooks/change-requests.hooks';
+import {
+  CreateStandardChangeRequestPayload,
+  useCreateStandardChangeRequest,
+  useResubmitChangeRequest,
+  useSingleChangeRequest
+} from '../../../hooks/change-requests.hooks';
 import { routes } from '../../../utils/routes';
 import { useHistory } from 'react-router-dom';
 import ProjectFormContainer from './ProjectForm';
 import { useQueryClient } from 'react-query';
 
+type LinkTypes = NonNullable<ReturnType<typeof useAllLinkTypes>['data']>;
+
 interface ProjectEditContainerProps {
   project: ProjectDetail;
   exitEditMode: () => void;
+  // the declined change request being edited and resubmitted, if the form was opened from one
+  resubmitCrId?: string;
 }
 
-const ProjectEditContainer: React.FC<ProjectEditContainerProps> = ({ project, exitEditMode }) => {
+interface ProjectEditFormProps extends ProjectEditContainerProps {
+  allLinkTypes: LinkTypes;
+  // what the declined change request proposed, when resubmitting
+  proposedChanges?: ProjectProposedChanges;
+}
+
+/**
+ * The project edit form, once everything it starts from has loaded. It mounts once, so its starting values (like the
+ * lead and manager a declined change request proposed) are set once and a refetch doesn't reset them
+ */
+const ProjectEditForm: React.FC<ProjectEditFormProps> = ({
+  project,
+  exitEditMode,
+  resubmitCrId,
+  allLinkTypes,
+  proposedChanges
+}) => {
   const toast = useToast();
   const history = useHistory();
   const queryClient = useQueryClient();
-  const { name, budget, summary, workPackages } = project;
-  const [managerId, setManagerId] = useState<string | undefined>(project.manager?.userId.toString());
-  const [leadId, setLeadId] = useState<string | undefined>(project.lead?.userId.toString());
-  const descriptionBullets = bulletsToObject(project.descriptionBullets);
+  // when resubmitting, the lead and manager start as exactly what the declined change request proposed, so a lead or
+  // manager it cleared stays cleared
+  const [managerId, setManagerId] = useState<string | undefined>(
+    proposedChanges ? proposedChanges.manager?.userId.toString() : project.manager?.userId.toString()
+  );
+  const [leadId, setLeadId] = useState<string | undefined>(
+    proposedChanges ? proposedChanges.lead?.userId.toString() : project.lead?.userId.toString()
+  );
 
   const { mutateAsync: mutateCRAsync, isLoading: isCRHookLoading } = useCreateStandardChangeRequest();
   const { mutateAsync: editProject, isLoading: isEditProjectLoading } = useEditSingleProject(project.wbsNum);
+  // the form stays mounted while resubmitting, so a failed resubmit keeps the edits and the why text for a retry
+  const { mutateAsync: resubmitChangeRequest } = useResubmitChangeRequest(resubmitCrId ?? '');
 
-  const {
-    data: allLinkTypes,
-    isLoading: allLinkTypesIsLoading,
-    isError: allLinkTypesIsError,
-    error: allLinkTypesError
-  } = useAllLinkTypes();
+  if (isCRHookLoading || isEditProjectLoading) return <LoadingIndicator />;
 
-  const links = project.links.map((link) => ({
+  // when resubmitting, start from what the declined change request proposed instead of the project as it is
+  const name = proposedChanges?.name ?? project.name;
+  const budget = proposedChanges?.budget ?? project.budget;
+  const summary = proposedChanges?.summary ?? project.summary;
+  const descriptionBullets = bulletsToObject(proposedChanges?.descriptionBullets ?? project.descriptionBullets);
+  const links = (proposedChanges?.links ?? project.links).map((link) => ({
     linkId: link.linkId,
     url: link.url,
     linkTypeName: link.linkType.name
   }));
-
-  if (!allLinkTypes || allLinkTypesIsLoading) return <LoadingIndicator />;
-  if (allLinkTypesIsError) return <ErrorPage message={allLinkTypesError.message} />;
-  if (isCRHookLoading || isEditProjectLoading) return <LoadingIndicator />;
 
   const requiredLinkTypeNames = getRequiredLinkTypeNames(allLinkTypes);
   const projectLinkTypeNames = links.map((link) => link.linkTypeName);
@@ -66,7 +100,7 @@ const ProjectEditContainer: React.FC<ProjectEditContainerProps> = ({ project, ex
     carNumber: project.wbsNum.carNumber,
     links,
     descriptionBullets,
-    workPackages: workPackages.map((wp) => ({
+    workPackages: project.workPackages.map((wp) => ({
       workPackageId: wp.id,
       name: wp.name,
       startDate: wp.startDate,
@@ -91,10 +125,37 @@ const ProjectEditContainer: React.FC<ProjectEditContainerProps> = ({ project, ex
     )
   });
 
-  const onSubmit = async (data: ProjectFormInput, why?: string, requestedReviewerId?: string) => {
+  /**
+   * Saves the edit, as a direct edit, a new change request or a resubmit
+   * @returns whether it saved, so the why step only closes once it has
+   */
+  const onSubmit = async (data: ProjectFormInput, why?: string, requestedReviewerId?: string): Promise<boolean> => {
     const { name, budget, summary, links, descriptionBullets } = data;
 
+    const projectPayload: ProjectProposedChangesCreateArgs = {
+      name,
+      summary,
+      // when resubmitting, keep the teams the declined change request proposed
+      teamIds: (proposedChanges?.teams ?? project.teams).map((team) => team.teamId),
+      budget,
+      descriptionBullets,
+      links,
+      leadId,
+      managerId,
+      workPackageProposedChanges: []
+    };
+
     try {
+      // editing a declined change request always resubmits it, whatever changed
+      if (resubmitCrId) {
+        if (!why) throw new Error('Why is required to resubmit a change request');
+        await resubmitChangeRequest({ why, projectProposedChanges: projectPayload });
+        toast.success('Change request resubmitted successfully');
+        await queryClient.refetchQueries(['projects']);
+        history.push(routes.CHANGE_REQUESTS_OVERVIEW);
+        return true;
+      }
+
       // budget and description bullets need a change request
       const meaningfulFieldsChanged = projectEditNeedsReview(
         project.budget,
@@ -105,17 +166,6 @@ const ProjectEditContainer: React.FC<ProjectEditContainerProps> = ({ project, ex
 
       if (meaningfulFieldsChanged) {
         if (!why) throw new Error('Why is required for standard change request');
-        const projectPayload: ProjectProposedChangesCreateArgs = {
-          name,
-          summary,
-          teamIds: project.teams.map((team) => team.teamId),
-          budget,
-          descriptionBullets,
-          links,
-          leadId,
-          managerId,
-          workPackageProposedChanges: []
-        };
         const changeRequestPayload: CreateStandardChangeRequestPayload = {
           wbsNum: project.wbsNum,
           why,
@@ -126,7 +176,7 @@ const ProjectEditContainer: React.FC<ProjectEditContainerProps> = ({ project, ex
         toast.success('Change request submitted successfully');
         await queryClient.refetchQueries(['projects']);
         history.push(routes.CHANGE_REQUESTS_OVERVIEW);
-        return;
+        return true;
       }
 
       // everything else (name, summary, links, lead and manager) applies directly
@@ -143,8 +193,10 @@ const ProjectEditContainer: React.FC<ProjectEditContainerProps> = ({ project, ex
       toast.success('Project updated successfully');
       await queryClient.refetchQueries(['projects']);
       exitEditMode();
+      return true;
     } catch (e) {
       if (e instanceof Error) toast.error(e.message);
+      return false;
     }
   };
 
@@ -160,6 +212,43 @@ const ProjectEditContainer: React.FC<ProjectEditContainerProps> = ({ project, ex
       schema={schema}
       leadId={leadId}
       managerId={managerId}
+      isResubmit={!!resubmitCrId}
+    />
+  );
+};
+
+/**
+ * Loads what the project edit form starts from (the link types, and the declined change request when resubmitting),
+ * then shows the form
+ */
+const ProjectEditContainer: React.FC<ProjectEditContainerProps> = ({ project, exitEditMode, resubmitCrId }) => {
+  const {
+    data: allLinkTypes,
+    isLoading: allLinkTypesIsLoading,
+    isError: allLinkTypesIsError,
+    error: allLinkTypesError
+  } = useAllLinkTypes();
+
+  // the declined change request whose proposed changes pre-fill the form when resubmitting
+  const {
+    data: resubmitCR,
+    isLoading: resubmitCRIsLoading,
+    isError: resubmitCRIsError,
+    error: resubmitCRError
+  } = useSingleChangeRequest(resubmitCrId ?? '', !!resubmitCrId);
+
+  if (allLinkTypesIsError) return <ErrorPage message={allLinkTypesError.message} />;
+  if (resubmitCrId && resubmitCRIsError) return <ErrorPage message={resubmitCRError.message} />;
+  if (!allLinkTypes || allLinkTypesIsLoading) return <LoadingIndicator />;
+  if (resubmitCrId && (resubmitCRIsLoading || !resubmitCR)) return <LoadingIndicator />;
+
+  return (
+    <ProjectEditForm
+      project={project}
+      exitEditMode={exitEditMode}
+      resubmitCrId={resubmitCrId}
+      allLinkTypes={allLinkTypes}
+      proposedChanges={(resubmitCR as StandardChangeRequest | undefined)?.projectProposedChanges}
     />
   );
 };

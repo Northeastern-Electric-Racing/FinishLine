@@ -190,6 +190,7 @@ describe('Work Package Tests', () => {
       const wp = await createTestWorkPackage(user, orgId, proj1.projectId, 1, 1, 1);
       // lead and manager start out as different people so a swap would show up in the change log
       await prisma.wBS_Element.update({ where: { wbsElementId: wp.wbsElementId }, data: { managerId: manager.userId } });
+      // an accepted change request: created with its approval as a review row, which is made its current review
       const cr = await prisma.change_Request.create({
         data: {
           identifier: 1,
@@ -197,10 +198,13 @@ describe('Work Package Tests', () => {
           organizationId: orgId,
           wbsElementId: wp.wbsElementId,
           type: 'STANDARD',
-          accepted: true,
-          dateReviewed: new Date(),
-          reviewerId: user.userId
-        }
+          reviews: { create: { reviewerId: user.userId, accepted: true, dateReviewed: new Date() } }
+        },
+        include: { reviews: true }
+      });
+      await prisma.change_Request.update({
+        where: { crId: cr.crId },
+        data: { currentReviewId: cr.reviews[0].changeRequestReviewId }
       });
 
       await WorkPackagesService.editWorkPackage(

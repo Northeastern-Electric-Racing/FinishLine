@@ -120,6 +120,26 @@ describe('Notifications Service Tests', () => {
       (replyToMessageInThread as Mock).mockReset();
     });
 
+    it('only queries unscheduled events created over a day ago whose initial week started less than a week ago', async () => {
+      vi.useFakeTimers();
+      vi.setSystemTime(new Date('2026-12-20T12:00:00Z'));
+      const findMany = vi.spyOn(prisma.event, 'findMany').mockResolvedValue([] as any);
+
+      await NotificationsService.sendEventConfirmationReminders();
+
+      expect(findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: expect.objectContaining({
+            status: 'UNCONFIRMED',
+            dateCreated: { lte: new Date('2026-12-19T12:00:00Z') },
+            initialDateScheduled: { gt: new Date('2026-12-13T12:00:00Z') }
+          })
+        })
+      );
+      expect(replyToMessageInThread).not.toHaveBeenCalled();
+      vi.useRealTimers();
+    });
+
     it("pings only the required members who haven't confirmed, in only the first thread of the event", async () => {
       vi.spyOn(prisma.event, 'findMany').mockResolvedValue([
         {

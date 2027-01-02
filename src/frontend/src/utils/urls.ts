@@ -153,6 +153,7 @@ const changeRequestsCreateBudget = () => `${changeRequestsCreate()}/budget`;
 const changeRequestsCreateStandard = () => `${changeRequestsCreate()}/standard`;
 const changeRequestCreateProposeSolution = () => `${changeRequestsCreate()}/proposed-solution`;
 const changeRequestRequestReviewer = (id: string) => changeRequestsById(id) + '/request-review';
+const changeRequestResubmit = (id: string) => changeRequestsById(id) + '/resubmit';
 
 /**************** Teams Endpoints ****************/
 const teams = () => `${API_URL}/teams`;
@@ -761,6 +762,7 @@ export const apiUrls = {
   changeRequestsCreateStandard,
   changeRequestCreateProposeSolution,
   changeRequestRequestReviewer,
+  changeRequestResubmit,
   toReviewChangeRequests,
   unreviewedChangeRequests,
   approvedChangeRequests,

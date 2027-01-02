@@ -187,6 +187,31 @@ export const reactToMessage = async (slackId: string, parentTimestamp: string, e
 };
 
 /**
+ * Removes the bot's reaction from a slack message
+ * @param slackId - the channel id of the channel of the message
+ * @param parentTimestamp - the timestamp of the message to remove the reaction from
+ * @param emoji - the emoji to remove
+ */
+export const removeReactionFromMessage = async (slackId: string, parentTimestamp: string, emoji: string) => {
+  const client = getSlackClient();
+  if (!client) return;
+
+  try {
+    await client.reactions.remove({
+      channel: slackId,
+      timestamp: parentTimestamp,
+      name: emoji
+    });
+  } catch (error) {
+    const slackError = (error as any)?.data?.error;
+    // the reaction is already gone, which is what we wanted
+    if (slackError === 'no_reaction') return;
+    console.error('Failed to remove reaction from Slack message:', slackError ?? error);
+    return undefined;
+  }
+};
+
+/**
  * Generates a slack text block with message and optional button
  * @param message - the text content of the message being sent
  * @param link - the link for the button on the message

@@ -28,6 +28,8 @@ changeRequestsRouter.post(
   nonEmptyString(body('crId')),
   body('reviewNotes').isString().optional(),
   body('accepted').isBoolean(),
+  // when the version of the change request the reviewer was looking at was submitted
+  body('dateSubmitted').optional().isISO8601(),
   validateInputs,
   ChangeRequestsController.reviewChangeRequest
 );
@@ -89,6 +91,15 @@ changeRequestsRouter.post(
   nonEmptyString(body('userIds.*')),
   validateInputs,
   ChangeRequestsController.requestCRReview
+);
+
+changeRequestsRouter.post(
+  '/:crId/resubmit',
+  nonEmptyString(body('why')),
+  ...projectProposedChangesValidators,
+  ...workPackageProposedChangesValidators('workPackageProposedChanges'),
+  validateInputs,
+  ChangeRequestsController.resubmitChangeRequest
 );
 
 export default changeRequestsRouter;

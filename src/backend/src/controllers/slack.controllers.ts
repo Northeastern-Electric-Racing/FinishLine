@@ -183,10 +183,13 @@ export default class SlackController {
 
       // Extract validated fields
       const userSlackId = user.id;
-      const { crId } = actionValue;
+      const { crId, dateSubmitted } = actionValue;
+      // the version of the CR the button was sent for; buttons sent before it was added skip the check
+      const seenDateSubmitted =
+        typeof dateSubmitted === 'string' && !isNaN(Date.parse(dateSubmitted)) ? new Date(dateSubmitted) : undefined;
 
       // Pass the extracted fields to the service layer for business logic
-      await SlackServices.handleApproveCRAction(userSlackId, crId, respond);
+      await SlackServices.handleApproveCRAction(userSlackId, crId, respond, seenDateSubmitted);
     } catch (error: unknown) {
       const errorMessage = error instanceof Error ? error.message : 'Unknown error';
       await replyToMessageInThread(

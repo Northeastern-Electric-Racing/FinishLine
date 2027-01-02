@@ -46,7 +46,7 @@ export const getEventChannelIds = (
   return channelIds;
 };
 
-export const usersToSlackPings = (users: UserWithSettings[]) => {
+export const usersToSlackPings = (users: { userSettings: { slackId: string } | null }[]) => {
   // https://api.slack.com/reference/surfaces/formatting#mentioning-users
   return users.map(userToSlackPing).join(' ');
 };

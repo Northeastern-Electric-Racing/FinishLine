@@ -21,6 +21,8 @@ const ProjectPage: React.FC<ProjectPageProps> = ({ wbsNum }) => {
   const history = useHistory();
   const query = useQuery();
   const [editMode, setEditMode] = useState<boolean>(query.get('edit') === 'true');
+  // set when the edit form was opened from a declined change request, to edit and resubmit it
+  const resubmitCrId = query.get('resubmitCrId') ?? undefined;
   const {
     isLoading: projectIsLoading,
     isError: projectIsError,
@@ -40,6 +42,7 @@ const ProjectPage: React.FC<ProjectPageProps> = ({ wbsNum }) => {
           setEditMode(false);
           history.push(`${history.location.pathname}`);
         }}
+        resubmitCrId={resubmitCrId}
       />
     );
   }

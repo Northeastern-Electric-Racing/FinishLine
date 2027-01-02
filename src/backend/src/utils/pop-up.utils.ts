@@ -58,7 +58,11 @@ export const sendCrReviewedPopUp = async (
  * @param reviewers user's reviewing the cr
  * @param organizationId id of the organization of the cr
  */
-export const sendCrRequestReviewPopUp = async (changeRequest: Change_Request, reviewers: User[], organizationId: string) => {
+export const sendCrRequestReviewPopUp = async (
+  changeRequest: Pick<Change_Request, 'crId' | 'identifier'>,
+  reviewers: Pick<User, 'userId'>[],
+  organizationId: string
+) => {
   const changeRequestLink = `/change-requests/${changeRequest.crId}`;
   await PopUpService.sendPopUpToUsers(
     `Your review has been requested on CR #${changeRequest.identifier}`,

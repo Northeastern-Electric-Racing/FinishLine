@@ -45,7 +45,9 @@ const ReviewChangeRequest: React.FC<ReviewChangeRequestProps> = ({
       reviewerId: auth.user?.userId,
       crId,
       reviewNotes,
-      accepted
+      accepted,
+      // the version being reviewed, so a resubmit since the page loaded isn't approved unseen
+      dateSubmitted: cr.dateSubmitted
     }).catch((error) => {
       if (error instanceof Error) {
         toast.error(error.message);

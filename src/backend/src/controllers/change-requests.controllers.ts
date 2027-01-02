@@ -3,6 +3,27 @@ import ChangeRequestsService from '../services/change-requests.services.js';
 import { validateWBS, WbsNumber } from 'shared';
 import { broadcastBayDashboardUpdate } from '../utils/bay-dashboard-events.utils.js';
 
+/**
+ * Fills in what the forms and API callers send loosely for proposed work packages: 'NONE' for no stage, which the
+ * database doesn't have, is stored as null, and a missing unmarked blocker flag means it wasn't checked. Covers a work
+ * package's proposed changes and the work packages nested in a project's proposed changes
+ * @param workPackageProposedChanges the work package's proposed changes, if any
+ * @param projectProposedChanges the project's proposed changes, if any
+ */
+const normalizeProposedWorkPackages = (
+  workPackageProposedChanges?: { stage?: string | null; timelineChangeFromUnmarkedBlocker?: boolean },
+  projectProposedChanges?: {
+    workPackageProposedChanges?: { stage?: string | null; timelineChangeFromUnmarkedBlocker?: boolean }[];
+  }
+) => {
+  const proposals = [workPackageProposedChanges, ...(projectProposedChanges?.workPackageProposedChanges ?? [])];
+  proposals.forEach((proposal) => {
+    if (!proposal) return;
+    if (proposal.stage === 'NONE') proposal.stage = null;
+    if (proposal.timelineChangeFromUnmarkedBlocker === undefined) proposal.timelineChangeFromUnmarkedBlocker = false;
+  });
+};
+
 export default class ChangeRequestsController {
   static async getChangeRequestByID(req: Request, res: Response, next: NextFunction) {
     try {
@@ -84,13 +105,15 @@ export default class ChangeRequestsController {
 
   static async reviewChangeRequest(req: Request, res: Response, next: NextFunction) {
     try {
-      const { crId, reviewNotes, accepted } = req.body;
+      // dateSubmitted is the version of the change request the reviewer was looking at
+      const { crId, reviewNotes, accepted, dateSubmitted } = req.body;
       const id = await ChangeRequestsService.reviewChangeRequest(
         req.currentUser,
         crId,
         accepted,
         req.organization,
-        reviewNotes
+        reviewNotes,
+        dateSubmitted ? new Date(dateSubmitted) : undefined
       );
       broadcastBayDashboardUpdate(req.organization.slug);
 
@@ -158,9 +181,7 @@ export default class ChangeRequestsController {
   static async createStandardChangeRequest(req: Request, res: Response, next: NextFunction) {
     try {
       const { wbsNum, why, requestedReviewerId, projectProposedChanges, workPackageProposedChanges } = req.body;
-      if (workPackageProposedChanges && workPackageProposedChanges.stage === 'NONE') {
-        workPackageProposedChanges.stage = null;
-      }
+      normalizeProposedWorkPackages(workPackageProposedChanges, projectProposedChanges);
 
       const createdCR = await ChangeRequestsService.createStandardChangeRequest(
         req.currentUser,
@@ -197,6 +218,26 @@ export default class ChangeRequestsController {
 
       await ChangeRequestsService.requestCRReview(req.currentUser, userIds, crId, req.organization);
       res.status(200).json({ message: `Successfully requested reviewer(s) to change request #${crId}` });
+    } catch (error: unknown) {
+      next(error);
+    }
+  }
+
+  static async resubmitChangeRequest(req: Request, res: Response, next: NextFunction) {
+    try {
+      const { crId } = req.params as Record<string, string>;
+      const { why, projectProposedChanges, workPackageProposedChanges } = req.body;
+      normalizeProposedWorkPackages(workPackageProposedChanges, projectProposedChanges);
+
+      await ChangeRequestsService.resubmitChangeRequest(
+        req.currentUser,
+        crId,
+        why,
+        req.organization,
+        projectProposedChanges,
+        workPackageProposedChanges
+      );
+      res.sendStatus(204);
     } catch (error: unknown) {
       next(error);
     }

@@ -46,13 +46,16 @@ interface ProjectFormContainerProps {
   requiredLinkTypeNames: string[];
   exitEditMode: () => void;
   project?: ProjectDetail;
-  onSubmit: (data: ProjectFormInput, why?: string, requestedReviewerId?: string) => void;
+  // resolves to false when saving failed, so the why step stays open for a retry
+  onSubmit: (data: ProjectFormInput, why?: string, requestedReviewerId?: string) => void | Promise<void | boolean>;
   defaultValues: ProjectFormInput;
   setManagerId: (id?: string) => void;
   setLeadId: (id?: string) => void;
   schema: yup.ObjectSchema<any>;
   leadId?: string;
   managerId?: string;
+  // editing a declined change request: always goes through the why step and resubmits it
+  isResubmit?: boolean;
 }
 
 const ProjectFormContainer: React.FC<ProjectFormContainerProps> = ({
@@ -64,7 +67,8 @@ const ProjectFormContainer: React.FC<ProjectFormContainerProps> = ({
   setManagerId,
   schema,
   leadId,
-  managerId
+  managerId,
+  isResubmit = false
 }) => {
   const [isModalOpen, setIsModalOpen] = useState<boolean>(false);
   const toast = useToast();
@@ -149,18 +153,20 @@ const ProjectFormContainer: React.FC<ProjectFormContainerProps> = ({
   const anyChangesMade = meaningfulFieldsChanged || nonMeaningfulFieldsChanged;
 
   const getButtonLabel = () => {
+    if (isResubmit) return 'Resubmit Change Request';
     if (!project) return 'Create Project';
     if (meaningfulFieldsChanged) return 'Submit Change Request';
     return 'Save Changes';
   };
 
   const isButtonDisabled = () => {
-    if (!project) return false;
+    if (isResubmit || !project) return false;
     return !anyChangesMade;
   };
 
   const handleButtonClick = (e: React.MouseEvent) => {
-    if (project && meaningfulFieldsChanged) {
+    // a resubmit always goes through the why step, even if nothing was edited
+    if (project && (isResubmit || meaningfulFieldsChanged)) {
       e.preventDefault();
       e.stopPropagation();
       setIsModalOpen(true);
@@ -188,8 +194,8 @@ const ProjectFormContainer: React.FC<ProjectFormContainerProps> = ({
     }
   }, [selectedProjectTemplate, watchedName, watchedBudget, watchedTeams, watchedDescriptionBullets, watchedSummary]);
 
-  if (usersIsLoading || !users) return <LoadingIndicator />;
   if (usersIsError) return <ErrorPage message={usersError?.message} />;
+  if (usersIsLoading || !users) return <LoadingIndicator />;
 
   const detectCycle = (workPackages: WorkPackageFormViewPayload[]): boolean => {
     const visited = new Set<string>();
@@ -337,9 +343,23 @@ const ProjectFormContainer: React.FC<ProjectFormContainerProps> = ({
       {project && (
         <CreateChangeRequestModal
           onConfirm={async (crFormInput: ChangeRequestFormInput) => {
-            await handleSubmit((data) => onSubmit(data, crFormInput.why, crFormInput.requestedReviewerId))();
-            setIsModalOpen(false);
-            resetCRForm();
+            const result = { saved: false };
+            await handleSubmit(
+              async (data) => {
+                // false means it didn't save; the modal stays open so the why text is kept for a retry
+                result.saved = (await onSubmit(data, crFormInput.why, crFormInput.requestedReviewerId)) !== false;
+              },
+              () => {
+                // the project fields are invalid, and they can only be fixed on the form behind the modal
+                setIsModalOpen(false);
+                toast.error('Please fix the highlighted project fields before submitting');
+              }
+            )();
+            // only close the modal once the change is actually saved, the same as the work package form
+            if (result.saved) {
+              setIsModalOpen(false);
+              resetCRForm();
+            }
           }}
           onHide={() => {
             setIsModalOpen(false);
@@ -348,6 +368,7 @@ const ProjectFormContainer: React.FC<ProjectFormContainerProps> = ({
           wbsNum={wbsPipe(project.wbsNum)}
           open={isModalOpen}
           changeRequestFormReturn={crFormMethods}
+          hideRequestedReviewer={isResubmit}
         />
       )}
     </form>

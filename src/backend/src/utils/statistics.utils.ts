@@ -1,10 +1,11 @@
-import { Graph_Type, Measure, Organization, Prisma, Reimbursement_Status_Type } from '@prisma/client';
+import { CR_Type, Graph_Type, Measure, Organization, Prisma, Reimbursement_Status_Type } from '@prisma/client';
 import { GraphData, wbsPipe, wbsNamePipe, Permission, User } from 'shared';
 import prisma from '../prisma/prisma.js';
 import { getGraphCollectionQueryArgs } from '../prisma-query-args/statistics.query-args.js';
 import { AccessDeniedException, DeletedException, InvalidOrganizationException, NotFoundException } from './errors.utils.js';
 import { userHasPermissionNew } from './users.utils.js';
 import { calculateTeamMemberAttendancePercent } from './attendance.utils.js';
+import { WORK_PACKAGE_DELETED_DENIAL_NOTES } from './change-requests.utils.js';
 
 interface CarSegmentedData {
   carIds: string[];
@@ -639,7 +640,8 @@ const getGraphDataForChangeRequestByStatus = async (
       wbsElement?: {};
     };
     include: {
-      changes: boolean;
+      changes: true;
+      currentReview: { select: { accepted: true; reviewNotes: true } };
     };
   } = Prisma.validator<Prisma.Change_RequestFindManyArgs>()({
     where: {
@@ -647,7 +649,7 @@ const getGraphDataForChangeRequestByStatus = async (
       organizationId,
       dateSubmitted: {}
     },
-    include: { changes: true }
+    include: { changes: true, currentReview: { select: { accepted: true, reviewNotes: true } } }
   });
 
   if (params.carIds.length > 0) {
@@ -672,11 +674,20 @@ const getGraphDataForChangeRequestByStatus = async (
 
   const changeRequests = await prisma.change_Request.findMany(baseQuery);
 
-  const acceptedChangeRequests = changeRequests.filter((cr) => cr.accepted && cr.reviewerId !== null);
+  // activation and stage gate CRs apply when submitted; their auto-approved review doesn't make them "accepted"
+  const isAppliedOnSubmit = (cr: { type: CR_Type }) => cr.type === CR_Type.ACTIVATION || cr.type === CR_Type.STAGE_GATE;
 
-  const rejectedChangeRequests = changeRequests.filter((cr) => !cr.accepted && cr.reviewerId !== null);
+  const acceptedChangeRequests = changeRequests.filter((cr) => cr.currentReview?.accepted && !isAppliedOnSubmit(cr));
 
-  const implementedChangeRequests = changeRequests.filter((cr) => cr.reviewerId === null && cr.changes.length > 0);
+  // a denial from deleting the work package isn't a reviewer rejecting it, the same as before reviews were kept
+  const rejectedChangeRequests = changeRequests.filter(
+    (cr) =>
+      cr.currentReview && !cr.currentReview.accepted && cr.currentReview.reviewNotes !== WORK_PACKAGE_DELETED_DENIAL_NOTES
+  );
+
+  const implementedChangeRequests = changeRequests.filter(
+    (cr) => (!cr.currentReview || isAppliedOnSubmit(cr)) && cr.changes.length > 0
+  );
 
   const data: GraphData = {
     tipLabel: '# Change Requests',

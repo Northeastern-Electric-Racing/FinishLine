@@ -145,6 +145,9 @@ export interface SaboSubmissionActionValue {
  */
 export interface CrApprovalActionValue {
   crId: string;
+  // when the version of the change request the button was sent for was submitted. Buttons sent before this was added
+  // don't have it
+  dateSubmitted?: string;
 }
 
 /**
@@ -253,7 +256,8 @@ export default class SlackServices {
       text?: string;
       replace_original?: boolean;
       delete_original?: boolean;
-    }) => Promise<unknown>
+    }) => Promise<unknown>,
+    seenDateSubmitted?: Date
   ): Promise<void> {
     const cr = await prisma.change_Request.findUnique({
       where: {
@@ -292,7 +296,8 @@ export default class SlackServices {
     const reviewerShared: User = userTransformer(reviewer);
 
     try {
-      await ChangeRequestsService.reviewChangeRequest(reviewerShared, crId, true, org);
+      // the button was sent for one version of the CR, so a resubmit since then is rejected instead of approved unseen
+      await ChangeRequestsService.reviewChangeRequest(reviewerShared, crId, true, org, undefined, seenDateSubmitted);
       await respond({
         replace_original: true,
         text: `✅ CR #${cr.identifier} approved by ${reviewer.firstName} ${reviewer.lastName}.`

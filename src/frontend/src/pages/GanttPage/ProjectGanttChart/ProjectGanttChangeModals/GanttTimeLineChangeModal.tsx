@@ -171,7 +171,9 @@ export const GanttTimeLineChangeModal = ({ change, handleClose, open, originalPr
               descriptionBullets: current.descriptionBullets.map(({ id, detail, type }) => ({ id, detail, type })),
               leadId: current.lead?.userId,
               managerId: current.manager?.userId,
-              links: []
+              links: [],
+              // a Gantt move has no unmarked blocker checkbox
+              timelineChangeFromUnmarkedBlocker: false
             }
           });
           saved.current.changeRequests.add(workPackage.id);

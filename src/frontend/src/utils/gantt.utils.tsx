@@ -628,17 +628,19 @@ export const reviveRetrospectiveProject = (project: RetrospectiveProject): Retro
 });
 
 /**
- * Applies the changes to all of the blocked work packages of the initial work package
- * @param initialWorkPackage The work package to get all of the blocked work packages for
- * @param totalWorkPackages The total list of work packages on the the initial work packages project
- * @param changeToApply The change to apply to all the blocked work package
+ * Applies a change to every work package that depends on the initial work package, directly or down a chain of
+ * blockers, in whichever project it's in
+ * @param initialWorkPackage The work package that moved
+ * @param workPackagesByWbs Every work package on the chart, by wbs number; the dependents found here are changed in place
+ * @param changeToApply The change to apply to each dependent
+ * @returns The wbs numbers of the work packages that were moved
  */
 const applyChangesToBlockedBy = (
   initialWorkPackage: GanttWorkPackage,
-  totalWorkPackages: GanttWorkPackage[],
+  workPackagesByWbs: Map<string, GanttWorkPackage>,
   changeToApply: GanttChange<BaseWbsElement | GanttProjectTask>
-) => {
-  const updatedBlockingWbsNums: Set<String> = new Set();
+): Set<string> => {
+  const updatedBlockingWbsNums = new Set<string>();
 
   const blockingUpdateQueue: string[] = initialWorkPackage.blocking.map(wbsPipe);
   while (blockingUpdateQueue.length > 0) {
@@ -647,14 +649,14 @@ const applyChangesToBlockedBy = (
     if (!currWbsNum) break; // this is more of a type check for pop becuase the while loop prevents this from not existing
     if (updatedBlockingWbsNums.has(currWbsNum)) continue; // if we've already seen it we skip it
 
-    updatedBlockingWbsNums.add(currWbsNum);
-
-    // get the work package object from the total work packages
-    const currWbs = totalWorkPackages.find((wp) => wbsPipe(wp.wbsNum) === currWbsNum);
+    const currWbs = workPackagesByWbs.get(currWbsNum);
 
     if (currWbs?.wbsElementId === initialWorkPackage.wbsElementId) throw new Error('Circular dependency detected');
 
-    if (!currWbs) throw new Error('Work package not found: ' + currWbsNum);
+    // a dependent that isn't on the chart, like one in a complete project, can't be moved here
+    if (!currWbs) continue;
+
+    updatedBlockingWbsNums.add(currWbsNum);
 
     if (changeToApply.type === 'change-end-date') {
       const timelineImpact = changeToApply.newEnd.getTime() - changeToApply.originalEnd.getTime();
@@ -670,19 +672,29 @@ const applyChangesToBlockedBy = (
     const newBlocking: string[] = currWbs.blocking.map(wbsPipe);
     blockingUpdateQueue.push(...newBlocking);
   }
+
+  return updatedBlockingWbsNums;
 };
 
 /**
- * Applies the gantt changes to the wbs element and all of its children
+ * Applies the gantt changes to the wbs element and all of its children, and to the work packages that depend on it in
+ * the other projects passed in
  * @param ganttChanges The gantt changes to apply
  * @param wbsElement The wbs element to apply the changes to
  * @param parentProject The parent project of the wbs element, itself if it is a project
+ * @param otherProjects The other projects on the chart, whose work packages can depend on a work package in this one
+ * @returns copies of the changed project and element, and of every other project whose work packages moved with it
  */
 export const applyChangesToWBSElement = (
   ganttChanges: GanttChange<BaseWbsElement | GanttProjectTask>[],
   wbsElement: BaseWbsElement | GanttProjectTask,
-  parentProject: ProjectGanttItem
-): { updatedProject: ProjectGanttItem; updatedElement: BaseWbsElement | GanttProjectTask } => {
+  parentProject: ProjectGanttItem,
+  otherProjects: ProjectGanttItem[] = []
+): {
+  updatedProject: ProjectGanttItem;
+  updatedElement: BaseWbsElement | GanttProjectTask;
+  otherUpdatedProjects: ProjectGanttItem[];
+} => {
   const updatedElement = { ...wbsElement };
   const copiedProject = reviveProjectGanttItem(JSON.parse(JSON.stringify(parentProject)));
 
@@ -710,12 +722,24 @@ export const applyChangesToWBSElement = (
       }
     }
 
-    return { updatedProject: copiedProject, updatedElement: task };
+    return { updatedProject: copiedProject, updatedElement: task, otherUpdatedProjects: [] };
   }
 
   if ((updatedElement as BaseWbsElement).wbsNum !== undefined && isWorkPackage(updatedElement as BaseWbsElement)) {
     // If its a work package were gonna loop through and see if we need to apply changes
     const workPackage = reviveGanttWorkPackage(JSON.parse(JSON.stringify(updatedElement)) as GanttWorkPackage);
+
+    // copies of the other projects, so work packages there that depend on this one can move with it
+    const otherCopiedProjects = otherProjects
+      .filter((project) => project.id !== parentProject.id)
+      .map((project) => reviveProjectGanttItem(JSON.parse(JSON.stringify(project))));
+    const workPackagesByWbs = new Map<string, GanttWorkPackage>(
+      [...copiedProject.workPackages, ...otherCopiedProjects.flatMap((project) => project.workPackages)].map(
+        (wp) => [wbsPipe(wp.wbsNum), wp] as [string, GanttWorkPackage]
+      )
+    );
+    const movedWbsNums = new Set<string>();
+
     for (const change of ganttChanges) {
       if (wbsPipe(change.element.wbsNum) === wbsPipe(wbsElement.wbsNum)) {
         // If the change is for this work package then were gonna apply it
@@ -728,17 +752,22 @@ export const applyChangesToWBSElement = (
           workPackage.endDate = dayjs(workPackage.endDate).add(change.days, 'day').toDate();
         }
 
-        applyChangesToBlockedBy(workPackage, copiedProject.workPackages, change); // Apply the changes to all of the blocked work packages
+        // Apply the changes to all of the work packages that depend on this one, in any project
+        applyChangesToBlockedBy(workPackage, workPackagesByWbs, change).forEach((wbs) => movedWbsNums.add(wbs));
         copiedProject.workPackages = copiedProject.workPackages.map((projectWorkPackage) =>
           projectWorkPackage.id === workPackage.id ? workPackage : projectWorkPackage
         );
       }
     }
 
-    return { updatedProject: copiedProject, updatedElement: workPackage };
+    const otherUpdatedProjects = otherCopiedProjects.filter((project) =>
+      project.workPackages.some((wp) => movedWbsNums.has(wbsPipe(wp.wbsNum)))
+    );
+
+    return { updatedProject: copiedProject, updatedElement: workPackage, otherUpdatedProjects };
   }
 
-  return { updatedProject: copiedProject, updatedElement };
+  return { updatedProject: copiedProject, updatedElement, otherUpdatedProjects: [] };
 };
 
 export interface GanttFilters {
@@ -1149,6 +1178,7 @@ export const constructFinalizedChanges = (
 
   // Determine which elements were affected
   changes.forEach((ganttChange) => aggregatedSet.add(projectWbsPipe(ganttChange.element.wbsNum)));
+  updatedProjects.forEach((project) => aggregatedSet.add(projectWbsPipe(project.wbsNum)));
 
   const eventChanges: RequestEventChange<ProjectGanttItem>[] = [];
 
