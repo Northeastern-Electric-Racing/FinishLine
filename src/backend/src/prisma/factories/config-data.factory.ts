@@ -401,7 +401,7 @@ export const otherReimbursementReasonCreateInput = (
   }
 });
 
-export const LEAD_CALENDAR_NAME = 'Leadership';
+export const LEAD_CALENDAR_NAME = 'Lead';
 
 export const calendarCreateInputs = (userCreatedId: string, organizationId: string): Prisma.CalendarCreateInput[] => [
   {
