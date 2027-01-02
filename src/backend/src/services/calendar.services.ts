@@ -21,7 +21,6 @@ import {
   FilterArgs,
   Machinery,
   ScheduleSlot,
-  notGuest,
   isSameDayUTC,
   SlackMentionType
 } from 'shared';
@@ -69,7 +68,8 @@ import {
   assertCanCreateEventsOfType,
   redactEventDetails,
   assertLeadEventInvitees,
-  assertNoAttendanceOnLeadCalendar
+  assertNoAttendanceOnLeadCalendar,
+  assertNoOtherLeadCalendar
 } from '../utils/calendar.utils.js';
 import { IcsEvent } from '../utils/ics.utils.js';
 import {
@@ -2222,6 +2222,7 @@ export default class CalendarService {
    * @param description A summary of what the calendar is used for
    * @param colorHexCode The color of the calendar
    * @param isNewMemberCalendar Whether this calendar is the org's designated new member calendar
+   * @param isLeadCalendar Whether this calendar is the org's lead calendar; only one is allowed at a time
    * @param organization The organization for which the calendar is being created
    *
    * @returns The created calendar
@@ -2253,6 +2254,8 @@ export default class CalendarService {
     }
 
     const newCalendar = await prisma.$transaction(async (tx) => {
+      if (isLeadCalendar) await assertNoOtherLeadCalendar(tx, organization.organizationId);
+
       if (isNewMemberCalendar) {
         // Serialize concurrent new-member-calendar toggles for this org: without this, two
         // near-simultaneous creates could both find zero existing flagged calendars to clear
@@ -2289,6 +2292,7 @@ export default class CalendarService {
    * @param description The summary of what the calendar is used for.
    * @param colorHexCode The color of the calendar.
    * @param isNewMemberCalendar Whether this calendar is the org's designated new member calendar
+   * @param isLeadCalendar Whether this calendar is the org's lead calendar; only one is allowed at a time
    * @param organization The organization for which the calendar is being edited.
    *
    * @returns The edited calendar.
@@ -2343,6 +2347,8 @@ export default class CalendarService {
     }
 
     const newCalendar = await prisma.$transaction(async (tx) => {
+      if (isLeadCalendar) await assertNoOtherLeadCalendar(tx, organization.organizationId, calendarId);
+
       if (isNewMemberCalendar) {
         // Same advisory lock as createCalendar — see comment there.
         await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`new-member-calendar:${organization.organizationId}`}))`;

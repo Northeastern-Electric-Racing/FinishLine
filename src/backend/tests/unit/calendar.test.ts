@@ -2888,6 +2888,49 @@ describe('Calendar Tests', () => {
       expect(eventType.isOnLeadCalendar).toBe(false);
     });
 
+    it('only allows one lead calendar at a time', async () => {
+      const onlyOne = new HttpException(409, 'Only one lead calendar is allowed, and Lead already is one');
+      await expect(
+        CalendarService.createCalendar(adminUser, 'Lead 2', 'Also leads', '#000000', false, true, organization)
+      ).rejects.toThrow(onlyOne);
+
+      const other = await CalendarService.createCalendar(
+        adminUser,
+        'Other',
+        'Regular calendar',
+        '#000000',
+        false,
+        false,
+        organization
+      );
+      await expect(
+        CalendarService.editCalendar(
+          adminUser,
+          other.calendarId,
+          'Other',
+          'Regular calendar',
+          '#000000',
+          false,
+          true,
+          organization
+        )
+      ).rejects.toThrow(onlyOne);
+
+      // the existing lead calendar can still be edited
+      const lead = await prisma.calendar.findFirstOrThrow({ where: { organizationId: orgId, isLeadCalendar: true } });
+      const edited = await CalendarService.editCalendar(
+        adminUser,
+        lead.calendarId,
+        'Lead',
+        'Leads only, renamed',
+        '#607d8b',
+        false,
+        true,
+        organization
+      );
+      expect(edited.isLeadCalendar).toBe(true);
+    });
+
     it('hides lead events from members in the calendar view and shows them to leadership', async () => {
       const memberEvents = await CalendarService.getCalendarViewEvents(period, organization, member);
       expect(memberEvents.map((event) => event.eventId)).not.toContain(leadEventId);

@@ -22,7 +22,7 @@ import {
   InvalidOrganizationException,
   NotFoundException
 } from './errors.utils.js';
-import prisma from '../prisma/prisma.js';
+import prisma, { PrismaTransactionClient } from '../prisma/prisma.js';
 import { getBaseEventQueryArgs } from '../prisma-query-args/event.query-args.js';
 import { baseEventTransformer } from '../transformers/calendar.transformer.js';
 import { getDevNotificationChannelId, isSlackChannelMember } from './slack.utils.js';
@@ -199,6 +199,31 @@ export const assertNoAttendanceOnLeadCalendar = (
 ): void => {
   if (takeAttendance && calendars.some((calendar) => calendar.isLeadCalendar)) {
     throw new HttpException(400, 'Event types on a lead calendar cannot take attendance');
+  }
+};
+
+/**
+ * Throws if the organization already has a lead calendar other than this one, since only one is allowed at a time.
+ * Rejects instead of unflagging the old one, which would quietly show its events to members below leadership.
+ * Locks per organization so two concurrent requests can't both pass the check.
+ *
+ * @param tx the transaction the calendar is created or edited in
+ * @param organizationId the organization the calendar is in
+ * @param calendarId the calendar being edited, left out when creating one
+ */
+export const assertNoOtherLeadCalendar = async (
+  tx: PrismaTransactionClient,
+  organizationId: string,
+  calendarId?: string
+): Promise<void> => {
+  await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`lead-calendar:${organizationId}`}))`;
+
+  const existing = await tx.calendar.findFirst({
+    where: { organizationId, isLeadCalendar: true, dateDeleted: null, ...(calendarId && { NOT: { calendarId } }) },
+    select: { name: true }
+  });
+  if (existing) {
+    throw new HttpException(409, `Only one lead calendar is allowed, and ${existing.name} already is one`);
   }
 };
 
