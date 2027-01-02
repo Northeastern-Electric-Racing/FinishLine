@@ -2999,7 +2999,7 @@ describe('Calendar Tests', () => {
     });
 
     it('rejects attendance on lead calendar event types', async () => {
-      const leadCalendarId = leadType.calendarIds[0];
+      const [leadCalendarId] = leadType.calendarIds;
       await expect(
         CalendarService.createEventType(
           adminUser,
