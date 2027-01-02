@@ -75,15 +75,12 @@ export const machineryTransformer = (machinery: Prisma.MachineryGetPayload<Machi
 };
 
 export const eventTypeTransformer = (eventType: Prisma.Event_TypeGetPayload<EventTypeQueryArgs>): EventType => {
-  const eventTypeWithCalendars = eventType as typeof eventType & {
-    calendars?: { calendarId: string }[];
-  };
   return {
     eventTypeId: eventType.eventTypeId,
     name: eventType.name,
     userCreated: userTransformer(eventType.userCreated),
     dateCreated: eventType.dateCreated,
-    calendarIds: eventTypeWithCalendars.calendars?.map((c: { calendarId: string }) => c.calendarId) || [],
+    calendarIds: eventType.calendars.map((calendar) => calendar.calendarId),
     requiredMembers: eventType.requiredMembers,
     optionalMembers: eventType.optionalMembers,
     teams: eventType.teams,
@@ -97,10 +94,11 @@ export const eventTypeTransformer = (eventType: Prisma.Event_TypeGetPayload<Even
     documents: eventType.documents,
     description: eventType.description,
     onlyHeadsOrAboveForEventCreation: eventType.onlyHeadsOrAboveForEventCreation,
+    isOnLeadCalendar: eventType.calendars.some((calendar) => calendar.isLeadCalendar),
     requiresConfirmation: eventType.requiresConfirmation,
     sendSlackNotifications: eventType.sendSlackNotifications,
     takeAttendance: eventType.takeAttendance
-  } as EventType;
+  };
 };
 
 export const calendarTransformer = (calendar: Prisma.CalendarGetPayload<CalendarQueryArgs>): Calendar => {
@@ -112,7 +110,8 @@ export const calendarTransformer = (calendar: Prisma.CalendarGetPayload<Calendar
     userCreated: userTransformer(calendar.userCreated),
     dateCreated: calendar.dateCreated,
     eventTypes: calendar.eventTypes.map(eventTypeTransformer),
-    isNewMemberCalendar: calendar.isNewMemberCalendar
+    isNewMemberCalendar: calendar.isNewMemberCalendar,
+    isLeadCalendar: calendar.isLeadCalendar
   };
 };
 

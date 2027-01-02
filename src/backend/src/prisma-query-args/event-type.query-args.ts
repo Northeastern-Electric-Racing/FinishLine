@@ -9,7 +9,8 @@ export const getEventTypeQueryArgs = (organizationId: string) =>
       userCreated: getUserQueryArgs(organizationId),
       calendars: {
         select: {
-          calendarId: true
+          calendarId: true,
+          isLeadCalendar: true
         }
       }
     }

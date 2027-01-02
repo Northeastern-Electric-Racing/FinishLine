@@ -695,7 +695,8 @@ export default class UsersService {
 
     const finishlineEvents = await CalendarService.getCalendarViewEvents(
       { memberIds: [userId], teamIds: userTeamIds, startPeriod: startDate, endPeriod: endDate },
-      organization
+      organization,
+      submitter
     );
     const eventBusy: IcsBusyInterval[] = finishlineEvents.flatMap((event) =>
       event.scheduledTimes.map((slot) => ({ start: slot.startTime, end: slot.endTime }))

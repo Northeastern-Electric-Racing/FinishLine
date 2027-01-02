@@ -42,6 +42,7 @@ calendarRouter.post(
   nonEmptyString(body('description')),
   nonEmptyString(body('colorHexCode')),
   body('isNewMemberCalendar').isBoolean(),
+  body('isLeadCalendar').isBoolean(),
   validateInputs,
   CalendarController.createCalendar
 );
@@ -267,6 +268,7 @@ calendarRouter.post(
   nonEmptyString(body('description')),
   nonEmptyString(body('colorHexCode')),
   body('isNewMemberCalendar').isBoolean(),
+  body('isLeadCalendar').isBoolean(),
   validateInputs,
   CalendarController.editCalendar
 );

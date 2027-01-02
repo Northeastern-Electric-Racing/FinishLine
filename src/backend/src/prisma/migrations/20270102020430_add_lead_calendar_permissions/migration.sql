@@ -1,0 +1,1 @@
+ALTER TABLE "Calendar" ADD COLUMN "isLeadCalendar" BOOLEAN NOT NULL DEFAULT false;

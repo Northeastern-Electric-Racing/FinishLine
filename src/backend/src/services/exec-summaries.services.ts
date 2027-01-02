@@ -26,6 +26,7 @@ import {
   InvalidOrganizationException,
   NotFoundException
 } from '../utils/errors.utils.js';
+import { visibleEventTypeWhere } from '../utils/calendar.utils.js';
 import { userHasPermission } from '../utils/users.utils.js';
 import { getUserQueryArgs } from '../prisma-query-args/user.query-args.js';
 import {
@@ -380,6 +381,7 @@ export default class ExecSummaryServices {
         dateDeleted: null,
         newMemberSignUps: { not: null },
         eventType: {
+          ...(await visibleEventTypeWhere(viewer, organization.organizationId)),
           calendars: {
             some: { isNewMemberCalendar: true, dateDeleted: null, organizationId: organization.organizationId }
           }
@@ -419,18 +421,27 @@ export default class ExecSummaryServices {
       throw new AccessDeniedException('Only members can view new member events');
     }
 
-    return ExecSummaryServices.findNewMemberCalendarEvents(organization.organizationId);
+    return ExecSummaryServices.findNewMemberCalendarEvents(
+      organization.organizationId,
+      await visibleEventTypeWhere(viewer, organization.organizationId)
+    );
   }
 
   /**
    * Finds every non-deleted event on the organization's new member calendar, oldest first.
    * @param organizationId the organization to find events for
+   * @param visibleEventTypes for events shown to a user, visibleEventTypeWhere for them. Internal sign up totals omit it
+   * so lead calendar events still count
    */
-  private static async findNewMemberCalendarEvents(organizationId: string): Promise<NewMemberCalendarEvent[]> {
+  private static async findNewMemberCalendarEvents(
+    organizationId: string,
+    visibleEventTypes: Prisma.Event_TypeWhereInput = {}
+  ): Promise<NewMemberCalendarEvent[]> {
     const events = await prisma.event.findMany({
       where: {
         dateDeleted: null,
         eventType: {
+          ...visibleEventTypes,
           calendars: {
             some: { isNewMemberCalendar: true, dateDeleted: null, organizationId }
           }

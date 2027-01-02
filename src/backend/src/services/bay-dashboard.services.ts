@@ -31,6 +31,7 @@ import {
   publicBayDashboardTierListEntryTransformer
 } from '../transformers/bay-dashboard.transformer.js';
 import { DeletedException, NotFoundException } from '../utils/errors.utils.js';
+import { visibleEventTypeWhere } from '../utils/calendar.utils.js';
 import {
   getChannelInfo,
   getRecentChannelMessages,
@@ -248,7 +249,11 @@ export default class BayDashboardService {
       where: {
         dateDeleted: null,
         status: Event_Status.SCHEDULED,
-        eventType: { organizationId: organization.organizationId, calendars: { some: { dateDeleted: null } } },
+        // the TV is public, so it never shows lead calendar events
+        eventType: {
+          ...(await visibleEventTypeWhere(null, organization.organizationId)),
+          calendars: { some: { dateDeleted: null } }
+        },
         scheduledTimes: { some: overlapsWindow }
       },
       ...getBayDashboardCalendarEventQueryArgs(overlapsWindow)

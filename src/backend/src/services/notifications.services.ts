@@ -10,6 +10,7 @@ import {
   getEventChannelIds
 } from '../utils/notifications.utils.js';
 import { sendMessage } from '../integrations/slack.js';
+import { isOnLeadCalendar } from '../utils/calendar.utils.js';
 import { daysBetween, wbsPipe, formatTimeForSlack, calculateEndDate, isWithinBuffer } from 'shared';
 import {
   buildDueString,
@@ -194,7 +195,7 @@ export default class NotificationsService {
         userCreated: { include: { userSettings: true } },
         scheduledTimes: true,
         teams: true,
-        eventType: true,
+        eventType: { include: { calendars: { select: { isLeadCalendar: true } } } },
         workPackages: {
           include: {
             wbsElement: true,
@@ -214,7 +215,7 @@ export default class NotificationsService {
     events.forEach((event) => {
       // Collect unique Slack channel IDs: standalone notification channels on the event,
       // teams directly on the event, then teams of the event's work packages
-      const channelIds = getEventChannelIds(event);
+      const channelIds = getEventChannelIds(event, isOnLeadCalendar(event.eventType));
 
       const attendees = event.requiredMembers
         .concat(event.optionalMembers)
