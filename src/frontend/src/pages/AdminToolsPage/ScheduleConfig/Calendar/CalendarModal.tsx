@@ -146,7 +146,19 @@ const CalendarModal: React.FC<BaseCalendarModalProps> = ({ open, onClose, onSubm
             control={control}
             name="isNewMemberCalendar"
             render={({ field: { onChange, value } }) => (
-              <FormControlLabel control={<Checkbox checked={value} onChange={onChange} />} label="New member calendar" />
+              <FormControlLabel
+                control={
+                  <Checkbox
+                    checked={value}
+                    onChange={(event) => {
+                      onChange(event);
+                      // a calendar can't be both: lead calendars hide their events from new members
+                      if (event.target.checked) setValue('isLeadCalendar', false);
+                    }}
+                  />
+                }
+                label="New member calendar"
+              />
             )}
           />
         </FormControl>
@@ -155,7 +167,18 @@ const CalendarModal: React.FC<BaseCalendarModalProps> = ({ open, onClose, onSubm
             control={control}
             name="isLeadCalendar"
             render={({ field: { onChange, value } }) => (
-              <FormControlLabel control={<Checkbox checked={value} onChange={onChange} />} label="Lead calendar" />
+              <FormControlLabel
+                control={
+                  <Checkbox
+                    checked={value}
+                    onChange={(event) => {
+                      onChange(event);
+                      if (event.target.checked) setValue('isNewMemberCalendar', false);
+                    }}
+                  />
+                }
+                label="Lead calendar"
+              />
             )}
           />
         </FormControl>

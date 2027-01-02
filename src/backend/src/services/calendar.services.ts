@@ -636,7 +636,11 @@ export default class CalendarService {
         submitter,
         workPackageNames,
         organization.name,
-        { memberSlackIds: memberUserSettings.map((s) => s.slackId).filter((id): id is string => !!id), mention },
+        {
+          memberSlackIds: memberUserSettings.map((s) => s.slackId).filter((id): id is string => !!id),
+          // @channel would ping everyone in the picked channels, not just the invited leads
+          mention: isLeadEvent ? SlackMentionType.USER : mention
+        },
         newEvent.notificationChannelIds
       );
     }
@@ -2242,6 +2246,11 @@ export default class CalendarService {
       throw new AccessDeniedAdminOnlyException('create calendar');
     }
 
+    if (isNewMemberCalendar && isLeadCalendar) {
+      // new member events would be hidden from the members they're for
+      throw new HttpException(400, "A calendar can't be both the new member calendar and the lead calendar");
+    }
+
     const duplicate = await prisma.calendar.findFirst({
       where: {
         organizationId: organization.organizationId,
@@ -2324,6 +2333,11 @@ export default class CalendarService {
 
     if (!hasPermission) {
       throw new AccessDeniedException('Only admins can edit calendars');
+    }
+
+    if (isNewMemberCalendar && isLeadCalendar) {
+      // new member events would be hidden from the members they're for
+      throw new HttpException(400, "A calendar can't be both the new member calendar and the lead calendar");
     }
 
     const duplicate = await prisma.calendar.findFirst({

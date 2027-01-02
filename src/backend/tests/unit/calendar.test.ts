@@ -20,7 +20,16 @@ import {
 } from '../test-data/users.test-data';
 import { createTestOrganization, createTestUser, resetUsers } from '../test-utils';
 import prisma from '../../src/prisma/prisma';
-import { EventType, Machinery, ScheduleSlotCreateArgs, Shop, EventDetail, User as SharedUser } from 'shared';
+import {
+  EventType,
+  Machinery,
+  ScheduleSlotCreateArgs,
+  Shop,
+  EventDetail,
+  User as SharedUser,
+  SlackMentionType
+} from 'shared';
+import * as slackUtils from '../../src/utils/slack.utils';
 
 // event mutations return no body, so tests read the event back the way its detail popup does
 const getEventDetail = (submitter: SharedUser | User, eventId: string, organization: Organization) =>
@@ -2820,7 +2829,7 @@ describe('Calendar Tests', () => {
     const period = { startPeriod: new Date('2026-10-01T00:00:00Z'), endPeriod: new Date('2026-11-01T00:00:00Z') };
 
     // every field off but members, location, and description, so events only need a title, slots, and a location
-    const createType = (name: string, calendarIds: string[]) =>
+    const createType = (name: string, calendarIds: string[], sendSlackNotifications = false) =>
       CalendarService.createEventType(
         adminUser,
         name,
@@ -2840,7 +2849,7 @@ describe('Calendar Tests', () => {
         true, // description
         false, // onlyHeadsOrAbove
         false, // requiresConfirmation
-        false, // sendSlackNotifications
+        sendSlackNotifications,
         false // takeAttendance
       );
 
@@ -2929,6 +2938,50 @@ describe('Calendar Tests', () => {
         organization
       );
       expect(edited.isLeadCalendar).toBe(true);
+    });
+
+    it("won't let a calendar be both the new member calendar and the lead calendar", async () => {
+      const both = new HttpException(400, "A calendar can't be both the new member calendar and the lead calendar");
+      await expect(
+        CalendarService.createCalendar(adminUser, 'Both', 'New members and leads', '#000000', true, true, organization)
+      ).rejects.toThrow(both);
+
+      const lead = await prisma.calendar.findFirstOrThrow({ where: { organizationId: orgId, isLeadCalendar: true } });
+      await expect(
+        CalendarService.editCalendar(adminUser, lead.calendarId, 'Lead', 'Leads only', '#607d8b', true, true, organization)
+      ).rejects.toThrow(both);
+    });
+
+    it('only pings invited leads on lead events, never @channel', async () => {
+      const lead = await prisma.calendar.findFirstOrThrow({ where: { organizationId: orgId, isLeadCalendar: true } });
+      const slackType = await createType('Lead Slack Meeting', [lead.calendarId], true);
+      const notifySpy = vi.spyOn(slackUtils, 'sendSlackEventNotifications').mockResolvedValue([]);
+
+      await CalendarService.createEvent(
+        adminUser,
+        'Leads Sync',
+        slackType.eventTypeId,
+        organization,
+        [],
+        [],
+        [],
+        [],
+        [],
+        [],
+        slots,
+        undefined, // initialDateScheduled
+        [], // notificationChannelIds
+        undefined, // teamTypeId
+        undefined, // questionDocumentLink
+        'Bay',
+        undefined, // zoomLink
+        'Secret plans',
+        SlackMentionType.CHANNEL
+      );
+
+      expect(notifySpy).toHaveBeenCalledTimes(1);
+      expect(notifySpy.mock.calls[0][5]).toMatchObject({ mention: SlackMentionType.USER });
+      notifySpy.mockRestore();
     });
 
     it('hides lead events from members in the calendar view and shows them to leadership', async () => {

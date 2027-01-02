@@ -467,6 +467,8 @@ const EventModal: React.FC<BaseEventModalProps> = ({
       setRequiredMembers((members) => members.filter((member) => leadershipIds.has(member.id)));
       setOptionalMembers((members) => members.filter((member) => leadershipIds.has(member.id)));
     }
+    // the @channel toggle is hidden for lead events, so don't leave it set
+    if (newEventType?.isOnLeadCalendar) setValue('mention', SlackMentionType.USER);
 
     // Update the event type
     setValue('eventTypeId', newEventTypeId);
@@ -1291,7 +1293,8 @@ const EventModal: React.FC<BaseEventModalProps> = ({
               </Tooltip>
 
               {/* Slack Mention Type Toggle */}
-              {selectedEventType.sendSlackNotifications && !initialValues && (
+              {/* lead events only ping their invited leads, so @channel isn't offered */}
+              {selectedEventType.sendSlackNotifications && !initialValues && !isLeadEvent && (
                 <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, marginLeft: 'auto' }}>
                   <Controller
                     name="mention"
